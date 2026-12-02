@@ -29,6 +29,9 @@ class SearchSession(context:Context,private val scope:CoroutineScope) {
     var status by mutableStateOf("Search footage from Wikimedia and Pixabay."); private set
     var notices by mutableStateOf(emptyList<String>()); private set
     var canLoad by mutableStateOf(false); private set
+    var windowFull by mutableStateOf(false); private set
+    var providerSummary by mutableStateOf(""); private set
+    var failedPage by mutableStateOf(false); private set
 
     init {
         scope.launch {
@@ -38,7 +41,7 @@ class SearchSession(context:Context,private val scope:CoroutineScope) {
                 lanes=old.lanes; rounds=old.rounds; started=old.started; timestamp=old.timestamp
                 status=if(started) "${results.size} restored clips"+if(old.interrupted) " · interrupted search" else ""
                     else "Search footage from Wikimedia and Pixabay."
-                canLoad=started&&rounds<SearchPolicy.MAX_PAGE_ROUNDS&&results.size<SearchPolicy.MAX_RESULTS&&lanes.any{!it.finished}
+                updatePaging()
             }
             ready=true
         }
@@ -48,6 +51,21 @@ class SearchSession(context:Context,private val scope:CoroutineScope) {
                 catch(e:CancellationException){throw e}
                 catch(_:Exception){withContext(Dispatchers.Main){persistenceWarning=true}}
             }
+        }
+    }
+    private fun updatePaging() {
+        val more=lanes.any{!it.finished}
+        canLoad=PaginationPolicy.canLoad(started,more,results.size)
+        windowFull=PaginationPolicy.windowFull(started,more,results.size)
+        providerSummary=lanes.groupBy{it.provider}.entries.joinToString(" · ") { (provider,group) ->
+            val lane=group.first()
+            val progress=if(provider==Provider.PIXABAY && lane.accessible!=null) {
+                val accessible=lane.accessible ?: 0
+                val reported=lane.reported
+                "API accessible: $accessible"+(if(reported!=null && reported>accessible) " of $reported found" else "")+
+                    if(group.all{it.finished}) " (end)" else ""
+            } else if(group.all{it.finished}) "end of pages" else "more pages available"
+            provider.label+": "+progress
         }
     }
     private fun persist() {
@@ -62,23 +80,24 @@ class SearchSession(context:Context,private val scope:CoroutineScope) {
         if(!ready||busy) return
         val q=SearchPolicy.clean(query)
         if(q.isBlank()) { status="Enter a search keyword."; return }
-        query=q; activeFilters=filters; results=emptyList(); notices=emptyList(); rounds=0; started=true; timestamp=System.currentTimeMillis()
+        query=q; activeFilters=filters; results=emptyList(); notices=emptyList(); rounds=0; started=true; timestamp=System.currentTimeMillis(); failedPage=false;windowFull=false;providerSummary=""
         lanes=buildList {
             if(filters.source!=Source.PIXABAY && filters.license!=LicenseFilter.PIXABAY)
                 SearchPolicy.variations(q).forEach { add(Lane(Provider.WIKIMEDIA,it)) }
             if(filters.source!=Source.WIKIMEDIA && filters.license in listOf(LicenseFilter.ALL,LicenseFilter.PIXABAY))
                 add(Lane(Provider.PIXABAY,q))
         }
-        if(lanes.isEmpty()) { status="No provider matches these filters."; canLoad=false; persist(); return }
+        if(lanes.isEmpty()) { status="No provider matches these filters."; updatePaging(); persist(); return }
         load()
     }
     fun more() { if(canLoad && !busy) load() }
+    // Explicit next window: retain provider cursors and filters, release only old gallery rows.
+    fun nextWindow() { if(windowFull && !busy) { results=emptyList(); updatePaging(); load() } }
     private fun load() {
         if(busy) return
-        busy=true;canLoad=false;notices=emptyList();rounds++;persist()
+        busy=true;canLoad=false;windowFull=false;failedPage=false;notices=emptyList();if(rounds<Int.MAX_VALUE) rounds++;persist()
         task=scope.launch {
             try {
-                val batch=mutableListOf<Footage>()
                 for(lane in lanes.filter { !it.finished }) {
                     ensureActive()
                     status="Searching ${lane.provider.label}…"
@@ -92,23 +111,28 @@ class SearchSession(context:Context,private val scope:CoroutineScope) {
                             }
                             Provider.PEXELS -> error("Not enabled for Explore")
                         }
-                        batch.addAll(page.items)
                         // Commit each successful lane immediately so cancellation cannot discard completed pages.
                         results=SearchPolicy.appendUnique(results,page.items,activeFilters)
-                        if(page.next==null || page.next==lane.cursor) lane.finished=true else lane.cursor=page.next
+                        if(page.accessible!=null) lane.accessible=page.accessible
+                        if(page.reported!=null) lane.reported=page.reported
+                        if(page.next==null) lane.finished=true
+                        else if(page.next==lane.cursor) {
+                            failedPage=true
+                            notices=notices+"${lane.provider.label}: repeated cursor; retry page or refine keyword."
+                        } else lane.cursor=page.next
                         if(page.cached) notices=notices+"Pixabay · cached response (24-hour policy)"
                         persist()
                     } catch(e:CancellationException) { throw e }
-                    catch(e:ProviderFailure) { notices=notices+"${lane.provider.label}: ${e.safeMessage}" }
-                    catch(_:Exception) { notices=notices+"${lane.provider.label}: connection, cache or response error" }
+                    catch(e:ProviderFailure) { failedPage=true;notices=notices+"${lane.provider.label}: ${e.safeMessage}" }
+                    catch(_:Exception) { failedPage=true;notices=notices+"${lane.provider.label}: connection, cache or response error" }
                 }
-                status=if(results.isEmpty()) "No matching footage yet. Adjust filters or load more." else "${results.size} matching clips"
+                status=if(results.isEmpty()) "No matching clips in this window yet." else "${results.size} matching clips in gallery"
             } catch(e:CancellationException) {
                 status="Cancelled · ${results.size} clips retained"
                 throw e
             } finally {
                 busy=false;task=null
-                canLoad=rounds<SearchPolicy.MAX_PAGE_ROUNDS && results.size<SearchPolicy.MAX_RESULTS && lanes.any { !it.finished }
+                updatePaging()
                 persist()
             }
         }

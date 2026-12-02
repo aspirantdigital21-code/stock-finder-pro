@@ -8,7 +8,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-internal data class Lane(val provider:Provider,val query:String,var cursor:Map<String,String> = emptyMap(),var finished:Boolean=false)
+internal data class Lane(val provider:Provider,val query:String,var cursor:Map<String,String> = emptyMap(),var finished:Boolean=false,
+    var accessible:Int?=null,var reported:Int?=null)
 internal data class SearchSnapshot(val query:String,val filters:Filters,val active:Filters,val results:List<Footage>,
     val lanes:List<Lane>,val rounds:Int,val started:Boolean,val timestamp:Long,val interrupted:Boolean)
 
@@ -45,14 +46,14 @@ internal object SnapshotCodec {
         .put("started",s.started).put("timestamp",s.timestamp).put("interrupted",s.interrupted)
         .put("results",JSONArray(s.results.map{it.encode()}))
         .put("lanes",JSONArray(s.lanes.map { JSONObject().put("provider",it.provider.name).put("query",it.query)
-            .put("finished",it.finished).put("cursor",JSONObject(it.cursor)) })).toString()
+            .put("finished",it.finished).put("accessible",it.accessible ?: -1).put("reported",it.reported ?: -1).put("cursor",JSONObject(it.cursor)) })).toString()
     fun decode(raw:String,now:Long=System.currentTimeMillis()):SearchSnapshot {
         val o=JSONObject(raw)
         check(o.getInt("version")==1)
         val stamp=o.getLong("timestamp")
         val fresh=stamp>0 && now>=stamp && now-stamp<TTL
         val a=o.getJSONArray("results")
-        val results=if(fresh) (0 until minOf(a.length(),SearchPolicy.MAX_RESULTS)).mapNotNull { footage(a.getJSONObject(it)) } else emptyList()
+        val results=if(fresh) (0 until minOf(a.length(),SearchPolicy.MAX_SNAPSHOT_RESULTS)).mapNotNull { footage(a.getJSONObject(it)) } else emptyList()
         val l=o.getJSONArray("lanes")
         val lanes=if(fresh) (0 until minOf(l.length(),3)).mapNotNull { i ->
             val x=l.getJSONObject(i);val provider=Provider.valueOf(x.getString("provider"))
@@ -60,10 +61,11 @@ internal object SnapshotCodec {
             val cursor=x.getJSONObject("cursor")
             Lane(provider,x.getString("query"),cursor.keys().asSequence()
                 .filter{it in setOf("continue","gsroffset","vicontinue","page")}
-                .associateWith{cursor.getString(it)},x.getBoolean("finished"))
+                .associateWith{cursor.getString(it)},x.getBoolean("finished"),
+                x.optInt("accessible",-1).takeIf{it>=0},x.optInt("reported",-1).takeIf{it>=0})
         } else emptyList()
         return SearchSnapshot(o.getString("query").take(100),filters(o.getJSONObject("filters")),filters(o.getJSONObject("active")),
-            results,lanes,if(fresh)o.getInt("rounds").coerceIn(0,SearchPolicy.MAX_PAGE_ROUNDS) else 0,
+            results,lanes,if(fresh)o.getInt("rounds").coerceAtLeast(0) else 0,
             fresh&&o.getBoolean("started"),if(fresh)stamp else 0,fresh&&o.getBoolean("interrupted"))
     }
 }
@@ -81,5 +83,5 @@ internal class SnapshotStore(context:Context) {
         val stream=file.startWrite()
         try {stream.write(data);file.finishWrite(stream)} catch(e:Exception){file.failWrite(stream);throw e}
     }
-    private companion object {const val MAX_BYTES=4L*1024*1024}
+    private companion object {const val MAX_BYTES=16L*1024*1024}
 }

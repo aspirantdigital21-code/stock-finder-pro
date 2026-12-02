@@ -48,8 +48,9 @@ fun isOpenCandidate(value:String):Boolean {
 }
 
 object SearchPolicy {
-    const val MAX_RESULTS = 160
-    const val MAX_PAGE_ROUNDS = 8
+    // Bound one visible gallery window, not the number of provider pages.
+    const val MAX_RESULTS = 1200
+    const val MAX_SNAPSHOT_RESULTS = MAX_RESULTS + 44
     fun clean(query:String) = query.trim().replace(Regex("\\s+")," ").take(100)
     fun variations(query:String):List<String> {
         val original=clean(query)
@@ -98,6 +99,6 @@ object SearchPolicy {
             (f.sha1==null || f.sha1.lowercase(Locale.ROOT) !in hashes) }.filter { f ->
             if(!ids.add(f.key)) false else f.sha1?.let { hashes.add(it.lowercase(Locale.ROOT)) } ?: true
         }
-        return (old+added).take(MAX_RESULTS)
+        return old+added
     }
 }

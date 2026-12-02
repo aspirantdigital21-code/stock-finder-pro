@@ -93,7 +93,7 @@ jobs:
             echo "Signing: persistent development (debuggable APK)"
             echo "Signing certificate SHA-256: $actual"
           } > dist/BUILD_INFO.txt
-          printf '%s\n' 'Phase 8A: stable rotation-aware preview window, texture rendering and local library refinement.' > dist/CHANGELOG.md
+          printf '%s\n' 'Phase 8A: stable rotation-aware preview, local library and corrected provider-driven pagination.' > dist/CHANGELOG.md
           printf '%s\n' 'CI Gradle unit tests, lint and assembleDebug succeeded; APK signature verified.' 'Device and live provider tests not run.' > dist/TEST_REPORT.txt
           (cd dist && sha256sum StockFinderPro.apk BUILD_INFO.txt CHANGELOG.md TEST_REPORT.txt SIGNATURE.txt > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4

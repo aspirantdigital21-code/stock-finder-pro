@@ -113,7 +113,8 @@ fun LibraryScreen(openTransfers:()->Unit) {
 
 @Composable
 private fun LibraryThumbnail(file:File) {
-    val frame by produceState<Bitmap?>(initialValue=null,file.path){value=LocalThumbnail.load(file)}
+    var frame by remember(file.path) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(file.path) { frame=LocalThumbnail.load(file) }
     Box(Modifier.width(108.dp).aspectRatio(16f/9).clip(RoundedCornerShape(8.dp))
         .background(MaterialTheme.colorScheme.surfaceVariant),contentAlignment=Alignment.Center) {
         val bitmap=frame

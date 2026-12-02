@@ -7,7 +7,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import org.json.JSONObject
 
-data class SearchPage(val items:List<Footage>,val next:Map<String,String>?,val cached:Boolean=false)
+data class SearchPage(val items:List<Footage>,val next:Map<String,String>?,val cached:Boolean=false,val accessible:Int?=null,val reported:Int?=null)
 class ProviderFailure(val safeMessage:String):Exception(safeMessage)
 
 class FootageProviders(private val http:SecureHttp,private val cache:PixabayCache) {
@@ -75,18 +75,19 @@ class FootageProviders(private val http:SecureHttp,private val cache:PixabayCach
     suspend fun pixabay(query:String,key:String,page:Int,filters:Filters):SearchPage {
         val builder="https://pixabay.com/api/videos/".toHttpUrl().newBuilder()
             .addQueryParameter("key",key).addQueryParameter("q",query)
-            .addQueryParameter("safesearch","true").addQueryParameter("per_page","20")
+            .addQueryParameter("safesearch","true").addQueryParameter("per_page",PaginationPolicy.PIXABAY_PAGE_SIZE.toString())
             .addQueryParameter("page",page.toString()).addQueryParameter("order","popular")
         if(filters.quality.edge>0) {
             builder.addQueryParameter("min_width",filters.quality.edge.toString())
             builder.addQueryParameter("min_height",filters.quality.edge.toString())
         }
         val url=builder.build()
-        val (body,cached)=cache.getOrFetch(url.toString()) {
+        val (body,cached)=try { cache.getOrFetch(url.toString()) {
             fetch(Provider.PIXABAY,request(url)).also {
                 if(it.optJSONArray("hits")==null || !it.has("totalHits")) throw ProviderFailure("Unexpected response format")
             }
         }
+        } catch(_:PixabayCacheFullException) { throw ProviderFailure("24-hour cache capacity reached; retry after cached entries expire") }
         val hits=body.optJSONArray("hits") ?: throw ProviderFailure("Unexpected response format")
         val results=buildList {
             for(i in 0 until hits.length()) {
@@ -112,8 +113,11 @@ class FootageProviders(private val http:SecureHttp,private val cache:PixabayCach
                     "Pixabay Content License","https://pixabay.com/service/license-summary/","","",variants))
             }
         }
-        val next=if(page*20 < body.optInt("totalHits").coerceAtMost(500) && hits.length()>0) mapOf("page" to (page+1).toString()) else null
-        return SearchPage(results,next,cached)
+        val accessible=body.optInt("totalHits",-1)
+        if(accessible<0) throw ProviderFailure("Missing accessible result count")
+        val reported=body.optInt("total",accessible).coerceAtLeast(accessible)
+        val next=PaginationPolicy.nextPixabayPage(page,accessible,hits.length())?.let{mapOf("page" to it.toString())}
+        return SearchPage(results,next,cached,accessible,reported)
     }
     private fun plain(value:String)=Html.fromHtml(value,Html.FROM_HTML_MODE_LEGACY).toString().trim().take(500)
 }

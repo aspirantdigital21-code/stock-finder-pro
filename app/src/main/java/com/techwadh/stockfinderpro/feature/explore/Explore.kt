@@ -88,6 +88,7 @@ fun Explore(session:SearchSession,modifier:Modifier=Modifier,openTransfers:()->U
                 session.notices.distinct().forEach { Text(it,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant) }
                 if(!session.started) Text("Pexels is reserved for the creative scene workflow. Configure keys in Settings.",style=MaterialTheme.typography.bodySmall)
                 if(!session.started || session.notices.any { it.contains("API key") }) TextButton(onClick=openSettings) {Text("API settings")}
+                if(session.providerSummary.isNotBlank()) Text(session.providerSummary,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 if(session.results.isNotEmpty()) {
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
                         Text("Wikimedia ${session.results.count{it.provider==Provider.WIKIMEDIA}} · Pixabay ${session.results.count{it.provider==Provider.PIXABAY}}",style=MaterialTheme.typography.labelMedium)
@@ -121,9 +122,21 @@ fun Explore(session:SearchSession,modifier:Modifier=Modifier,openTransfers:()->U
                 }
             }
         }
-        if(session.canLoad || (session.started && !session.busy)) item(span={GridItemSpan(maxLineSpan)}) {
-            if(session.canLoad) OutlinedButton(onClick=session::more,modifier=Modifier.fillMaxWidth()) {Text("Load more")}
-            else Text("Search limit reached or no more pages.",style=MaterialTheme.typography.bodySmall)
+        if(session.started) item(span={GridItemSpan(maxLineSpan)}) {
+            Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                if(session.busy) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text(session.status,style=MaterialTheme.typography.bodySmall)
+                    TextButton(onClick=session::cancel){Text("Cancel")}
+                } else if(session.windowFull) {
+                    Text("Gallery memory limit reached. More provider pages remain. Continue in a fresh gallery window; saved downloads are unaffected.",style=MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick=session::nextWindow,modifier=Modifier.fillMaxWidth()) {Text("Next result window (clear gallery)")}
+                } else if(session.canLoad) {
+                    session.notices.distinct().forEach { Text(it,style=MaterialTheme.typography.bodySmall) }
+                    OutlinedButton(onClick=session::more,modifier=Modifier.fillMaxWidth()) {Text(if(session.failedPage)"Retry / Load more" else "Load more")}
+                } else Text("No more accessible pages for this search and filters. Try a different keyword.",style=MaterialTheme.typography.bodySmall)
+                if(session.providerSummary.isNotBlank()) Text(session.providerSummary,style=MaterialTheme.typography.bodySmall)
+            }
         }
     }
     session.results.firstOrNull{it.key==detailKey}?.let { clip ->

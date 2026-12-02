@@ -12,6 +12,8 @@ import java.security.MessageDigest
 
 // Successful identical requests remain cached for 24 hours; refuse new requests
 // when the bounded cache is full instead of evicting still-fresh responses.
+class PixabayCacheFullException:Exception()
+
 class PixabayCache(context:Context) {
     private val dir=File(context.applicationContext.filesDir,"pixabay_search_v1")
     suspend fun getOrFetch(identity:String,fetch:suspend ()->JSONObject):Pair<JSONObject,Boolean> = lock.withLock {
@@ -25,7 +27,7 @@ class PixabayCache(context:Context) {
                 check(file.length() <= MAX_BYTES)
                 JSONObject(AtomicFile(file).readFully().toString(Charsets.UTF_8))
             } else {
-                check((dir.listFiles()?.count { it.name.endsWith(".json") } ?: 0) < MAX_ENTRIES) { "Cache capacity reached" }
+                if((dir.listFiles()?.count { it.name.endsWith(".json") } ?: 0) >= MAX_ENTRIES) throw PixabayCacheFullException()
                 null
             }
         }
