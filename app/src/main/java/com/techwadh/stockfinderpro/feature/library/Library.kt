@@ -36,7 +36,7 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 
 @Composable
-fun LibraryScreen(openPreview:(PreviewRequest)->Unit,openTransfers:()->Unit) {
+fun LibraryScreen(openPreview:(PreviewRequest)->Unit,openEditor:(TransferRecord)->Unit,openTransfers:()->Unit) {
     val context=LocalContext.current.applicationContext
     val store=remember(context){TransferStore(context)}
     val work by remember(store){store.manager.getWorkInfosByTagFlow(TransferStore.TAG)}.collectAsState(emptyList())
@@ -135,6 +135,7 @@ fun LibraryScreen(openPreview:(PreviewRequest)->Unit,openTransfers:()->Unit) {
                 }){Text("Playable copy")}
                 else Text("Archive format",style=MaterialTheme.typography.bodySmall)
                 OutlinedButton(onClick={credits=r.id}){Text("Credits")}
+                if(playable) TextButton(onClick={openEditor(r)},contentPadding=PaddingValues(4.dp)){Text("Edit")}
             }
         }
     }
