@@ -49,6 +49,14 @@ class PixabayCache(context:Context) {
         }
         result to false
     }
+    suspend fun cleanExpired():Int = lock.withLock {
+        withContext(Dispatchers.IO){
+            val now=System.currentTimeMillis()
+            val count=dir.listFiles()?.count{it.name.endsWith(".json")&&now-it.lastModified()>=TTL&&it.delete()}?:0
+            lastSweep=now
+            count
+        }
+    }
     companion object {
         const val TTL=24L*60*60*1000
         const val MAX_BYTES=1024L*1024

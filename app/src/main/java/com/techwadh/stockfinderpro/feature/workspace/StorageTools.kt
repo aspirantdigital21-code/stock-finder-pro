@@ -1,0 +1,101 @@
+package com.techwadh.stockfinderpro.feature.workspace
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.techwadh.stockfinderpro.core.designsystem.WorkspaceCard
+import com.techwadh.stockfinderpro.core.transfer.MediaCatalog
+import com.techwadh.stockfinderpro.core.search.PixabayCache
+import com.techwadh.stockfinderpro.feature.studio.*
+import kotlinx.coroutines.*
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.Locale
+
+@Composable
+internal fun StorageTools(studio:StudioWorkspace,catalog:MediaCatalog){
+    val context=LocalContext.current.applicationContext
+    val scope=rememberCoroutineScope()
+    var busy by remember{mutableStateOf(false)}
+    var message by remember{mutableStateOf("")}
+    var refresh by remember{mutableIntStateOf(0)}
+    var sizes by remember{mutableStateOf(listOf(0L,0L))}
+    var staged by remember{mutableStateOf<List<StudioProject>?>(null)}
+    fun mib(n:Long)=String.format(Locale.US,"%.1f MiB",n/1048576.0)
+    LaunchedEffect(refresh){
+        sizes=withContext(Dispatchers.IO){
+            val cache=File(context.filesDir,"pixabay_search_v1")
+            listOf(context.filesDir.usableSpace,cache.listFiles()?.filter{it.isFile}?.sumOf{it.length()}?:0L)
+        }
+    }
+    val export=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri->
+        if(uri!=null&&!busy){
+            val projects=studio.backupProjects()
+            busy=true;scope.launch{
+                try{
+                    withContext(Dispatchers.IO){
+                        val bytes=ProjectBackup.encode(projects).toByteArray(Charsets.UTF_8)
+                        (context.contentResolver.openOutputStream(uri,"w")?:error("No output stream")).use{it.write(bytes)}
+                    }
+                    message="Exported "+projects.size+" project(s). Media and keys excluded."
+                }catch(e:CancellationException){throw e}catch(e:Exception){message=e.message?.take(160)?:"Backup failed"}
+                finally{busy=false}
+            }
+        }
+    }
+    val import=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+        if(uri!=null&&!busy){
+            busy=true;scope.launch{
+                try{
+                    staged=withContext(Dispatchers.IO){
+                        val bytes=ByteArrayOutputStream()
+                        (context.contentResolver.openInputStream(uri)?:error("Cannot open backup")).use{input->
+                            val buffer=ByteArray(8192)
+                            while(true){
+                                val n=input.read(buffer);if(n<0)break
+                                require(bytes.size()+n<=ProjectBackup.MAX_BYTES){"Backup exceeds 16 MiB"}
+                                bytes.write(buffer,0,n)
+                            }
+                        }
+                        ProjectBackup.decode(bytes.toByteArray().toString(Charsets.UTF_8))
+                    }
+                }catch(e:CancellationException){throw e}catch(_:Exception){message="Invalid or unsupported project backup. Nothing imported."}
+                finally{busy=false}
+            }
+        }
+    }
+    WorkspaceCard {
+        Text("Storage & project backup",style=MaterialTheme.typography.titleMedium)
+        Text("Free storage: "+mib(sizes[0])+" · Saved footage: "+mib(catalog.snapshot.bytes))
+        Text("Pixabay responses: "+mib(sizes[1]),style=MaterialTheme.typography.bodySmall)
+        Text("Only expired provider responses can be cleaned. Fresh 24-hour cache and downloaded originals are preserved.",style=MaterialTheme.typography.bodySmall)
+        OutlinedButton(enabled=!busy,onClick={
+            busy=true;scope.launch{
+                try{val n=PixabayCache(context).cleanExpired();message="Removed "+n+" expired response(s).";refresh++}
+                catch(e:CancellationException){throw e}catch(_:Exception){message="Cleanup failed"}finally{busy=false}
+            }
+        }){Text("Clean expired cache")}
+        Text("Saved projects: "+studio.saved.size+"/50",style=MaterialTheme.typography.labelMedium)
+        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+            OutlinedButton(enabled=!busy&&studio.backupProjects().isNotEmpty(),onClick={export.launch("StockFinder_projects.json")},modifier=Modifier.weight(1f)){Text("Backup")}
+            OutlinedButton(enabled=!busy,onClick={import.launch(arrayOf("application/json","text/plain"))},modifier=Modifier.weight(1f)){Text("Import")}
+        }
+        Text("Backs up scripts, scenes, timings and source references. No media bytes or API keys. Imports create new copies; existing projects stay intact. Missing media must be downloaded again.",style=MaterialTheme.typography.bodySmall)
+        if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+        if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodySmall)
+    }
+    staged?.let{projects->
+        AlertDialog(onDismissRequest={staged=null},title={Text("Import "+projects.size+" project(s)?")},
+            text={Text("Creates new local copies. Existing projects will not be replaced. Review source references and licenses before rendering.")},
+            confirmButton={TextButton(enabled=studio.saved.size+projects.size<=50,onClick={
+                try{message="Imported "+studio.importCopies(projects)+" project(s). Open Studio > Projects."}
+                catch(e:Exception){message=e.message?.take(160)?:"Import failed"}
+                staged=null
+            }){Text("Import copies")}},dismissButton={TextButton(onClick={staged=null}){Text("Cancel")}})
+    }
+}

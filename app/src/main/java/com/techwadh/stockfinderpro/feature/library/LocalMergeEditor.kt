@@ -213,7 +213,15 @@ internal fun LocalMergeEditor(records:List<TransferRecord>,onClose:()->Unit) {
             }
             }
         }}
-        }else Spacer(Modifier.weight(1f))
+        }
+        if(!busy&&!preview&&clips.isNotEmpty()) {
+            val p=result
+            val c=clips[clipIndex.coerceIn(0,clips.lastIndex)]
+            if(p!=null||c.valid) InlineEditPreview(if(p==null)store.video(c.record) else output,
+                if(p==null)requireNotNull(c.from) else 0L,if(p==null)requireNotNull(c.to) else p.durationMs,
+                dimensions.first,dimensions.second,fill,0,false,mute,rendered=p!=null,modifier=Modifier.weight(1f).fillMaxWidth())
+            if(p==null&&audio!=null)Text("Selected clip preview only · replacement audio is heard in rendered output.",style=MaterialTheme.typography.labelSmall)
+        } else if(result!=null) Spacer(Modifier.weight(1f))
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         progress?.let{if(rendering)Text("Render: "+it+"%")}
         if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodySmall)

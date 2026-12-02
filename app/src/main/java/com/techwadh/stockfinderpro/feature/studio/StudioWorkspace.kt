@@ -44,6 +44,20 @@ class StudioWorkspace(context:Context) {
         saved=listOf(SavedStudio(id,next))+saved.filterNot{it.id==id}
         message=""
     }
+    internal fun backupProjects():List<StudioProject> = saved.map{it.project}.let{if(activeId==null&&hasContent(project))it+project else it}
+    internal fun importCopies(projects:List<StudioProject>):Int {
+        require(projects.isNotEmpty()&&saved.size+projects.size<=ProjectBackup.MAX_PROJECTS){"Not enough project slots (50 maximum). Export or remove projects first."}
+        val editor=prefs.edit()
+        val now=System.currentTimeMillis()
+        val copies=projects.mapIndexed{i,p->
+            val id=UUID.randomUUID().toString()
+            editor.putString("saved_"+id,StudioCodec.encode(p)).putLong("time_"+id,now+i)
+            SavedStudio(id,p)
+        }
+        check(editor.commit()){"Could not save imported projects"}
+        saved=copies.reversed()+saved
+        return copies.size
+    }
     fun fresh() { project=StudioProject();activeId=null;message="" }
     fun open(id:String) { saved.firstOrNull{it.id==id}?.let{project=it.project;activeId=id;message=""} }
     fun duplicate() {

@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.techwadh.stockfinderpro.core.search.Footage
@@ -175,12 +176,13 @@ internal fun LocalClipEditor(record: TransferRecord, onClose: () -> Unit) {
             finally { if(result == null) output.delete(); running = false; job = null }
         }
     }
+    val shortScreen=LocalConfiguration.current.screenHeightDp<520
     StudioPanel("Creative editor",if(result!=null)"Discard / back" else "Back",onClose,!busy) {
         Text(record.title,style=MaterialTheme.typography.titleSmall,maxLines=2,overflow=TextOverflow.Ellipsis)
         input?.let { Text("${it.width}×${it.height} · "+LocalEditPolicy.seconds(it.durationMs)+"s · "+sizeLabel(sourceBytes),style=MaterialTheme.typography.labelMedium) }
         if(result==null) {
         EditorSections(listOf("Trim","Size","Rotate","Quality","Review"),section,!busy){section=it}
-        key(section) { Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+        key(section) { Column(Modifier.weight(if(shortScreen)1.4f else 1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)) {
             when(section) {
             0 -> {
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -255,7 +257,13 @@ internal fun LocalClipEditor(record: TransferRecord, onClose: () -> Unit) {
             }
             }
         } }
-        } else Spacer(Modifier.weight(1f))
+        }
+        if(!running&&!checking&&!preview&&!trim&&input!=null&&geometryValid&&valid) {
+            val p=result
+            InlineEditPreview(if(p==null)source else output,if(p==null)requireNotNull(begin) else 0L,
+                if(p==null)requireNotNull(finish) else p.durationMs,dimensions.first,dimensions.second,fill,rotation,mirror,mute,
+                rendered=p!=null,modifier=Modifier.weight(1f).fillMaxWidth())
+        } else if(result!=null) Spacer(Modifier.weight(1f))
         if(busy){
             val p=progress
             if(p==null) LinearProgressIndicator(Modifier.fillMaxWidth()) else LinearProgressIndicator(progress={p/100f},modifier=Modifier.fillMaxWidth())

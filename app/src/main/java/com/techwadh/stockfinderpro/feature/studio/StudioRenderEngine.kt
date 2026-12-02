@@ -72,6 +72,14 @@ internal object RenderGeometry {
 }
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+internal fun editEffects(width:Int,height:Int,fill:Boolean,rotation:Int,mirror:Boolean,presentation:Boolean=true):List<Effect> = buildList {
+    if(mirror) add(ScaleAndRotateTransformation.Builder().setScale(-1f,1f).build())
+    if(rotation!=0) add(ScaleAndRotateTransformation.Builder().setRotationDegrees(rotation.toFloat()).build())
+    if(presentation) add(Presentation.createForWidthAndHeight(width,height,
+        if(fill)Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP else Presentation.LAYOUT_SCALE_TO_FIT))
+}
+
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal suspend fun renderMovie(context:Context,segments:List<RenderInputs.Segment>,output:File,
     width:Int,height:Int,fill:Boolean,mute:Boolean,videoBitrate:Int?=null,rotation:Int=0,mirror:Boolean=false,backgroundAudio:Uri?=null,progress:(Int?)->Unit) = withContext(Dispatchers.Main.immediate) {
     require(segments.isNotEmpty())
@@ -82,13 +90,8 @@ internal suspend fun renderMovie(context:Context,segments:List<RenderInputs.Segm
     val items=segments.map{s->
         val media=MediaItem.Builder().setUri(Uri.fromFile(s.file)).setClippingConfiguration(
             MediaItem.ClippingConfiguration.Builder().setStartPositionMs(s.startMs).setEndPositionMs(s.endMs).build()).build()
-        val layout=if(fill)Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP else Presentation.LAYOUT_SCALE_TO_FIT
-        val effects=buildList<Effect> {
-            if(mirror) add(ScaleAndRotateTransformation.Builder().setScale(-1f,1f).build())
-            if(rotation!=0) add(ScaleAndRotateTransformation.Builder().setRotationDegrees(rotation.toFloat()).build())
-            if(!s.prepared||s.probe.width!=width||s.probe.height!=height||mirror||rotation!=0)
-                add(Presentation.createForWidthAndHeight(width,height,layout))
-        }
+        val effects=editEffects(width,height,fill,rotation,mirror,
+            !s.prepared||s.probe.width!=width||s.probe.height!=height||mirror||rotation!=0)
         EditedMediaItem.Builder(media).setRemoveAudio(mute).setEffects(Effects(emptyList(),effects)).build()
     }
     val videoSequence=EditedMediaItemSequence.Builder(items).build()

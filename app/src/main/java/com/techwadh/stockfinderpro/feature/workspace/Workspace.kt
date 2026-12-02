@@ -118,7 +118,7 @@ fun StockFinderWorkspace(search: SearchSession, studio: com.techwadh.stockfinder
                     Destination.EXPLORE -> Unit
                     Destination.STUDIO -> StudioScreen(workspace=studio,openPreview={preview=it},openTransfers={selectedName=Destination.TRANSFERS.name},overlayHost=studioOverlay)
                     Destination.LIBRARY, Destination.TRANSFERS -> Unit
-                    Destination.SETTINGS -> SettingsScreen(mode, onThemeChange)
+                    Destination.SETTINGS -> { SettingsScreen(mode, onThemeChange); StorageTools(studio,catalog) }
                 }
                 Spacer(Modifier.height(8.dp))
             }
