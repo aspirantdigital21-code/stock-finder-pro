@@ -50,6 +50,9 @@ fun StudioScreen(workspace:StudioWorkspace,openPreview:(PreviewRequest)->Unit,op
     val quality=project.quality.name
     val batch=remember{mutableStateMapOf<Int,List<MatchCandidate>>()}
     var batchProgress by remember{mutableStateOf("")}
+    val batchFailures=remember{mutableStateMapOf<Int,String>()}
+    var batchDone by remember{mutableIntStateOf(0)}
+    var batchTotal by remember{mutableIntStateOf(0)}
     var storyboard by rememberSaveable{mutableStateOf(false)}
     var showWeak by rememberSaveable{mutableStateOf(false)}
     var visible by rememberSaveable{mutableIntStateOf(8)}
@@ -74,10 +77,10 @@ fun StudioScreen(workspace:StudioWorkspace,openPreview:(PreviewRequest)->Unit,op
     fun update(index:Int,change:(StudioScene)->StudioScene) {
         val current=workspace.project
         val old=current.scenes[index];val next=change(old)
-        if(old.text!=next.text || old.keyword!=next.keyword || old.seconds!=next.seconds) {batch.remove(index);if(active==index){searchState=null;active=-1}}
+        if(old.text!=next.text || old.keyword!=next.keyword || old.seconds!=next.seconds) {batch.remove(index);batchFailures.remove(index);if(active==index){searchState=null;active=-1}}
         save(current.copy(scenes=current.scenes.mapIndexed{i,s->if(i==index)next else s}))
     }
-    fun resetSearch() { active=-1;expanded=0;searchState=null;message="";visible=8;showWeak=false;batch.clear();batchProgress="";storyboard=false }
+    fun resetSearch() { active=-1;expanded=0;searchState=null;message="";visible=8;showWeak=false;batch.clear();batchFailures.clear();batchDone=0;batchTotal=0;batchProgress="";storyboard=false }
     fun generate() {
         resetSearch()
         save(project.copy(scenes=ScenePlanner.split(project.script)))
@@ -113,25 +116,59 @@ fun StudioScreen(workspace:StudioWorkspace,openPreview:(PreviewRequest)->Unit,op
             finally{busy=false;task=null}
         }
     }
-    fun matchAll() {
+    fun resolveSelected(index:Int,forDownload:Boolean) {
+        if(busy)return
+        val ref=workspace.project.scenes.getOrNull(index)?.clip ?: return
+        busy=true;message="Opening selected scene ${index+1}…"
+        task=scope.launch {
+            try {
+                val cached=(searchState?.items.orEmpty()+batch.values.flatten().map{it.footage}).firstOrNull{it.key==ref.key}
+                val clip=cached ?: when(ref.key.substringBefore(':')) {
+                    Provider.WIKIMEDIA.name->providers.wikimediaById(ref.key.substringAfter(':'))
+                    Provider.PIXABAY.name->{
+                        val k=withContext(Dispatchers.IO){credentials.read(Provider.PIXABAY.name)}
+                        if(k==null)throw IllegalStateException("Missing key")
+                        providers.pixabayById(ref.key.substringAfter(':'),k)
+                    }
+                    else->null
+                }
+                if(clip==null || clip.key!=ref.key) {message="Selected clip unavailable. Edit scene to replace it."}
+                else {
+                    message=""
+                    if(forDownload){preferred=null;download=clip}
+                    else openPreview(PreviewRequest(clip,onDownload={variant->preferred=variant.url;download=clip}))
+                }
+            }catch(e:CancellationException){message="Cancelled";throw e}
+            catch(_:Exception){message="Could not open selected clip. Check connection or API settings."}
+            finally{busy=false;task=null}
+        }
+    }
+    fun matchAll(retryMissing:Boolean=false) {
         if(busy || project.scenes.isEmpty())return
         val scenes=project.scenes.toList()
         val filters=Filters(source=project.source,orientation=project.orientation,quality=project.quality)
-        batch.clear();active=-1;searchState=null;busy=true;message="";batchProgress=""
+        val indices=scenes.indices.filter{!retryMissing || (scenes[it].clip==null && (batch[it].isNullOrEmpty() || batchFailures.containsKey(it)))}
+        if(indices.isEmpty()){message="No unmatched or failed scene needs retry.";return}
+        if(!retryMissing){batch.clear();batchFailures.clear()}
+        active=-1;searchState=null;busy=true;message="";batchProgress=""
+        batchDone=0;batchTotal=indices.size
         task=scope.launch {
             try {
                 val apiKey=withContext(Dispatchers.IO){credentials.read(Provider.PIXABAY.name)}
-                for((index,scene) in scenes.withIndex()) {
+                for(index in indices) {
                     ensureActive()
-                    batchProgress="Scene ${index+1}/${scenes.size}"
+                    val scene=scenes[index]
+                    batchProgress="Searching scene ${index+1} · ${batchDone}/${batchTotal} processed"
                     val q=SearchPolicy.clean(scene.keyword)
-                    if(q.isBlank()){batch[index]=emptyList();continue}
+                    batchFailures.remove(index)
+                    if(q.isBlank()){batch[index]=emptyList();batchFailures[index]="Missing keyword";batchDone++;continue}
                     val initial=SceneSearch.start(q,VisualMatcher.queries(scene.text,q),filters.source,apiKey!=null)
                     val result=engine.next(initial,apiKey,filters){}
-                    batch[index]=VisualMatcher.rank(result.items,q,scene.seconds).filter{it.matched>0}.take(8)
-                    if(result.notices.isNotEmpty())message="Some provider requests failed or were unavailable. Review individual scenes and retry."
+                    batch[index]=VisualMatcher.rank(result.items,q,scene.seconds).filter{it.eligible}.take(8)
+                    if(result.notices.isNotEmpty())batchFailures[index]=result.notices.joinToString(" · ")
+                    batchDone++
                 }
-                batchProgress="Searched ${batch.size}/${scenes.size} scenes · ${batch.values.count{it.isNotEmpty()}} with candidates"
+                batchProgress="Processed $batchDone/$batchTotal · ${batch.values.count{it.isNotEmpty()}} scenes with review candidates · ${batchFailures.size} with provider notices"
             }catch(e:CancellationException){batchProgress="Cancelled · ${batch.size} scenes retained";throw e}
             catch(_:Exception){message="Batch search interrupted. Completed scene candidates retained."}
             finally{busy=false;task=null}
@@ -171,7 +208,19 @@ fun StudioScreen(workspace:StudioWorkspace,openPreview:(PreviewRequest)->Unit,op
                 Button(enabled=!busy,onClick={matchAll()}){Text("Find all scenes")}
                 OutlinedButton(onClick={storyboard=!storyboard}){Text(if(storyboard)"Edit scenes" else "Storyboard")}
             }
-            if(batchProgress.isNotBlank())Text(batchProgress,style=MaterialTheme.typography.bodySmall)
+            if(batchProgress.isNotBlank()) {
+                Text(batchProgress,style=MaterialTheme.typography.bodySmall)
+                if(batchTotal>0)LinearProgressIndicator(progress={batchDone.toFloat()/batchTotal},modifier=Modifier.fillMaxWidth())
+                Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                    TextButton(enabled=!busy,onClick={
+                        val next=project.scenes.indices.firstOrNull{project.scenes[it].clip==null && !batch[it].isNullOrEmpty()}
+                        if(next!=null){storyboard=false;expanded=next;active=-1;searchState=null}
+                        else message="No unselected scene with review candidates."
+                    }){Text("Review next")}
+                    TextButton(enabled=!busy,onClick={matchAll(true)}){Text("Retry missing")}
+                }
+            }
+            if(storyboard)Text("Review selected clips, download individually or export the plan. Selected is not the same as visually verified.",style=MaterialTheme.typography.bodySmall)
             Text("Suggestions only · review footage before selecting.",style=MaterialTheme.typography.labelSmall)
         }
     }
@@ -189,13 +238,19 @@ fun StudioScreen(workspace:StudioWorkspace,openPreview:(PreviewRequest)->Unit,op
                 }
                 if(storyboard || expanded!=index) {
                     Text(scene.keyword+" · "+if(scene.clip!=null)"Selected" else "Not matched",style=MaterialTheme.typography.labelSmall)
-                    batch[index]?.let{Text("${it.size} review candidates",style=MaterialTheme.typography.labelSmall)}
+                    batch[index]?.let{Text(if(it.isEmpty())"No eligible candidates · refine or load more" else "${it.size} review candidates",style=MaterialTheme.typography.labelSmall)}
+                    batchFailures[index]?.let{Text(it,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)}
                     if(storyboard)scene.clip?.let{clip->
                         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                             val provider=Provider.entries.firstOrNull{it.label==clip.provider}
                             val thumb=provider?.let{SearchPolicy.thumbnailUrl(clip.thumbnail.orEmpty(),it)}
                             if(thumb!=null)AsyncImage(model=ImageRequest.Builder(context).data(thumb).build(),imageLoader=loader,contentDescription="Selected clip",modifier=Modifier.width(90.dp).aspectRatio(16f/9f),contentScale=ContentScale.Crop)
                             Column(Modifier.weight(1f)){Text(clip.title,maxLines=2,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodySmall);Text(clip.license,style=MaterialTheme.typography.labelSmall)}
+                        }
+                        Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                            TextButton(enabled=!busy,onClick={resolveSelected(index,false)}){Text("Preview")}
+                            TextButton(enabled=!busy,onClick={resolveSelected(index,true)}){Text("Download")}
+                            TextButton(enabled=!busy,onClick={update(index){it.copy(clip=null)}}){Text("Remove")}
                         }
                     }
                 } else {
@@ -235,13 +290,13 @@ fun StudioScreen(workspace:StudioWorkspace,openPreview:(PreviewRequest)->Unit,op
                 if(active==index) searchState?.let{state->
                     val ranked=remember(state.items,state.query,scene.seconds){VisualMatcher.rank(state.items,state.query,scene.seconds)}
                     val strong=ranked.count{it.strong}
-                    val weak=ranked.count{it.matched==0}
-                    val shown=ranked.filter{showWeak||it.matched>0}
+                    val weak=ranked.count{!it.eligible}
+                    val shown=ranked.filter{showWeak||it.eligible}
                     Text("Search: "+state.queries.joinToString(" · "),style=MaterialTheme.typography.labelSmall)
                     Text("${ranked.size} candidates · $strong strong · $weak unverified",style=MaterialTheme.typography.labelSmall)
                     state.notices.forEach{Text(it,style=MaterialTheme.typography.bodySmall)}
                     if(weak>0)TextButton(onClick={showWeak=!showWeak}){Text(if(showWeak)"Hide unverified matches" else "Show $weak unverified matches")}
-                    if(shown.isEmpty()&&!busy)Text("No metadata matches. Try an alternative or load more.",style=MaterialTheme.typography.bodySmall)
+                    if(shown.isEmpty()&&!busy)Text("No candidates with required scene evidence. Try an alternative or load more.",style=MaterialTheme.typography.bodySmall)
                     shown.take(visible).chunked(2).forEach{pair->
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                             pair.forEach{candidate->

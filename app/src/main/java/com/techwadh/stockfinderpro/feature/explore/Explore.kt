@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import com.techwadh.stockfinderpro.feature.transfers.DownloadChoice
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import coil.disk.DiskCache
 import coil.request.ImageRequest
 import com.techwadh.stockfinderpro.core.designsystem.WorkspaceCard
@@ -74,9 +75,10 @@ fun Explore(session:SearchSession,modifier:Modifier=Modifier,openTransfers:()->U
                             Row { TextButton(enabled=session.history.isNotEmpty(),onClick=session::clearHistory){Text("Clear")}; TextButton(onClick={recentOpen=false}){Text("Close")} }
                         }
                         if(session.history.isEmpty()) Text("No recent searches yet. Search to add a keyword.",style=MaterialTheme.typography.bodySmall)
-                        session.history.forEach { keyword ->
-                            TextButton(onClick={session.changeQuery(keyword);recentOpen=false;focus.clearFocus();keyboard?.hide();filtersOpen=false;session.start()},modifier=Modifier.fillMaxWidth()) {
-                                Text(keyword,modifier=Modifier.fillMaxWidth(),maxLines=1,overflow=TextOverflow.Ellipsis)
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                            session.history.take(5).forEach { keyword ->
+                                AssistChip(onClick={session.changeQuery(keyword);recentOpen=false;focus.clearFocus();keyboard?.hide();filtersOpen=false;session.start()},
+                                    label={Text(keyword,maxLines=1,overflow=TextOverflow.Ellipsis)},modifier=Modifier.widthIn(max=160.dp))
                             }
                         }
                     }

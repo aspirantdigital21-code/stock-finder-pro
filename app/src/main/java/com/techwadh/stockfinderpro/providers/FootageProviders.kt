@@ -91,7 +91,18 @@ class FootageProviders(private val http:SecureHttp,private val cache:PixabayCach
             builder.addQueryParameter("min_width",filters.quality.edge.toString())
             builder.addQueryParameter("min_height",filters.quality.edge.toString())
         }
-        val url=builder.build()
+        return pixabayPage(builder.build(),page)
+    }
+
+    suspend fun pixabayById(id:String,key:String):Footage? {
+        require(id.toLongOrNull()?.let{it>0}==true)
+        val url="https://pixabay.com/api/videos/".toHttpUrl().newBuilder()
+            .addQueryParameter("key",key).addQueryParameter("id",id)
+            .addQueryParameter("safesearch","true").build()
+        return pixabayPage(url,1).items.firstOrNull{it.id==id}
+    }
+
+    private suspend fun pixabayPage(url:okhttp3.HttpUrl,page:Int):SearchPage {
         val (body,cached)=try { cache.getOrFetch(url.toString()) {
             fetch(Provider.PIXABAY,request(url)).also {
                 if(it.optJSONArray("hits")==null || !it.has("totalHits")) throw ProviderFailure("Unexpected response format")

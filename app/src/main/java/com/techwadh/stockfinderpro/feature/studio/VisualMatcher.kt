@@ -4,9 +4,10 @@ import com.techwadh.stockfinderpro.core.search.Footage
 import java.util.Locale
 
 data class VisualIntent(val primary:String,val alternatives:List<String>,val concepts:List<Set<String>>)
-data class MatchCandidate(val footage:Footage,val score:Int,val matched:Int,val total:Int) {
-    val strong get()=matched>0 && matched==total && score>=90
-    val label get()=when { strong -> "Strong metadata match"; matched>0 -> "Partial metadata match"; else -> "Unverified relevance" }
+data class MatchCandidate(val footage:Footage,val score:Int,val matched:Int,val total:Int,val requiredMissing:Int=0,val conflicting:Boolean=false) {
+    val eligible get()=matched>0 && requiredMissing==0 && !conflicting
+    val strong get()=eligible && matched==total && score>=90
+    val label get()=when { strong -> "Strong metadata match"; eligible -> "Partial metadata match"; requiredMissing>0 || conflicting -> "Missing key scene evidence"; else -> "Unverified relevance" }
 }
 
 /** Deterministic local language rules. Scores are evidence from titles/tags, not visual AI. */
@@ -35,7 +36,7 @@ object VisualMatcher {
         rule("smoke","धुआ|धुँआ|धुंआ|dhuan|dhua|smoke","smoke|smoky|haze"),
         rule("fire","आग|अग्नि|aag|fire|wildfire","fire|wildfire|flames|burning"),
         rule("night","रात|raat|night","night|nighttime|dark"),
-        rule("stars","तारे|तारों|taare|stars|starry","stars|starry|milky way|night sky"),
+        rule("stars","तारे|तारों|taare|stars|starry","stars|starry|milky way|constellation|constellations"),
         rule("sky","आसमान|आकाश|aasman|sky","sky|skies"),
         rule("sun","सूरज|सूर्य|suraj|sun","sun|sunlight"),
         rule("river","नदी|nadi|river","river|stream"),
@@ -109,8 +110,8 @@ object VisualMatcher {
         val tokens=clean.split(" ").filter{it.isNotBlank()&&it !in stop}
         val groups=mutableListOf<Set<String>>()
         tokens.forEach{token->
-            val r=rules.firstOrNull{token in it.synonyms || token==it.term}
-            val group=r?.synonyms ?: setOf(token)
+            val r=rules.firstOrNull{token==it.term} ?: rules.firstOrNull{token in it.synonyms}
+            val group=if(token=="dark" && contains(clean,"clouds")) setOf("dark","overcast","storm","stormy") else r?.synonyms ?: setOf(token)
             if(groups.none{it.intersect(group).isNotEmpty()})groups.add(group)
         }
         return groups.take(6)
@@ -118,6 +119,15 @@ object VisualMatcher {
     fun rank(items:List<Footage>,query:String,seconds:Int):List<MatchCandidate> {
         val groups=conceptsFor(query)
         val cleanQuery=normalize(query)
+        // Evidence gates: core nouns and actions cannot be replaced by scenery or quality.
+        val coreTerms=setOf("sunrise","sunset","birds","horses","rain","fire","smoke","stars","waves","running","flying","crashing","walking","burning","robot","train","waterfall","airplane")
+        val required=groups.filter{g->g.any{it in coreTerms}}
+        val contextRequired=groups.filter{g->
+            (g.contains("forest") && groups.any{it.contains("fire") || it.contains("birds")}) ||
+            (g.contains("meadow") && groups.any{it.contains("running")}) ||
+            (g.contains("rocks") && groups.any{it.contains("waves")})
+        }
+        val gates=(required+contextRequired).distinct().ifEmpty{groups.take(1)}
         return items.map{f->
             val title=normalize(f.title.substringBeforeLast(".webm").substringBeforeLast(".ogv").substringBeforeLast(".mp4"))
             val matched=groups.count{g->g.any{contains(title,it)}}
@@ -129,7 +139,11 @@ object VisualMatcher {
             val actionGroups=groups.filter{g->g.any{it in setOf("running","flying","crashing","walking","burning")}}
             val actionMissing=actionGroups.count{g->g.none{contains(title,it)}}
             val conflict=if(actionMissing>0 && listOf("grazing","standing","eating","sleeping","stationary").any{contains(title,it)&&!contains(cleanQuery,it)})-22 else 0
-            MatchCandidate(f,coverage+exact+quality+duration+editorial-actionMissing*18+conflict,matched,groups.size)
-        }.sortedWith(compareByDescending<MatchCandidate>{it.matched>0}.thenByDescending{it.score}.thenBy{it.footage.key})
+            val missing=gates.count{g->g.none{contains(title,it)}}
+            val wrongContext=(groups.any{it.contains("birds")} && contains(title,"drone") && !contains(title,"bird") && !contains(title,"birds")) ||
+                (groups.any{it.contains("forest")} && groups.any{it.contains("fire")} && listOf("fireplace","campfire","bonfire").any{contains(title,it) && !contains(cleanQuery,it)}) ||
+                (actionMissing>0 && conflict<0)
+            MatchCandidate(f,coverage+exact+quality+duration+editorial-actionMissing*18+conflict-missing*30,matched,groups.size,missing,wrongContext)
+        }.sortedWith(compareByDescending<MatchCandidate>{it.eligible}.thenByDescending{it.score}.thenBy{it.footage.key})
     }
 }

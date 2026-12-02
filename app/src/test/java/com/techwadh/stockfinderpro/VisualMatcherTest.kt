@@ -32,6 +32,14 @@ class VisualMatcherTest {
         assertTrue(ranked.first().strong)
         assertFalse(ranked.last().strong)
     }
+    @Test fun missingCoreSubjectIsNotEligible() {
+        assertFalse(VisualMatcher.rank(listOf(clip("1","basketball hoop urban street")),"heavy rain on city streets",4).single().eligible)
+        assertFalse(VisualMatcher.rank(listOf(clip("2","forest mountain drone flight")),"birds flying in forest",4).single().eligible)
+        assertFalse(VisualMatcher.rank(listOf(clip("3","fireplace flames smoke woods")),"forest wildfire smoke",4).single().eligible)
+        assertFalse(VisualMatcher.rank(listOf(clip("4","horse grazing meadow")),"horses running in meadow",4).single().eligible)
+        assertTrue(VisualMatcher.rank(listOf(clip("5","heavy rain urban streets")),"heavy rain on city streets",4).single().eligible)
+        assertTrue(VisualMatcher.rank(listOf(clip("6","birds flying forest")),"birds flying in forest",4).single().eligible)
+    }
     @Test fun boundedProviderLanes() {
         val s=SceneSearch.start("ocean waves",listOf("ocean waves","sea waves"),Source.ALL,true)
         assertEquals(4,s.lanes.size)
