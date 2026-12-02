@@ -22,31 +22,20 @@ import androidx.compose.ui.unit.dp
 import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
-import com.techwadh.stockfinderpro.core.media.MediaClient
 import com.techwadh.stockfinderpro.feature.player.PreviewRequest
 import androidx.compose.ui.platform.LocalConfiguration
 import com.techwadh.stockfinderpro.feature.transfers.DownloadChoice
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
-import coil.disk.DiskCache
 import coil.request.ImageRequest
 import com.techwadh.stockfinderpro.core.designsystem.WorkspaceCard
 import com.techwadh.stockfinderpro.core.search.*
 import com.techwadh.stockfinderpro.providers.Provider
-import okhttp3.OkHttpClient
-import java.util.concurrent.TimeUnit
 
 @Composable
-fun Explore(session:SearchSession,modifier:Modifier=Modifier,openTransfers:()->Unit,openPreview:(PreviewRequest)->Unit,openSettings:()->Unit) {
+fun Explore(session:SearchSession,loader:ImageLoader,modifier:Modifier=Modifier,openTransfers:()->Unit,openPreview:(PreviewRequest)->Unit,openSettings:()->Unit) {
     val context=LocalContext.current
-    val loader=remember(context.applicationContext) {
-        ImageLoader.Builder(context.applicationContext)
-            .okHttpClient(MediaClient.create(thumbnails=true).newBuilder().callTimeout(18,TimeUnit.SECONDS).build())
-            .diskCache { DiskCache.Builder().directory(context.cacheDir.resolve("footage_thumbs")).maxSizeBytes(32L*1024*1024).build() }
-            .build()
-    }
-    DisposableEffect(loader) { onDispose { loader.shutdown() } }
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
     var detailKey by rememberSaveable { mutableStateOf<String?>(null) }
     var preferredUrl by rememberSaveable { mutableStateOf<String?>(null) }
@@ -125,14 +114,14 @@ fun Explore(session:SearchSession,modifier:Modifier=Modifier,openTransfers:()->U
                 }
             }
         }
-        items(session.results,key={it.key}) { clip ->
+        items(session.results,key={it.key},contentType={"footage"}) { clip ->
             Card(onClick={detailKey=clip.key},shape=RoundedCornerShape(16.dp),
                 colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainer)) {
                 Box(Modifier.fillMaxWidth().aspectRatio(16f/9).background(MaterialTheme.colorScheme.surfaceVariant),contentAlignment=Alignment.Center) {
                     var thumbState by remember(clip.thumbnail) { mutableStateOf("Loading preview…") }
                     Text(if(clip.thumbnail==null) "No thumbnail supplied" else thumbState,
                         style=MaterialTheme.typography.labelSmall)
-                    if(clip.thumbnail!=null) AsyncImage(model=ImageRequest.Builder(context).data(clip.thumbnail).crossfade(true).build(),
+                    if(clip.thumbnail!=null) AsyncImage(model=remember(context,clip.thumbnail){ImageRequest.Builder(context).data(clip.thumbnail).crossfade(false).build()},
                         imageLoader=loader,contentDescription=null,modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Fit,
                         onState={ state -> thumbState=when(state) {
                             is AsyncImagePainter.State.Error -> "Thumbnail unavailable"
@@ -160,10 +149,8 @@ fun Explore(session:SearchSession,modifier:Modifier=Modifier,openTransfers:()->U
                     Text("Gallery memory limit reached. More provider pages remain. Continue in a fresh gallery window; saved downloads are unaffected.",style=MaterialTheme.typography.bodySmall)
                     OutlinedButton(onClick=session::nextWindow,modifier=Modifier.fillMaxWidth()) {Text("Next result window (clear gallery)")}
                 } else if(session.canLoad) {
-                    session.notices.distinct().forEach { Text(it,style=MaterialTheme.typography.bodySmall) }
                     OutlinedButton(onClick=session::more,modifier=Modifier.fillMaxWidth()) {Text(if(session.failedPage)"Retry / Load more" else "Load more")}
                 } else Text("No more accessible pages for this search and filters. Try a different keyword.",style=MaterialTheme.typography.bodySmall)
-                if(session.providerSummary.isNotBlank()) Text(session.providerSummary,style=MaterialTheme.typography.bodySmall)
             }
         }
     }

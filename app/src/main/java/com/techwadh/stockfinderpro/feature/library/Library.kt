@@ -1,6 +1,8 @@
 package com.techwadh.stockfinderpro.feature.library
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,15 +38,14 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 
 @Composable
-fun LibraryScreen(openPreview:(PreviewRequest)->Unit,openEditor:(TransferRecord)->Unit,openTransfers:()->Unit) {
+fun LibraryScreen(catalog:MediaCatalog,modifier:Modifier=Modifier,openPreview:(PreviewRequest)->Unit,openEditor:(TransferRecord)->Unit,openTransfers:()->Unit) {
     val context=LocalContext.current.applicationContext
-    val store=remember(context){TransferStore(context)}
-    val work by remember(store){store.manager.getWorkInfosByTagFlow(TransferStore.TAG)}.collectAsState(emptyList())
-    var records by remember { mutableStateOf(emptyList<TransferRecord>()) }
+    val store=catalog.store
+    val snapshot=catalog.snapshot
+    val records=remember(snapshot) { snapshot.records.filter { it.id in snapshot.complete } }
     var deleteTarget by remember { mutableStateOf<TransferRecord?>(null) }
     var deleting by remember { mutableStateOf(false) }
-    var refresh by remember { mutableIntStateOf(0) }
-    var loading by remember { mutableStateOf(true) }
+    val loading=!snapshot.ready
     var query by rememberSaveable { mutableStateOf("") }
     val scope=rememberCoroutineScope()
     val providers=remember(context){FootageProviders(SecureHttp(),PixabayCache(context))}
@@ -52,19 +53,23 @@ fun LibraryScreen(openPreview:(PreviewRequest)->Unit,openEditor:(TransferRecord)
     var repairBusy by remember { mutableStateOf(false) }
     var repairMessage by remember { mutableStateOf("") }
     var credits by remember { mutableStateOf<String?>(null) }
-    var bytes by remember { mutableLongStateOf(0L) }
+    val bytes=snapshot.bytes
     val prefs=remember(context){context.getSharedPreferences("library_preferences_v1",Context.MODE_PRIVATE)}
     var favourites by remember(prefs){mutableStateOf(prefs.getStringSet("favourites",emptySet()).orEmpty().toSet())}
     var onlyFavourites by rememberSaveable { mutableStateOf(false) }
     var sort by rememberSaveable { mutableStateOf("Newest") }
     var sortMenu by remember { mutableStateOf(false) }
-    LaunchedEffect(work,refresh) {
-        val snapshot=withContext(Dispatchers.IO){
-            val all=store.records().filter{store.verified(it)}
-            all to all.sumOf{store.video(it).length()}
-        }
-        records=snapshot.first;bytes=snapshot.second;loading=false
+    val matching=remember(records,onlyFavourites,favourites,query) { records.filter{(!onlyFavourites||it.id in favourites) &&
+        (it.title.contains(query,true)||it.creator.contains(query,true)||it.provider.label.contains(query,true))} }
+    val visible=remember(matching,sort) { when(sort) {
+        "Oldest" -> matching.sortedBy{it.created}
+        "Title" -> matching.sortedBy{it.title.lowercase(Locale.ROOT)}
+        "Resolution" -> matching.sortedByDescending{it.width.toLong()*it.height}
+        else -> matching.sortedByDescending{it.created}
     }
+    }
+    LazyColumn(modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=20.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        item("library-header") { Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
     Text("Saved footage",style=MaterialTheme.typography.titleLarge)
     Text("${records.size} clips · "+String.format(Locale.US,"%.1f MiB",bytes/1048576.0),style=MaterialTheme.typography.bodySmall)
     OutlinedTextField(value=query,onValueChange={query=it.take(100)},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Find downloaded clips")})
@@ -86,16 +91,9 @@ fun LibraryScreen(openPreview:(PreviewRequest)->Unit,openEditor:(TransferRecord)
         Text("Completed downloads appear here automatically.")
         Button(onClick=openTransfers){Text("Open Transfers")}
     }
-    val matching=records.filter{(!onlyFavourites||it.id in favourites) &&
-        (it.title.contains(query,true)||it.creator.contains(query,true)||it.provider.label.contains(query,true))}
-    val visible=when(sort) {
-        "Oldest" -> matching.sortedBy{it.created}
-        "Title" -> matching.sortedBy{it.title.lowercase(Locale.ROOT)}
-        "Resolution" -> matching.sortedByDescending{it.width.toLong()*it.height}
-        else -> matching.sortedByDescending{it.created}
-    }
     if(!loading&&records.isNotEmpty()&&visible.isEmpty()) Text("No matching clips")
-    visible.forEach { r -> key(r.id) {
+        } }
+        items(visible,key={it.id},contentType={"library-clip"}) { r ->
         WorkspaceCard(compact=true) {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                 LibraryThumbnail(store.video(r))
@@ -139,6 +137,7 @@ fun LibraryScreen(openPreview:(PreviewRequest)->Unit,openEditor:(TransferRecord)
             }
         }
     }
+    if(records.isNotEmpty()) item("library-footer") { TextButton(onClick=openTransfers){Text("Export from Transfers")} }
     }
     deleteTarget?.let { r ->
         AlertDialog(onDismissRequest={if(!deleting)deleteTarget=null},title={Text("Delete saved video?")},
@@ -149,7 +148,7 @@ fun LibraryScreen(openPreview:(PreviewRequest)->Unit,openEditor:(TransferRecord)
                     try {
                         repairMessage=withContext(Dispatchers.IO){store.deleteInactive(r.id)}
                         favourites=prefs.getStringSet("favourites",emptySet()).orEmpty().toSet()
-                        refresh++
+                        catalog.refresh()
                     }catch(e:CancellationException){throw e}catch(_:Exception){repairMessage="Delete failed. Try again."}
                     finally{deleting=false;deleteTarget=null}
                 }
@@ -164,7 +163,6 @@ fun LibraryScreen(openPreview:(PreviewRequest)->Unit,openEditor:(TransferRecord)
             text={Text("Creator: ${r.creator}\nLicense: ${r.license}\nSource: ${r.source}\n${r.credit}\n${r.restrictions}",maxLines=12)},
             confirmButton={TextButton(onClick={credits=null}){Text("Close")}})
     }
-    if(records.isNotEmpty()) TextButton(onClick=openTransfers){Text("Export from Transfers")}
 }
 
 @Composable

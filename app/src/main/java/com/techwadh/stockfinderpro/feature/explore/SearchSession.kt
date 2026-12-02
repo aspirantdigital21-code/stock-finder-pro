@@ -91,7 +91,7 @@ class SearchSession(context:Context,private val scope:CoroutineScope) {
                     ensureActive()
                     status="Searching ${lane.provider.label}…"
                     try {
-                        val page=when(lane.provider) {
+                        val page=withContext(Dispatchers.IO) { when(lane.provider) {
                             Provider.WIKIMEDIA -> providers.wikimedia(lane.query,lane.cursor)
                             Provider.PIXABAY -> {
                                 val key=withContext(Dispatchers.IO) { credentials.read(Provider.PIXABAY.name) }
@@ -100,8 +100,11 @@ class SearchSession(context:Context,private val scope:CoroutineScope) {
                             }
                             Provider.PEXELS -> error("Not enabled for Explore")
                         }
+                        }
                         // Commit each successful lane immediately so cancellation cannot discard completed pages.
-                        results=SearchPolicy.appendUnique(results,page.items,activeFilters)
+                        val previous=results
+                        val filters=activeFilters
+                        results=withContext(Dispatchers.Default){SearchPolicy.appendUnique(previous,page.items,filters)}
                         if(page.accessible!=null) lane.accessible=page.accessible
                         if(page.reported!=null) lane.reported=page.reported
                         if(page.next==null) lane.finished=true
@@ -115,7 +118,7 @@ class SearchSession(context:Context,private val scope:CoroutineScope) {
                     catch(e:ProviderFailure) { failedPage=true;notices=notices+"${lane.provider.label}: ${e.safeMessage}" }
                     catch(_:Exception) { failedPage=true;notices=notices+"${lane.provider.label}: connection, cache or response error" }
                 }
-                status=if(results.isEmpty()) "No matching clips in this window yet." else "${results.size} matching clips in gallery"
+                status=if(results.isEmpty()&&failedPage) "Search incomplete · retry or choose another provider." else if(results.isEmpty()) "No matching clips in this window yet." else "${results.size} matching clips in gallery"
             } catch(e:CancellationException) {
                 status="Cancelled · ${results.size} clips retained"
                 throw e

@@ -1,7 +1,7 @@
 # StockFinder Pro
 TechWadh Media Tools — Native Android Creative Media Studio.
 
-**Status: B022 local compression and export controls, 0.22.0 (build 22).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection management, legacy migration and creative engines remain pending. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
+**Status: B023 search and navigation reliability checkpoint, 0.23.0 (build 23).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection management, legacy migration and creative engines remain pending. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
 
 ## Build
 JDK 17, Android SDK 35, build tools 35.0.0, Gradle 8.9. Run:
@@ -38,3 +38,6 @@ See docs/B016_RENDER.md.
 Standalone local editor and compression controls: see docs/B021_LOCAL_EDITOR.md and docs/B022_COMPRESSION.md. Development preview; device verification required.
 
 Current development sequence and acceptance gates: [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## B023 reliability checkpoint
+Larger bounded Pixabay response cache; shared transfer/library snapshot, lazy lists and retained Explore thumbnail loader. B022 device feedback identified the need for these fixes before advanced editing. CI and real-device acceptance required. See docs/B023_RELIABILITY.md.

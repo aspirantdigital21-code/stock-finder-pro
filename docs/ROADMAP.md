@@ -5,7 +5,7 @@ Integration: develop. Production: main only after explicit release approval. All
 | Build | Scope | Acceptance gate |
 |---|---|---|
 | B022 | Local compression, bitrate presets/custom target, actual output metrics | CI, same-source Auto/Small/High, custom limits, output probe/playback, source preservation, Studio regression |
-| B023 | Advanced single-clip conversion/editing | Explicit output geometry, rotation/mirror, safe codec handling, source unchanged, preview and verified save; unsupported formats clearly identified |
+| B023 | Search and navigation reliability checkpoint (B022 device feedback); advanced single-clip editing deferred | Existing cache preserved, new search past 128 entries, smooth Library/Transfers switching and Explore scrolling, compression regression, device acceptance |
 | B024 | Multi-clip and local audio workflow | Ordered trim/merge, audio selection and duration policy, cancellation and credit retention |
 | B025 | Local visual-intent matching improvements | Required subject/action/context evidence, weak-match review, no external AI API |
 | B026 | Storage, project and library hardening | Validated backup/import, storage limits, safe project/media references; legacy migration separately validated |

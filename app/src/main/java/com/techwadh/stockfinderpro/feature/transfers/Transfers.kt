@@ -4,6 +4,9 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
@@ -79,30 +82,23 @@ fun DownloadChoice(clip:Footage,onClose:()->Unit,onQueued:()->Unit,preferredUrl:
 }
 
 @Composable
-fun TransferScreen() {
+fun TransferScreen(catalog:MediaCatalog,modifier:Modifier=Modifier) {
     val context=LocalContext.current
-    val store=remember(context.applicationContext){TransferStore(context)}
-    val flow=remember(store){store.manager.getWorkInfosByTagFlow(TransferStore.TAG)}
-    val infos by flow.collectAsState(initial=emptyList())
-    var records by remember { mutableStateOf(emptyList<TransferRecord>()) }
-    var complete by remember { mutableStateOf(emptySet<String>()) }
-    var refresh by remember { mutableIntStateOf(0) }
+    val store=catalog.store
+    val infos=catalog.infos
+    val snapshot=catalog.snapshot
+    val records=snapshot.records
+    val complete=snapshot.complete
+    val infoById=remember(infos){infos.associateBy{it.id}}
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<File?>(null) }
-    var filter by remember { mutableStateOf("All") }
+    var filter by rememberSaveable { mutableStateOf("All") }
     val prefs=remember(context.applicationContext){context.getSharedPreferences("transfer_visibility_v1",android.content.Context.MODE_PRIVATE)}
     var hidden by remember { mutableStateOf(prefs.getStringSet("hidden",emptySet()).orEmpty().toSet()) }
-    var showHidden by remember { mutableStateOf(false) }
+    var showHidden by rememberSaveable { mutableStateOf(false) }
     var discard by remember { mutableStateOf<TransferRecord?>(null) }
     val scope=rememberCoroutineScope()
-    LaunchedEffect(infos,refresh) {
-        val snapshot=withContext(Dispatchers.IO) {
-            val all=store.records()
-            all to all.filter{store.verified(it)}.map{it.id}.toSet()
-        }
-        records=snapshot.first;complete=snapshot.second
-    }
     fun export(uri:Uri?) {
         val file=pending
         pending=null
@@ -127,16 +123,29 @@ fun TransferScreen() {
         if(busy)return
         busy=true
         scope.launch {
-            try { message=action();refresh++ }
+            try { message=action();catalog.refresh() }
             catch(e:CancellationException){throw e}
             catch(_:Exception){message="Operation failed. Please retry."}
             finally {busy=false}
         }
     }
+    val visible=records.filter { r ->
+        val state=infoById[r.workId]?.state
+        val done=r.id in complete
+        (showHidden||r.id !in hidden||!done)&&when(filter){
+            "Active" -> !done&&state!=null&&!state.isFinished
+            "Completed" -> done
+            "Failed / paused" -> !done&&(state==null||state.isFinished)
+            else -> true
+        }
+    }
+    LazyColumn(modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=20.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        item("transfer-header") { Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
     Text("Downloads",style=MaterialTheme.typography.titleLarge)
     Text("One clip per confirmation · saved files can be exported to a folder you choose.",style=MaterialTheme.typography.bodySmall)
     if(message.isNotBlank()) Text(message,color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.bodySmall)
-    if(records.isEmpty()) WorkspaceCard {
+    if(!snapshot.ready) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if(snapshot.ready&&records.isEmpty()) WorkspaceCard {
         Text("No transfers yet",style=MaterialTheme.typography.titleMedium)
         Text("Search for footage and choose Download in clip details.")
     }
@@ -146,19 +155,10 @@ fun TransferScreen() {
         }
     }
     if(hidden.isNotEmpty())TextButton(onClick={showHidden=!showHidden}){Text(if(showHidden)"Hide archived history" else "Show hidden history ("+hidden.size+")")}
-    val visible=records.filter { r ->
-        val state=infos.firstOrNull{it.id==r.workId}?.state
-        val done=r.id in complete
-        (showHidden||r.id !in hidden||!done)&&when(filter){
-            "Active" -> !done&&state!=null&&!state.isFinished
-            "Completed" -> done
-            "Failed / paused" -> !done&&(state==null||state.isFinished)
-            else -> true
-        }
-    }
     if(records.isNotEmpty()&&visible.isEmpty())Text("No transfers in this view.")
-    visible.forEach { r -> key(r.id) {
-        val info=infos.firstOrNull{it.id==r.workId}
+        } }
+        items(visible,key={it.id},contentType={"transfer-clip"}) { r ->
+        val info=infoById[r.workId]
         val done=r.id in complete
         val active=info!=null && !info.state.isFinished && !done
         val downloaded=info?.progress?.getLong("done",0) ?: 0L

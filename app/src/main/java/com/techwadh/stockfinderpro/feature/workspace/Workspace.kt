@@ -6,6 +6,11 @@ import com.techwadh.stockfinderpro.feature.studio.StudioScreen
 import com.techwadh.stockfinderpro.feature.player.PreviewRequest
 import com.techwadh.stockfinderpro.feature.player.ClipPreview
 import androidx.compose.ui.platform.LocalContext
+import com.techwadh.stockfinderpro.core.transfer.MediaCatalog
+import com.techwadh.stockfinderpro.core.media.MediaClient
+import coil.ImageLoader
+import coil.disk.DiskCache
+import java.util.concurrent.TimeUnit
 import com.techwadh.stockfinderpro.feature.explore.Explore
 import com.techwadh.stockfinderpro.feature.transfers.TransferScreen
 import com.techwadh.stockfinderpro.feature.explore.SearchSession
@@ -37,6 +42,14 @@ fun StockFinderWorkspace(search: SearchSession, studio: com.techwadh.stockfinder
     var selectedName by rememberSaveable { mutableStateOf(Destination.EXPLORE.name) }
     val selected = Destination.restore(selectedName)
     val holder=rememberSaveableStateHolder()
+    val app=LocalContext.current.applicationContext
+    val catalog=remember(app){MediaCatalog(app)}
+    LaunchedEffect(catalog){catalog.observe()}
+    val loader=remember(app){ImageLoader.Builder(app)
+        .okHttpClient(MediaClient.create(thumbnails=true).newBuilder().callTimeout(18,TimeUnit.SECONDS).build())
+        .diskCache { DiskCache.Builder().directory(app.cacheDir.resolve("footage_thumbs")).maxSizeBytes(32L*1024*1024).build() }
+        .build()}
+    DisposableEffect(loader){onDispose{loader.shutdown()}}
     val studioOverlay=remember{StudioOverlayHost()}
     val landscape=LocalConfiguration.current.screenWidthDp>LocalConfiguration.current.screenHeightDp
     BackHandler(enabled = selected != Destination.EXPLORE) { selectedName = Destination.EXPLORE.name }
@@ -87,7 +100,13 @@ fun StockFinderWorkspace(search: SearchSession, studio: com.techwadh.stockfinder
     ) { padding ->
         if (selected == Destination.EXPLORE) {
             holder.SaveableStateProvider("explore") {
-                Explore(search,Modifier.padding(padding).consumeWindowInsets(padding),openTransfers={selectedName=Destination.TRANSFERS.name},openPreview={preview=it}) { selectedName = Destination.SETTINGS.name }
+                Explore(search,loader,Modifier.padding(padding).consumeWindowInsets(padding),openTransfers={selectedName=Destination.TRANSFERS.name},openPreview={preview=it}) { selectedName = Destination.SETTINGS.name }
+            }
+        } else if(selected==Destination.LIBRARY||selected==Destination.TRANSFERS) {
+            holder.SaveableStateProvider(selected.name) {
+                val modifier=Modifier.padding(padding).consumeWindowInsets(padding)
+                if(selected==Destination.LIBRARY) LibraryScreen(catalog,modifier,openPreview={preview=it},openEditor={editRecord=it}) { selectedName=Destination.TRANSFERS.name }
+                else TransferScreen(catalog,modifier)
             }
         } else key(selected) {
             Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
@@ -96,8 +115,7 @@ fun StockFinderWorkspace(search: SearchSession, studio: com.techwadh.stockfinder
                 when (selected) {
                     Destination.EXPLORE -> Unit
                     Destination.STUDIO -> StudioScreen(workspace=studio,openPreview={preview=it},openTransfers={selectedName=Destination.TRANSFERS.name},overlayHost=studioOverlay)
-                    Destination.LIBRARY -> LibraryScreen(openPreview={preview=it},openEditor={editRecord=it}) { selectedName=Destination.TRANSFERS.name }
-                    Destination.TRANSFERS -> TransferScreen()
+                    Destination.LIBRARY, Destination.TRANSFERS -> Unit
                     Destination.SETTINGS -> SettingsScreen(mode, onThemeChange)
                 }
                 Spacer(Modifier.height(8.dp))
