@@ -1,0 +1,21 @@
+# Development roadmap — B022 onward
+
+Integration: develop. Production: main only after explicit release approval. All numbered builds remain development previews until device acceptance; do not skip a failed gate. B021 mobile acceptance was reported by the tester; B022 source is implemented, CI and device acceptance must be recorded separately.
+
+| Build | Scope | Acceptance gate |
+|---|---|---|
+| B022 | Local compression, bitrate presets/custom target, actual output metrics | CI, same-source Auto/Small/High, custom limits, output probe/playback, source preservation, Studio regression |
+| B023 | Advanced single-clip conversion/editing | Explicit output geometry, rotation/mirror, safe codec handling, source unchanged, preview and verified save; unsupported formats clearly identified |
+| B024 | Multi-clip and local audio workflow | Ordered trim/merge, audio selection and duration policy, cancellation and credit retention |
+| B025 | Local visual-intent matching improvements | Required subject/action/context evidence, weak-match review, no external AI API |
+| B026 | Storage, project and library hardening | Validated backup/import, storage limits, safe project/media references; legacy migration separately validated |
+| B027 | Premium responsive UI | Compact adaptive panels, portrait/reverse-landscape, navigation, accessibility and no feature regression |
+| B028 | Performance and resilience | Bounded caches and retries, cancellation, lifecycle, memory/storage/network profiling |
+| B029 | Regression and release readiness | CI plus real-device test matrix, media integrity, migration, update without uninstall |
+| B030 | Release candidate | Explicit approval, signing/checksums, known limitations and device acceptance |
+
+Pexels is separately policy-gated, only for permitted creative workflows; no competing stock service or automatic bulk collection. Wikimedia/Pixabay rules and credit retention remain mandatory. No external AI integration. Preserve existing API keys, downloads, projects, app ID and signing.
+
+B023 design: keep existing B022 compression path and shared Studio renderer defaults. Add independent local editing transforms only after verifying Media3 1.5.1 effect APIs and ordering; test output dimensions and rotated source metadata. Default all new options to no change. Do not claim arbitrary codec conversion or frame-exact editing. Device testing is required before integration of the next numbered build.
+
+CI artifacts derive version and build number from the signed APK rather than hardcoded historical values.

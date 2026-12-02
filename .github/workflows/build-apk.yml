@@ -85,15 +85,24 @@ jobs:
           test "$expected" = "$actual"
           test "$SFP_CERT_SHA256" = "$actual"
           cp "$RUNNER_TEMP/sfp-apk-signature.txt" dist/SIGNATURE.txt
+          badging="$("$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging dist/StockFinderPro.apk)"
+          version_name="$(printf '%s\n' "$badging" | awk -F"'" '/^package: / {for(i=1;i<NF;i++) if($i ~ /versionName=$/) print $(i+1)}')"
+          version_code="$(printf '%s\n' "$badging" | awk -F"'" '/^package: / {for(i=1;i<NF;i++) if($i ~ /versionCode=$/) print $(i+1)}')"
+          test -n "$version_name"
+          [[ "$version_code" =~ ^[0-9]+$ ]]
           {
-            echo "Version: 0.11.0"
-            echo "Build: 11"
+            echo "Version: $version_name"
+            echo "Build: $version_code"
             echo "Commit: $GITHUB_SHA"
             echo "Run: $GITHUB_RUN_ID"
             echo "Signing: persistent development (debuggable APK)"
             echo "Signing certificate SHA-256: $actual"
           } > dist/BUILD_INFO.txt
-          printf '%s\n' 'B011: local visual intent, metadata relevance ranking, paged scene galleries.' > dist/CHANGELOG.md
+          {
+            printf '# StockFinder Pro %s (build %s)\n\n' "$version_name" "$version_code"
+            git log -1 --format=%s
+            printf '\nSee repository docs for feature notes and device acceptance criteria.\n'
+          } > dist/CHANGELOG.md
           printf '%s\n' 'CI Gradle unit tests, lint and assembleDebug succeeded; APK signature verified.' 'Device and live provider tests not run.' > dist/TEST_REPORT.txt
           (cd dist && sha256sum StockFinderPro.apk BUILD_INFO.txt CHANGELOG.md TEST_REPORT.txt SIGNATURE.txt > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4

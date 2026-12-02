@@ -1,7 +1,7 @@
 # StockFinder Pro
 TechWadh Media Tools — Native Android Creative Media Studio.
 
-**Status: B009 playback compatibility and rotation follow-up, 0.9.0 (build 9).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection management, legacy migration and creative engines remain pending. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
+**Status: B022 local compression and export controls, 0.22.0 (build 22).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection management, legacy migration and creative engines remain pending. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
 
 ## Build
 JDK 17, Android SDK 35, build tools 35.0.0, Gradle 8.9. Run:
@@ -16,11 +16,11 @@ Branch policy: develop for integration; main for verified releases. No productio
 
 
 ## B010
-Explore starts fresh on a new Activity/ViewModel session. Previous unexpired search can be restored explicitly. Studio supports one private saved storyboard, editable scenes and manual footage matching from Wikimedia and Pixabay. Pexels integration and media editing remain pending.
+Explore starts fresh on a new Activity/ViewModel session. B010 initially allowed explicit search restoration; B012 replaced that with recent keywords. B010 introduced one private saved storyboard, editable scenes and manual footage matching from Wikimedia and Pixabay. Pexels integration and media editing remain pending.
 
 
 ## B011
-Studio uses a local deterministic visual-intent engine, not an AI API. Scene search sends only editable search keywords to existing Wikimedia/Pixabay providers. Metadata ranking is advisory, not visual recognition. Two-column thumbnail gallery, collapsible scenes, provider/orientation/quality filters, bounded per-query pagination and optional weak results. Existing projects remain readable. Pexels and multiple project management are not included in this build.
+Studio uses a local deterministic visual-intent engine, not an AI API. Scene search sends only editable search keywords to existing Wikimedia/Pixabay providers. Metadata ranking is advisory, not visual recognition. Two-column thumbnail gallery, collapsible scenes, provider/orientation/quality filters, bounded per-query pagination and optional weak results. Existing projects remain readable. B011 did not include Pexels or multiple project management; B012 added saved project management.
 
 ## B012
 Fresh Explore and Studio sessions, recent search keywords, saved project manager, confirmed library deletion and transfer visibility controls. See docs/B012_WORKSPACE.md.
@@ -36,3 +36,5 @@ See docs/B016_RENDER.md.
 
 ## B021–B022
 Standalone local editor and compression controls: see docs/B021_LOCAL_EDITOR.md and docs/B022_COMPRESSION.md. Development preview; device verification required.
+
+Current development sequence and acceptance gates: [docs/ROADMAP.md](docs/ROADMAP.md).
