@@ -105,14 +105,7 @@ internal fun LocalMergeEditor(records:List<TransferRecord>,onClose:()->Unit) {
                         appendLine("StockFinder Pro — local merge")
                         appendLine("Geometry: "+dimensions.first+"x"+dimensions.second)
                         appendLine("Audio: "+(if(audio!=null)"User-selected: "+audioName+" (replacement, loop/trim)" else if(mute)"Muted" else "Source audio"))
-                        if(clips.isNotEmpty()){
-                val i=clipIndex.coerceIn(0,clips.lastIndex)
-                val c=clips[i]
-                Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                    TextButton(enabled=i>0&&!busy,onClick={clipIndex=i-1}){Text("Previous")}
-                    Text("Clip "+(i+1)+"/"+clips.size,Modifier.weight(1f),style=MaterialTheme.typography.labelMedium)
-                    TextButton(enabled=i<clips.lastIndex&&!busy,onClick={clipIndex=i+1}){Text("Next")}
-                }
+                        clips.forEachIndexed{i,c->
                             val r=c.record
                             appendLine("Clip "+(i+1)+": "+r.title+"; "+c.start+"–"+c.end+"s")
                             appendLine("Creator: "+r.creator+"; Source: "+r.source)
@@ -171,7 +164,14 @@ internal fun LocalMergeEditor(records:List<TransferRecord>,onClose:()->Unit) {
             0 -> {
             Text("Ordered local clips · "+clips.size+"/12 · "+LocalEditPolicy.seconds(total)+"s",style=MaterialTheme.typography.titleMedium)
             OutlinedButton(enabled=editable&&clips.size<12,onClick={choosing=true}){Text("Add clip")}
-            clips.forEachIndexed{i,c->
+            if(clips.isNotEmpty()){
+                val i=clipIndex.coerceIn(0,clips.lastIndex)
+                val c=clips[i]
+                Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                    TextButton(enabled=i>0&&!busy,onClick={clipIndex=i-1}){Text("Previous")}
+                    Text("Clip "+(i+1)+"/"+clips.size,Modifier.weight(1f),style=MaterialTheme.typography.labelMedium)
+                    TextButton(enabled=i<clips.lastIndex&&!busy,onClick={clipIndex=i+1}){Text("Next")}
+                }
                 Text((i+1).toString()+". "+c.record.title,style=MaterialTheme.typography.labelLarge,maxLines=2)
                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
                     OutlinedTextField(c.start,{update(i,c.copy(start=it.take(12)))},Modifier.weight(1f),enabled=editable,singleLine=true,label={Text("IN (s)")})
