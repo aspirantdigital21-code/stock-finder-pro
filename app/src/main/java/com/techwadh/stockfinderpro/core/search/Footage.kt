@@ -72,8 +72,16 @@ object SearchPolicy {
         }
         return url.takeIf { it.isHttps && it.port==443 && it.host in hosts && it.username.isEmpty() && it.password.isEmpty() }?.toString()
     }
-    fun thumbnailUrl(value:String,provider:Provider):String? =
-        mediaUrl(if(value.startsWith("//")) "https:$value" else value,provider)
+    fun thumbnailUrl(value:String,provider:Provider):String? {
+        val normalized=if(value.startsWith("//")) "https:$value" else value
+        if(provider==Provider.WIKIMEDIA) {
+            val url=normalized.toHttpUrlOrNull() ?: return null
+            if(url.isHttps && url.port==443 && url.username.isEmpty() && url.password.isEmpty() &&
+                url.host in setOf("upload.wikimedia.org","thumb.wikimedia.org")) return url.toString()
+            return null
+        }
+        return mediaUrl(normalized,provider)
+    }
     fun sourceUrl(value:String,provider:Provider):String? {
         val u=value.toHttpUrlOrNull() ?: return null
         return u.takeIf { it.isHttps && it.port==443 && it.host==provider.host && it.username.isEmpty() && it.password.isEmpty() }?.toString()

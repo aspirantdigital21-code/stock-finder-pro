@@ -1,0 +1,168 @@
+package com.techwadh.stockfinderpro.feature.transfers
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.work.WorkInfo
+import com.techwadh.stockfinderpro.core.designsystem.WorkspaceCard
+import com.techwadh.stockfinderpro.core.media.PreviewPolicy
+import com.techwadh.stockfinderpro.core.search.*
+import com.techwadh.stockfinderpro.core.transfer.*
+import kotlinx.coroutines.*
+import java.io.File
+import java.util.Locale
+
+private fun size(n:Long):String=if(n<=0) "Unknown size" else String.format(Locale.US,"%.1f MB",n/1048576.0)
+
+@Composable
+fun DownloadChoice(clip:Footage,onClose:()->Unit,onQueued:()->Unit) {
+    val context=LocalContext.current.applicationContext
+    val store=remember(context){TransferStore(context)}
+    val options=remember(clip){TransferPolicy.options(clip)}
+    var choice by remember(clip){mutableStateOf(PreviewPolicy.initial(options))}
+    var expanded by remember { mutableStateOf(false) }
+    var acknowledged by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    val scope=rememberCoroutineScope()
+    AlertDialog(onDismissRequest={if(!busy) onClose()},title={Text("Download clip")},
+        text={
+            Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text(clip.license)
+                if(clip.restrictions.isNotBlank()) Text(clip.restrictions,maxLines=3)
+                if(options.isEmpty()) Text("No supported file within the 512 MiB download limit.")
+                else {
+                    Box {
+                        OutlinedButton(enabled=!busy,onClick={expanded=true}) {
+                            Text(choice?.let { "${it.width}×${it.height} · "+size(it.bytes) } ?: "Select quality")
+                        }
+                        DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
+                            options.forEach { option ->
+                                DropdownMenuItem(text={Text("${option.width}×${option.height} · ${TransferPolicy.extension(option.mime)} · "+size(option.bytes))},
+                                    onClick={choice=option;expanded=false})
+                            }
+                        }
+                    }
+                    Row {
+                        Checkbox(checked=acknowledged,onCheckedChange={acknowledged=it},enabled=!busy)
+                        Text("I will review the source license and use this clip only as permitted.",style=MaterialTheme.typography.bodySmall)
+                    }
+                }
+                Text("Saved privately first. Export the file and credits from Transfers.",style=MaterialTheme.typography.bodySmall)
+                if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if(message.isNotBlank()) Text(message,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton={TextButton(enabled=choice!=null&&acknowledged&&!busy,onClick={
+            val selected=choice ?: return@TextButton
+            busy=true
+            scope.launch {
+                try { withContext(Dispatchers.IO){store.add(clip,selected)};onQueued() }
+                catch(e:CancellationException){throw e}
+                catch(_:Exception){message="Could not queue download. Check storage or transfer limit."}
+                finally {busy=false}
+            }
+        }){Text("Queue download")}},
+        dismissButton={TextButton(enabled=!busy,onClick=onClose){Text("Close")}})
+}
+
+@Composable
+fun TransferScreen() {
+    val context=LocalContext.current
+    val store=remember(context.applicationContext){TransferStore(context)}
+    val flow=remember(store){store.manager.getWorkInfosByTagFlow(TransferStore.TAG)}
+    val infos by flow.collectAsState(initial=emptyList())
+    var records by remember { mutableStateOf(emptyList<TransferRecord>()) }
+    var complete by remember { mutableStateOf(emptySet<String>()) }
+    var refresh by remember { mutableIntStateOf(0) }
+    var message by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf<File?>(null) }
+    val scope=rememberCoroutineScope()
+    LaunchedEffect(infos,refresh) {
+        val snapshot=withContext(Dispatchers.IO) {
+            val all=store.records()
+            all to all.filter{store.verified(it)}.map{it.id}.toSet()
+        }
+        records=snapshot.first;complete=snapshot.second
+    }
+    fun export(uri:Uri?) {
+        val file=pending
+        pending=null
+        if(uri==null || file==null) {busy=false;return}
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val output=context.contentResolver.openOutputStream(uri,"w") ?: error("No output stream")
+                    output.use { out -> file.inputStream().use { input -> input.copyTo(out) } }
+                }
+                message="Export complete"
+            } catch(e:CancellationException){throw e}
+            catch(_:Exception){message="Export failed. Remove any incomplete destination file."}
+            finally {busy=false}
+        }
+    }
+    val mp4=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/mp4")){export(it)}
+    val webm=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/webm")){export(it)}
+    val ogv=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/ogg")){export(it)}
+    val credits=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")){export(it)}
+    fun operate(action:suspend ()->String) {
+        if(busy)return
+        busy=true
+        scope.launch {
+            try { message=action();refresh++ }
+            catch(e:CancellationException){throw e}
+            catch(_:Exception){message="Operation failed. Please retry."}
+            finally {busy=false}
+        }
+    }
+    Text("Downloads",style=MaterialTheme.typography.titleLarge)
+    Text("One clip per confirmation · saved files can be exported to a folder you choose.",style=MaterialTheme.typography.bodySmall)
+    if(message.isNotBlank()) Text(message,color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.bodySmall)
+    if(records.isEmpty()) WorkspaceCard {
+        Text("No transfers yet",style=MaterialTheme.typography.titleMedium)
+        Text("Search for footage and choose Download in clip details.")
+    }
+    records.forEach { r ->
+        val info=infos.firstOrNull{it.id==r.workId}
+        val done=r.id in complete
+        val active=info!=null && !info.state.isFinished && !done
+        val downloaded=info?.progress?.getLong("done",0) ?: 0L
+        val total=info?.progress?.getLong("total",0) ?: 0L
+        val speed=info?.progress?.getLong("speed",0) ?: 0L
+        WorkspaceCard {
+            Text(r.title,style=MaterialTheme.typography.titleMedium,maxLines=2)
+            Text(r.provider.label+" · ${r.width}×${r.height} · "+r.extension,style=MaterialTheme.typography.bodySmall)
+            Text(when {
+                done -> "Completed · integrity checked"
+                info?.state==WorkInfo.State.RUNNING -> "Downloading"
+                info?.state==WorkInfo.State.ENQUEUED -> "Queued / waiting for network"
+                info?.state==WorkInfo.State.CANCELLED -> "Paused or cancelled"
+                info?.state==WorkInfo.State.FAILED -> info.outputData.getString("message") ?: "Failed"
+                else -> "Not active · retry available"
+            },color=if(done)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            if(active) {
+                if(total>0) LinearProgressIndicator(progress={ (downloaded.toDouble()/total).toFloat().coerceIn(0f,1f) },modifier=Modifier.fillMaxWidth())
+                else LinearProgressIndicator(Modifier.fillMaxWidth())
+                if(downloaded>0) Text(size(downloaded)+(if(total>0)" / "+size(total) else ""),style=MaterialTheme.typography.bodySmall)
+                if(speed>0) Text("${speed/1024} KB/s"+if(total>downloaded) " · ~${(total-downloaded)/speed}s remaining" else "",style=MaterialTheme.typography.bodySmall)
+                OutlinedButton(enabled=!busy,onClick={operate {withContext(Dispatchers.IO){store.cancel(r)};"Paused · retry to continue when supported"}}){Text("Pause / Cancel")}
+            } else if(done) {
+                Text("Review and keep creator credits with the exported video.",style=MaterialTheme.typography.bodySmall)
+                Button(enabled=!busy,onClick={
+                    pending=store.video(r);busy=true
+                    when(r.extension) { "mp4"->mp4.launch(r.filename); "webm"->webm.launch(r.filename); else->ogv.launch(r.filename) }
+                }){Text("Export video")}
+                OutlinedButton(enabled=!busy,onClick={pending=store.credits(r);busy=true;credits.launch(r.filename.substringBeforeLast('.')+"_credits.txt")}){Text("Export credits")}
+            } else {
+                Button(enabled=!busy,onClick={operate {withContext(Dispatchers.IO){store.retry(r)}}}){Text("Resume / Retry")}
+            }
+        }
+    }
+}

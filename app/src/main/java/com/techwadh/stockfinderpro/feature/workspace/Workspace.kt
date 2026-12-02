@@ -3,6 +3,7 @@ package com.techwadh.stockfinderpro.feature.workspace
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.platform.LocalContext
 import com.techwadh.stockfinderpro.feature.explore.Explore
+import com.techwadh.stockfinderpro.feature.transfers.TransferScreen
 import com.techwadh.stockfinderpro.feature.explore.SearchSession
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -73,7 +74,7 @@ fun StockFinderWorkspace(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
         }
     ) { padding ->
         if (selected == Destination.EXPLORE) {
-            Explore(search,Modifier.padding(padding).consumeWindowInsets(padding)) { selectedName = Destination.SETTINGS.name }
+            Explore(search,Modifier.padding(padding).consumeWindowInsets(padding),openTransfers={selectedName=Destination.TRANSFERS.name}) { selectedName = Destination.SETTINGS.name }
         } else key(selected) {
             Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
                 .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
@@ -115,16 +116,6 @@ private fun LibraryScreen() {
 }
 
 @Composable
-private fun TransferScreen() {
-    EmptyWorkspace(Destination.TRANSFERS, "No active transfers", "The background transfer engine is not installed yet.")
-    WorkspaceCard {
-        PlannedRow("Persistent queue", "Track pending, running, failed and completed jobs.")
-        PlannedRow("Integrity checks", "Validate file signatures and available checksums.")
-        PlannedRow("Recovery", "Retry and resume when the server supports it.")
-    }
-}
-
-@Composable
 private fun SettingsScreen(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
     Text("Appearance", style = MaterialTheme.typography.titleMedium)
     WorkspaceCard {
@@ -146,7 +137,7 @@ private fun SettingsScreen(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) 
     WorkspaceCard {
         Text("StockFinder Pro", style = MaterialTheme.typography.titleMedium)
         Text("Version ${BuildConfig.VERSION_NAME} · Build ${BuildConfig.VERSION_CODE}")
-        Text("API diagnostics · Development preview",
+        Text("Search, preview & transfers · Development preview",
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }
 }

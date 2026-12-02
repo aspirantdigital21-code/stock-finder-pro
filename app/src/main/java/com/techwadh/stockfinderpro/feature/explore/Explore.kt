@@ -20,6 +20,7 @@ import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
 import com.techwadh.stockfinderpro.core.media.MediaClient
 import com.techwadh.stockfinderpro.feature.player.ClipPreview
+import com.techwadh.stockfinderpro.feature.transfers.DownloadChoice
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import coil.disk.DiskCache
@@ -31,11 +32,11 @@ import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
 @Composable
-fun Explore(session:SearchSession,modifier:Modifier=Modifier,openSettings:()->Unit) {
+fun Explore(session:SearchSession,modifier:Modifier=Modifier,openTransfers:()->Unit,openSettings:()->Unit) {
     val context=LocalContext.current
     val loader=remember(context.applicationContext) {
         ImageLoader.Builder(context.applicationContext)
-            .okHttpClient(MediaClient.create().newBuilder().callTimeout(18,TimeUnit.SECONDS).build())
+            .okHttpClient(MediaClient.create(thumbnails=true).newBuilder().callTimeout(18,TimeUnit.SECONDS).build())
             .diskCache { DiskCache.Builder().directory(context.cacheDir.resolve("footage_thumbs")).maxSizeBytes(32L*1024*1024).build() }
             .build()
     }
@@ -43,6 +44,7 @@ fun Explore(session:SearchSession,modifier:Modifier=Modifier,openSettings:()->Un
     var filtersOpen by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<Footage?>(null) }
     var preview by remember { mutableStateOf<Footage?>(null) }
+    var download by remember { mutableStateOf<Footage?>(null) }
     var compact by remember { mutableStateOf(true) }
     val gridState=rememberLazyGridState()
     LazyVerticalGrid(columns=GridCells.Adaptive(if(compact) 150.dp else 300.dp),state=gridState,
@@ -124,13 +126,15 @@ fun Explore(session:SearchSession,modifier:Modifier=Modifier,openSettings:()->Un
                     if(clip.restrictions.isNotBlank()) Text("Restrictions: "+clip.restrictions,maxLines=3,overflow=TextOverflow.Ellipsis)
                     Text("Available renditions: "+clip.renditions.joinToString { "${it.width}×${it.height}" }.take(250))
                     TextButton(onClick={runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(clip.sourceUrl))) }}) {Text("Open source")}
-                    Text("Review the source license before reuse. Download is not yet enabled.",style=MaterialTheme.typography.bodySmall)
+                    Button(onClick={detail=null;download=clip}) {Text("Download")}
+                    Text("Review the source license before reuse.",style=MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton={TextButton(onClick={detail=null; preview=clip}) {Text("Preview")}},
             dismissButton={TextButton(onClick={detail=null}) {Text("Close")}})
     }
     preview?.let { ClipPreview(it) { preview=null } }
+    download?.let { DownloadChoice(it,onClose={download=null},onQueued={download=null;openTransfers()}) }
 }
 
 @Composable

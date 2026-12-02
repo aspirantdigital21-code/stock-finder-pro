@@ -13,7 +13,7 @@ class ProviderFailure(val safeMessage:String):Exception(safeMessage)
 class FootageProviders(private val http:SecureHttp,private val cache:PixabayCache) {
     private fun request(url:okhttp3.HttpUrl)=Request.Builder().url(url)
         .header("Accept","application/json")
-        .header("User-Agent","StockFinderPro/0.5.0 (Android; contact: Aspirantdigital21@gmail.com)").build()
+        .header("User-Agent","StockFinderPro/0.6.0 (Android; contact: Aspirantdigital21@gmail.com)").build()
 
     private suspend fun fetch(provider:Provider,request:Request):JSONObject {
         val r=http.get(request,provider.host)
@@ -29,7 +29,7 @@ class FootageProviders(private val http:SecureHttp,private val cache:PixabayCach
             .addQueryParameter("gsrnamespace","6").addQueryParameter("gsrsearch","$query filetype:video")
             .addQueryParameter("gsrlimit","12").addQueryParameter("prop","videoinfo")
             .addQueryParameter("viprop","url|size|mime|sha1|extmetadata|derivatives|thumbmime")
-            .addQueryParameter("viurlwidth","320").addQueryParameter("viextmetadatalanguage","en")
+            .addQueryParameter("viurlwidth","330").addQueryParameter("viextmetadatalanguage","en")
             .addQueryParameter("viextmetadatafilter","Artist|Credit|LicenseShortName|LicenseUrl|Attribution|AttributionRequired|Restrictions")
             .addQueryParameter("format","json").addQueryParameter("formatversion","2").addQueryParameter("maxlag","5")
         cursor.filterKeys { it in setOf("continue","gsroffset","vicontinue") }.forEach { (k,v)->builder.addQueryParameter(k,v) }
