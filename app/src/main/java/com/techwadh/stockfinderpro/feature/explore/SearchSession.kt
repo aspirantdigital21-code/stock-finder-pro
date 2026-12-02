@@ -19,6 +19,8 @@ class SearchSession(context:Context,private val scope:CoroutineScope) {
     private var timestamp=0L
     private val store=SnapshotStore(context)
     private val writes=Channel<SearchSnapshot>(Channel.CONFLATED)
+    private var previous:SearchSnapshot?=null
+    var hasPrevious by mutableStateOf(false); private set
     var ready by mutableStateOf(false); private set
     var persistenceWarning by mutableStateOf(false); private set
     var query by mutableStateOf(""); private set
@@ -36,13 +38,8 @@ class SearchSession(context:Context,private val scope:CoroutineScope) {
     init {
         scope.launch {
             val old=withContext(Dispatchers.IO){store.read()}
-            if(old!=null) {
-                query=old.query; filters=old.filters; activeFilters=old.active; results=old.results
-                lanes=old.lanes; rounds=old.rounds; started=old.started; timestamp=old.timestamp
-                status=if(started) "${results.size} restored clips"+if(old.interrupted) " · interrupted search" else ""
-                    else "Search footage from Wikimedia and Pixabay."
-                updatePaging()
-            }
+            previous=old?.takeIf{it.started}
+            hasPrevious=previous!=null
             ready=true
         }
         scope.launch(Dispatchers.IO) {
@@ -52,6 +49,16 @@ class SearchSession(context:Context,private val scope:CoroutineScope) {
                 catch(_:Exception){withContext(Dispatchers.Main){persistenceWarning=true}}
             }
         }
+    }
+    fun restorePrevious() {
+        if(!ready||busy||started)return
+        val old=previous?.takeIf{System.currentTimeMillis()-it.timestamp in 0 until SnapshotCodec.TTL} ?: run {
+            hasPrevious=false;previous=null;status="Saved search expired. Start a new search.";return
+        }
+        query=old.query;filters=old.filters;activeFilters=old.active;results=old.results
+        lanes=old.lanes.map{it.copy(cursor=it.cursor.toMap())};rounds=old.rounds;started=true;timestamp=old.timestamp
+        status="${results.size} restored clips"+if(old.interrupted) " · interrupted search" else ""
+        updatePaging()
     }
     private fun updatePaging() {
         val more=lanes.any{!it.finished}
@@ -69,7 +76,7 @@ class SearchSession(context:Context,private val scope:CoroutineScope) {
         }
     }
     private fun persist() {
-        if(!ready)return
+        if(!ready||!started)return
         writes.trySend(SearchSnapshot(query,filters,activeFilters,results,lanes.map{it.copy(cursor=it.cursor.toMap())},
             rounds,started,timestamp,busy))
     }

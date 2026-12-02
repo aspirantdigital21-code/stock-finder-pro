@@ -15,6 +15,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.techwadh.stockfinderpro.core.designsystem.WorkspaceCard
@@ -90,20 +93,22 @@ fun LibraryScreen(openPreview:(PreviewRequest)->Unit,openTransfers:()->Unit) {
     }
     if(!loading&&records.isNotEmpty()&&visible.isEmpty()) Text("No matching clips")
     visible.forEach { r -> key(r.id) {
-        WorkspaceCard {
+        WorkspaceCard(compact=true) {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                 LibraryThumbnail(store.video(r))
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                    Text(r.title,style=MaterialTheme.typography.titleSmall,maxLines=2)
+                    Text(r.title,style=MaterialTheme.typography.titleSmall,maxLines=2,overflow=TextOverflow.Ellipsis)
                     Text(r.provider.label+" · ${r.width}×${r.height}",style=MaterialTheme.typography.bodySmall)
                     Text(r.license,style=MaterialTheme.typography.bodySmall,maxLines=2)
                 }
+                TextButton(onClick={
+                    favourites=if(r.id in favourites) favourites-r.id else favourites+r.id
+                    prefs.edit().putStringSet("favourites",favourites.toSet()).apply()
+                },contentPadding=PaddingValues(4.dp)) {
+                    Text(if(r.id in favourites)"★" else "☆",modifier=Modifier.semantics{contentDescription=if(r.id in favourites)"Remove favourite" else "Add favourite"},style=MaterialTheme.typography.titleLarge)
+                }
             }
-            TextButton(onClick={
-                favourites=if(r.id in favourites) favourites-r.id else favourites+r.id
-                prefs.edit().putStringSet("favourites",favourites.toSet()).apply()
-            }){Text(if(r.id in favourites)"★ Favourite" else "☆ Add favourite")}
-            if(!PreviewPolicy.compatibleMime(r.mime)) Text("Original archive · export preserved. Get a compatible copy for offline playback.",style=MaterialTheme.typography.bodySmall)
+            if(!PreviewPolicy.compatibleMime(r.mime)) Text("Original archive · compatible copy available when supplied.",style=MaterialTheme.typography.labelSmall)
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 val playable=PreviewPolicy.compatibleMime(r.mime)
                 if(playable) Button(onClick={openPreview(PreviewRequest(r.asFootage(),localFile=store.video(r)))}){Text("Play offline")}

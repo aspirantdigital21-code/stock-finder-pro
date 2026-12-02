@@ -72,21 +72,31 @@ fun Explore(session:SearchSession,modifier:Modifier=Modifier,openTransfers:()->U
                 Text(session.filters.source.label+" · "+session.filters.quality.label+" · "+session.filters.orientation.label,
                     color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodySmall)
                 if(filtersOpen) {
-                    WorkspaceCard {
-                        Choice("Source",Source.entries,session.filters.source,{it.label},!session.busy) { session.changeFilters(session.filters.copy(source=it)) }
-                        Choice("Orientation",Orientation.entries,session.filters.orientation,{it.label},!session.busy) { session.changeFilters(session.filters.copy(orientation=it)) }
-                        Choice("Quality",Quality.entries,session.filters.quality,{it.label},!session.busy) { session.changeFilters(session.filters.copy(quality=it)) }
-                        Choice("Duration",DurationFilter.entries,session.filters.duration,{it.label},!session.busy) { session.changeFilters(session.filters.copy(duration=it)) }
-                        Choice("License",LicenseFilter.entries,session.filters.license,{it.label},!session.busy) { session.changeFilters(session.filters.copy(license=it)) }
-                        Choice("Sort (new results)",Sort.entries,session.filters.sort,{it.label},!session.busy) { session.changeFilters(session.filters.copy(sort=it)) }
-                        TextButton(enabled=!session.busy,onClick={session.changeFilters(Filters())}) {Text("Reset filters")}
-                        Text("Changes apply on the next Search.",style=MaterialTheme.typography.bodySmall)
+                    WorkspaceCard(compact=true) {
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.weight(1f)) { Choice("Source",Source.entries,session.filters.source,{it.label},!session.busy) { session.changeFilters(session.filters.copy(source=it)) } }
+                            Box(Modifier.weight(1f)) { Choice("Orientation",Orientation.entries,session.filters.orientation,{it.label},!session.busy) { session.changeFilters(session.filters.copy(orientation=it)) } }
+                        }
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.weight(1f)) { Choice("Quality",Quality.entries,session.filters.quality,{it.label},!session.busy) { session.changeFilters(session.filters.copy(quality=it)) } }
+                            Box(Modifier.weight(1f)) { Choice("Duration",DurationFilter.entries,session.filters.duration,{it.label},!session.busy) { session.changeFilters(session.filters.copy(duration=it)) } }
+                        }
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.weight(1f)) { Choice("License",LicenseFilter.entries,session.filters.license,{it.label},!session.busy) { session.changeFilters(session.filters.copy(license=it)) } }
+                            Box(Modifier.weight(1f)) { Choice("Sort (new results)",Sort.entries,session.filters.sort,{it.label},!session.busy) { session.changeFilters(session.filters.copy(sort=it)) } }
+                        }
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                            TextButton(enabled=!session.busy,onClick={session.changeFilters(Filters())}) {Text("Reset")}
+                            TextButton(onClick={filtersOpen=false}){Text("Done")}
+                        }
+                        Text("Applies on next search.",style=MaterialTheme.typography.labelSmall)
                     }
                 }
                 if(session.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text(session.status,style=MaterialTheme.typography.titleSmall)
                 if(session.persistenceWarning) Text("Could not save search snapshot.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
                 session.notices.distinct().forEach { Text(it,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant) }
+                if(!session.started && session.hasPrevious) TextButton(onClick={focus.clearFocus();keyboard?.hide();session.restorePrevious()}){Text("Restore previous search")}
                 if(!session.started) Text("Pexels is reserved for the creative scene workflow. Configure keys in Settings.",style=MaterialTheme.typography.bodySmall)
                 if(!session.started || session.notices.any { it.contains("API key") }) TextButton(onClick=openSettings) {Text("API settings")}
                 if(session.providerSummary.isNotBlank()) Text(session.providerSummary,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -164,10 +174,10 @@ fun Explore(session:SearchSession,modifier:Modifier=Modifier,openTransfers:()->U
 @Composable
 private fun <T> Choice(label:String,options:List<T>,selected:T,display:(T)->String,enabled:Boolean,onSelect:(T)->Unit) {
     var expanded by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
-        Text(label,modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+        Text(label,style=MaterialTheme.typography.labelSmall)
         Box {
-            OutlinedButton(enabled=enabled,onClick={expanded=true}) {Text(display(selected),maxLines=1,overflow=TextOverflow.Ellipsis)}
+            OutlinedButton(enabled=enabled,onClick={expanded=true},modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(horizontal=6.dp,vertical=4.dp)) {Text(display(selected),maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelSmall)}
             DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
                 options.forEach { value -> DropdownMenuItem(text={Text(display(value))},onClick={onSelect(value);expanded=false}) }
             }

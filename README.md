@@ -13,3 +13,7 @@ CI provisions the pinned Gradle distribution; wrapper binaries are not committed
 B001 used a temporary debug certificate. Subsequent trusted CI builds require the persistent development signing secrets; see docs/SIGNING.md. Pull requests run tests without signing secrets or APK distribution. Never put API keys or keystores in Git. Native app private storage is separate from AutoJs6.
 
 Branch policy: develop for integration; main for verified releases. No production release until device acceptance and persistent signing are verified.
+
+
+## B010
+Explore starts fresh on a new Activity/ViewModel session. Previous unexpired search can be restored explicitly. Studio supports one private saved storyboard, editable scenes and manual footage matching from Wikimedia and Pixabay. Pexels integration and media editing remain pending.

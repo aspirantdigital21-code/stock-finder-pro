@@ -62,11 +62,12 @@ fun DestinationGlyph(destination: Destination, color: Color, modifier: Modifier 
 @Composable
 fun WorkspaceCard(
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Card(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+        Column(Modifier.padding(if(compact) 10.dp else 18.dp), verticalArrangement = Arrangement.spacedBy(if(compact) 4.dp else 10.dp), content = content)
     }
 }
 

@@ -86,14 +86,14 @@ jobs:
           test "$SFP_CERT_SHA256" = "$actual"
           cp "$RUNNER_TEMP/sfp-apk-signature.txt" dist/SIGNATURE.txt
           {
-            echo "Version: 0.9.0"
-            echo "Build: 9"
+            echo "Version: 0.10.0"
+            echo "Build: 10"
             echo "Commit: $GITHUB_SHA"
             echo "Run: $GITHUB_RUN_ID"
             echo "Signing: persistent development (debuggable APK)"
             echo "Signing certificate SHA-256: $actual"
           } > dist/BUILD_INFO.txt
-          printf '%s\n' 'B009: root-hosted video player, compatible downloads and legacy archive recovery.' > dist/CHANGELOG.md
+          printf '%s\n' 'B010: fresh launch, compact workspace and script-to-footage Studio.' > dist/CHANGELOG.md
           printf '%s\n' 'CI Gradle unit tests, lint and assembleDebug succeeded; APK signature verified.' 'Device and live provider tests not run.' > dist/TEST_REPORT.txt
           (cd dist && sha256sum StockFinderPro.apk BUILD_INFO.txt CHANGELOG.md TEST_REPORT.txt SIGNATURE.txt > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4

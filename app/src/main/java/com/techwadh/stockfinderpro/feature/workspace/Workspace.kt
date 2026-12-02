@@ -1,6 +1,7 @@
 package com.techwadh.stockfinderpro.feature.workspace
 
 import androidx.activity.compose.BackHandler
+import com.techwadh.stockfinderpro.feature.studio.StudioScreen
 import com.techwadh.stockfinderpro.feature.player.PreviewRequest
 import com.techwadh.stockfinderpro.feature.player.ClipPreview
 import androidx.compose.ui.platform.LocalContext
@@ -86,10 +87,10 @@ fun StockFinderWorkspace(search: SearchSession, mode: ThemeMode, onThemeChange: 
         } else key(selected) {
             Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
                 .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                verticalArrangement = Arrangement.spacedBy(if(selected==Destination.LIBRARY||selected==Destination.TRANSFERS) 8.dp else 12.dp)) {
                 when (selected) {
                     Destination.EXPLORE -> Unit
-                    Destination.STUDIO -> StudioScreen()
+                    Destination.STUDIO -> StudioScreen(openPreview={preview=it},openTransfers={selectedName=Destination.TRANSFERS.name})
                     Destination.LIBRARY -> LibraryScreen(openPreview={preview=it}) { selectedName=Destination.TRANSFERS.name }
                     Destination.TRANSFERS -> TransferScreen()
                     Destination.SETTINGS -> SettingsScreen(mode, onThemeChange)
@@ -103,19 +104,6 @@ fun StockFinderWorkspace(search: SearchSession, mode: ThemeMode, onThemeChange: 
             onDownload=request.onDownload?.let { action -> { variant -> preview=null;action(variant) } },
             onClose={preview=null})
     }
-    }
-}
-
-@Composable
-private fun StudioScreen() {
-    EmptyWorkspace(Destination.STUDIO, "Start with a story", "Script-to-footage projects will support Hindi, Hinglish and English.")
-    WorkspaceCard {
-        Text("Planned workflow", style = MaterialTheme.typography.titleMedium)
-        PlannedRow("01  Write", "Split a script into editable scenes.")
-        PlannedRow("02  Match", "Review relevant footage for each scene.")
-        PlannedRow("03  Create", "Approve clips, organize timing and export credits.")
-        Text("Project creation is not enabled in this build.", color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall)
     }
 }
 

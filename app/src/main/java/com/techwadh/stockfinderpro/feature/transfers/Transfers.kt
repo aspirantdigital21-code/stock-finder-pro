@@ -141,8 +141,8 @@ fun TransferScreen() {
         val downloaded=info?.progress?.getLong("done",0) ?: 0L
         val total=info?.progress?.getLong("total",0) ?: 0L
         val speed=info?.progress?.getLong("speed",0) ?: 0L
-        WorkspaceCard {
-            Text(r.title,style=MaterialTheme.typography.titleMedium,maxLines=2)
+        WorkspaceCard(compact=true) {
+            Text(r.title,style=MaterialTheme.typography.titleSmall,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Text(r.provider.label+" · ${r.width}×${r.height} · "+r.extension,style=MaterialTheme.typography.bodySmall)
             Text(when {
                 done -> "Completed · integrity checked"
@@ -160,12 +160,13 @@ fun TransferScreen() {
                 OutlinedButton(enabled=!busy,onClick={operate {withContext(Dispatchers.IO){store.cancel(r)};"Paused · retry to continue when supported"}}){Text("Pause / Cancel")}
             } else if(done) {
                 if(!PreviewPolicy.compatibleMime(r.mime)) Text("Original archive format · in-app playback not supported",style=MaterialTheme.typography.bodySmall)
-                Text("Review and keep creator credits with the exported video.",style=MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                 Button(enabled=!busy,onClick={
                     pending=store.video(r);busy=true
                     when(r.extension) { "mp4"->mp4.launch(r.filename); "webm"->webm.launch(r.filename); else->ogv.launch(r.filename) }
                 }){Text("Export video")}
                 OutlinedButton(enabled=!busy,onClick={pending=store.credits(r);busy=true;credits.launch(r.filename.substringBeforeLast('.')+"_credits.txt")}){Text("Export credits")}
+                }
             } else {
                 Button(enabled=!busy,onClick={operate {withContext(Dispatchers.IO){store.retry(r)}}}){Text("Resume / Retry")}
             }
