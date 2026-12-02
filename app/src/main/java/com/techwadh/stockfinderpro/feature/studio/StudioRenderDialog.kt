@@ -31,6 +31,8 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
     var active by remember{mutableIntStateOf(-1)}
     var bytes by remember{mutableLongStateOf(0L)}
     var result by remember{mutableStateOf<File?>(null)}
+    var resultProbe by remember{mutableStateOf<RenderInputs.Probe?>(null)}
+    var previewResult by remember{mutableStateOf(false)}
     var rendered by remember{mutableStateOf<List<RenderInputs.Segment>>(emptyList())}
     var message by remember{mutableStateOf("")}
     var ratio by remember{mutableStateOf("16:9")}
@@ -141,7 +143,7 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
                 renderMovie(context,inputs,output,w,h,fill,mute){progress=it}
                 val actual=withContext(Dispatchers.IO){RenderInputs.probe(output)}
                 check(RenderGeometry.durationValid(actual.durationMs,project.scenes.sumOf{it.seconds*1000L},count)){"Final timeline duration differs"}
-                rendered=inputs;result=output;message="Render complete. Save the MP4 before closing."
+                rendered=inputs;resultProbe=actual;result=output;message="Render complete. Save the MP4 before closing."
             }catch(e:TimeoutCancellationException){message="Render timed out; partial output removed."}
             catch(e:CancellationException){message="Render cancelled";throw e}
             catch(e:Exception){message=e.message?.take(160)?:"Render failed"}
@@ -219,6 +221,10 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
             if(p==null)LinearProgressIndicator(Modifier.fillMaxWidth())else LinearProgressIndicator(progress={p/100f},modifier=Modifier.fillMaxWidth())
             Text(when{preparing->"Preparing scene "+(active+1)+" / "+count;running->"Rendering "+(p?.let{it.toString()+"%"}?:"…");saving->"Saving…";else->"Checking local sources…"},style=MaterialTheme.typography.labelSmall)
         }
+        if(result!=null)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            resultProbe?.let{Text("${it.width}×${it.height} · "+StudioTimeline.seconds(it.durationMs)+"s",Modifier.weight(1f),style=MaterialTheme.typography.labelMedium)}
+            TextButton(enabled=!busy,onClick={previewResult=true}){Text("Preview MP4")}
+        }
         if(message.isNotBlank())Text(message,maxLines=3,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodySmall)
         HorizontalDivider()
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
@@ -233,6 +239,15 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
                 }
                 else->Button(enabled=!busy&&approved&&allSelected&&(!mixed||mute),onClick={render()},modifier=Modifier.fillMaxWidth()){Text("Render MP4")}
             }
+        }
+    }
+    if(previewResult){
+        val file=result
+        val info=resultProbe
+        val source=rendered.firstOrNull()?.record
+        if(file!=null&&info!=null&&source!=null){
+            val item=com.techwadh.stockfinderpro.core.search.Footage(source.provider,"rendered-storyboard","Rendered storyboard","",source.source,null,info.durationMs/1000.0,"",null,"","",listOf(com.techwadh.stockfinderpro.core.search.Rendition(file.toURI().toString(),info.width,info.height,file.length(),"video/mp4")))
+            com.techwadh.stockfinderpro.feature.player.ClipPreview(item,localFile=file,showSource=false,onClose={previewResult=false})
         }
     }
 }

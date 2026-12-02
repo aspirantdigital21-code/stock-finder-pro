@@ -30,6 +30,7 @@ import com.techwadh.stockfinderpro.core.search.*
 import com.techwadh.stockfinderpro.core.security.CredentialStore
 import com.techwadh.stockfinderpro.providers.*
 import com.techwadh.stockfinderpro.feature.player.PreviewRequest
+import com.techwadh.stockfinderpro.feature.player.TrimRequest
 import com.techwadh.stockfinderpro.feature.transfers.DownloadChoice
 import kotlinx.coroutines.*
 
@@ -136,7 +137,7 @@ fun StudioScreen(workspace:StudioWorkspace,openPreview:(PreviewRequest)->Unit,op
             finally{busy=false;task=null}
         }
     }
-    fun resolveSelected(index:Int,forDownload:Boolean) {
+    fun resolveSelected(index:Int,forDownload:Boolean,forTrim:Boolean=false) {
         if(busy)return
         val ref=workspace.project.scenes.getOrNull(index)?.clip ?: return
         busy=true;message="Opening selected scene ${index+1}…"
@@ -158,7 +159,15 @@ fun StudioScreen(workspace:StudioWorkspace,openPreview:(PreviewRequest)->Unit,op
                     val length=StudioTimeline.durationMs(clip.duration)
                     if(length!=null && ref.durationMs!=length)update(index){it.copy(clip=ref.copy(durationMs=length))}
                     if(forDownload){preferred=null;download=clip}
-                    else openPreview(PreviewRequest(clip,onDownload={variant->preferred=variant.url;download=clip}))
+                    else if(forTrim){
+                        val current=workspace.project.scenes.getOrNull(index) ?: return@launch
+                        openPreview(PreviewRequest(clip,trim=TrimRequest(current.sourceStartMs,current.seconds){start,seconds,duration->
+                            if(workspace.project.scenes.getOrNull(index)?.clip?.key==ref.key){
+                                update(index){it.copy(sourceStartMs=start,seconds=seconds,clip=it.clip?.copy(durationMs=duration))}
+                                message="Scene "+(index+1)+" range updated · "+StudioTimeline.seconds(start)+"–"+StudioTimeline.seconds(start+seconds*1000L)+"s"
+                            }
+                        }))
+                    }else openPreview(PreviewRequest(clip,onDownload={variant->preferred=variant.url;download=clip}))
                 }
             }catch(e:CancellationException){message="Cancelled";throw e}
             catch(_:Exception){message="Could not open selected clip. Check connection or API settings."}
@@ -315,10 +324,12 @@ fun StudioScreen(workspace:StudioWorkspace,openPreview:(PreviewRequest)->Unit,op
                             if(thumb!=null)AsyncImage(model=ImageRequest.Builder(context).data(thumb).build(),imageLoader=loader,contentDescription="Selected clip",modifier=Modifier.width(90.dp).aspectRatio(16f/9f),contentScale=ContentScale.Crop)
                             Column(Modifier.weight(1f)){Text(clip.title,maxLines=2,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodySmall);Text(clip.license,style=MaterialTheme.typography.labelSmall)}
                         }
-                        Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                            TextButton(enabled=!busy,onClick={resolveSelected(index,false)}){Text("Preview")}
-                            TextButton(enabled=!busy,onClick={resolveSelected(index,true)}){Text("Download")}
-                            TextButton(enabled=!busy,onClick={update(index){it.copy(clip=null)}}){Text("Remove")}
+                        Text("Source IN "+StudioTimeline.seconds(scene.sourceStartMs)+"s · OUT "+StudioTimeline.seconds(scene.sourceStartMs+scene.seconds*1000L)+"s",style=MaterialTheme.typography.labelSmall)
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(2.dp)){
+                            TextButton(enabled=!busy,onClick={resolveSelected(index,false)},modifier=Modifier.weight(1f),contentPadding=PaddingValues(2.dp)){Text("Preview",maxLines=1,style=MaterialTheme.typography.labelSmall)}
+                            TextButton(enabled=!busy,onClick={resolveSelected(index,false,true)},modifier=Modifier.weight(1f),contentPadding=PaddingValues(2.dp)){Text("Trim",maxLines=1,style=MaterialTheme.typography.labelSmall)}
+                            TextButton(enabled=!busy,onClick={resolveSelected(index,true)},modifier=Modifier.weight(1f),contentPadding=PaddingValues(2.dp)){Text("Download",maxLines=1,style=MaterialTheme.typography.labelSmall)}
+                            TextButton(enabled=!busy,onClick={update(index){it.copy(clip=null)}},modifier=Modifier.weight(1f),contentPadding=PaddingValues(2.dp)){Text("Remove",maxLines=1,style=MaterialTheme.typography.labelSmall)}
                         }
                     }
                 } else {
@@ -341,7 +352,7 @@ fun StudioScreen(workspace:StudioWorkspace,openPreview:(PreviewRequest)->Unit,op
                 scene.clip?.let { selected ->
                     Text("Selected: "+selected.title,style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis)
                     Text(selected.provider+" · "+selected.license,style=MaterialTheme.typography.labelSmall)
-                    TextButton(enabled=!busy,onClick={update(index){it.copy(clip=null)}}){Text("Remove selection")}
+                    Row{TextButton(enabled=!busy,onClick={resolveSelected(index,false,true)}){Text("Trim range")};TextButton(enabled=!busy,onClick={update(index){it.copy(clip=null)}}){Text("Remove selection")}}
                 }
                 Button(enabled=!busy&&scene.keyword.isNotBlank(),onClick={search(index)}){Text("Find footage")}
                 if(active!=index)batch[index]?.let{candidates->

@@ -33,10 +33,12 @@ internal object SegmentPolicy {
     fun validDuration(actual:Long,requested:Long)=actual>0&&requested>0&&
         kotlin.math.abs(actual-requested)<=150L
     fun acceptsRange(range:String?,status:Int)=status!=200||range==null||range.startsWith("bytes=0-")
+    const val MAX_PREFIX_MS=60_000L
+    fun recoverPrefix(start:Long,end:Long,message:String)=start>0&&end>start&&end<=MAX_PREFIX_MS&&message.contains("IllegalClippingException")
     fun choices(clip:Footage):List<Rendition>{
         val options=TransferPolicy.options(clip).filter{PreviewPolicy.compatibleMime(it.mime)&&it.width>0&&it.height>0}
         val first=PreviewPolicy.initial(options)?:return emptyList()
-        return listOfNotNull(first,options.filter{it.url!=first.url&&minOf(it.width,it.height)<=minOf(first.width,first.height)}.lastOrNull()).distinctBy{it.url}
+        return (listOf(first)+options.filter{it.url!=first.url&&minOf(it.width,it.height)<=minOf(first.width,first.height)}.sortedByDescending{it.width.toLong()*it.height}).distinctBy{it.url}.take(3)
     }
     fun failureType(error:Throwable):String=generateSequence(error){it.cause?.takeUnless{cause->cause===it}}.take(5).map{it.javaClass.simpleName.ifBlank{"Exception"}}.distinct().joinToString(" / ")
 
@@ -89,16 +91,27 @@ internal class StudioSegmentEngine(private val context:Context){
             progress(null,bytes.get())
             try{return prepareVariant(scene,clip,variant,output,mute,bytes,progress)}
             catch(e:CancellationException){throw e}
-            catch(e:SegmentFailure){last=e; if(index==variants.lastIndex||e.message.orEmpty().contains("budget",true)||e.message.orEmpty().contains("storage",true))break}
+            catch(e:SegmentFailure){
+                last=e
+                if(SegmentPolicy.recoverPrefix(scene.sourceStartMs,end,e.message.orEmpty())&&bytes.get()<SegmentPolicy.MAX_READ_BYTES&&totalRead.get()<SegmentPolicy.MAX_PROJECT_READ_BYTES){
+                    progress(null,bytes.get())
+                    try{return prepareVariant(scene,clip,variant,output,mute,bytes,progress,true)}
+                    catch(cancel:CancellationException){throw cancel}
+                    catch(recovery:SegmentFailure){last=recovery}
+                }
+                if(index==variants.lastIndex||last?.message.orEmpty().contains("budget",true)||last?.message.orEmpty().contains("storage",true))break
+            }
         }
         throw last?:SegmentFailure("Segment network budget reached")
     }
 
     private suspend fun prepareVariant(scene:StudioScene,clip:Footage,variant:Rendition,output:File,mute:Boolean,
-        bytes:AtomicLong,progress:(Int?,Long)->Unit):PreparedScene {
+        bytes:AtomicLong,progress:(Int?,Long)->Unit,prefixRecovery:Boolean=false):PreparedScene {
         val length=scene.seconds*1000L
         val end=scene.sourceStartMs+length
-        var stage="Network / setup"
+        val remoteFile=if(prefixRecovery)File(output.parentFile,output.name+".prefix.mp4") else output
+        val remoteStart=if(prefixRecovery)0L else scene.sourceStartMs
+        var stage=if(prefixRecovery)"Prefix recovery" else "Network / setup"
         val networkNote=java.util.concurrent.atomic.AtomicReference("")
         val client=MediaClient.create().newBuilder().callTimeout(90,TimeUnit.SECONDS)
             .addNetworkInterceptor{chain->
@@ -132,14 +145,14 @@ internal class StudioSegmentEngine(private val context:Context){
             }.build()
         try {
             if((output.parentFile?.usableSpace?:0L)<=64L*1024*1024)throw SegmentFailure("Insufficient temporary storage")
-            stage="Remote clip export"
-            output.delete()
+            stage=if(prefixRecovery)"Prefix recovery export" else "Remote clip export"
+            remoteFile.delete();output.delete()
             withContext(Dispatchers.Main.immediate){
                 val source=DefaultMediaSourceFactory(OkHttpDataSource.Factory(client))
                 val assetLoader=ExoPlayerAssetLoader.Factory(context,DefaultDecoderFactory.Builder(context).build(),Clock.DEFAULT,source)
                 val media=MediaItem.Builder().setUri(variant.url).setMimeType(variant.mime)
                     .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder()
-                        .setStartPositionMs(scene.sourceStartMs).setEndPositionMs(end).build()).build()
+                        .setStartPositionMs(remoteStart).setEndPositionMs(end).build()).build()
                 // Prepare the source range at native geometry. Final composition owns scaling/crop.
                 val edited=EditedMediaItem.Builder(media).setRemoveAudio(mute).build()
                 val complete=CompletableDeferred<Unit>()
@@ -153,7 +166,7 @@ internal class StudioSegmentEngine(private val context:Context){
                     }).build()
                 var success=false
                 try{
-                    transformer.start(edited,output.absolutePath)
+                    transformer.start(edited,remoteFile.absolutePath)
                     val holder=ProgressHolder()
                     withTimeout(5*60*1000L){
                         while(!complete.isCompleted){
@@ -166,20 +179,30 @@ internal class StudioSegmentEngine(private val context:Context){
                 }finally{if(!success)runCatching{transformer.cancel()}}
             }
             stage="Output validation"
-            val probe=withContext(Dispatchers.IO){RenderInputs.probe(output)}
-            if(!SegmentPolicy.validDuration(probe.durationMs,length))throw SegmentFailure("Output duration "+probe.durationMs+" ms; expected "+length+" ms")
-            if(mute&&probe.audio)throw SegmentFailure("Prepared audio differs")
+            val remoteProbe=withContext(Dispatchers.IO){RenderInputs.probe(remoteFile)}
+            val expectedRemote=end-remoteStart
+            if(!SegmentPolicy.validDuration(remoteProbe.durationMs,expectedRemote))throw SegmentFailure("Output duration "+remoteProbe.durationMs+" ms; expected "+expectedRemote+" ms")
+            if(mute&&remoteProbe.audio)throw SegmentFailure("Prepared audio differs")
             // This record is only attribution metadata for the temporary output, never persisted in Transfers.
             val record=TransferRecord(TransferPolicy.id(clip.provider,clip.id,variant.url),UUID.randomUUID(),
                 clip.provider,clip.id,clip.title,clip.creator,clip.sourceUrl,clip.license,clip.licenseUrl.orEmpty(),
                 clip.credit,clip.restrictions,variant.url,variant.mime,variant.width,variant.height,
                 variant.bytes,variant.expectedSha1,System.currentTimeMillis())
+            val probe=if(prefixRecovery){
+                stage="Local recovery trim"
+                val input=RenderInputs.Segment(remoteFile,record,scene.sourceStartMs,minOf(end,remoteProbe.durationMs),remoteProbe,true)
+                renderMovie(context,listOf(input),output,remoteProbe.width,remoteProbe.height,false,mute){p->progress(p,bytes.get())}
+                withContext(Dispatchers.IO){RenderInputs.probe(output)}
+            }else remoteProbe
+            if(!SegmentPolicy.validDuration(probe.durationMs,length))throw SegmentFailure("Recovered duration differs from selected range")
+            if(mute&&probe.audio)throw SegmentFailure("Prepared audio differs")
             return PreparedScene(RenderInputs.Segment(output,record,0L,minOf(length,probe.durationMs),probe,true),bytes.get())
         }catch(e:TimeoutCancellationException){output.delete();throw SegmentFailure(stage+" timed out")}
         catch(e:CancellationException){output.delete();throw e}
         catch(e:SegmentFailure){output.delete();throw e}
         catch(e:Exception){output.delete();throw SegmentFailure(stage+" · "+SegmentPolicy.failureType(e)+networkNote.get().takeIf{it.isNotBlank()}?.let{" · "+it}.orEmpty())}
         finally{
+            if(prefixRecovery)remoteFile.delete()
             // Socket cancellation/HTTPS shutdown can perform network I/O.
             // Never let cleanup override the actual export result or failure.
             withContext(NonCancellable + Dispatchers.IO){

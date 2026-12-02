@@ -5,6 +5,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SegmentPolicyTest {
+    @Test fun prefixRecoveryIsBoundedAndPreservesRange(){
+        assertTrue(SegmentPolicy.recoverPrefix(3000,9000,"Remote / IllegalClippingException"))
+        assertFalse(SegmentPolicy.recoverPrefix(0,4000,"IllegalClippingException"))
+        assertFalse(SegmentPolicy.recoverPrefix(3000,61000,"IllegalClippingException"))
+        assertFalse(SegmentPolicy.recoverPrefix(3000,9000,"IOException"))
+    }
+    @Test fun trimUsesExistingWholeSecondSceneModel(){
+        val policy=com.techwadh.stockfinderpro.feature.player.TrimPolicy
+        assertEquals(4,policy.endSeconds(3729,7729,10000))
+        assertNull(policy.endSeconds(4000,3000,10000))
+        assertTrue(policy.valid(3729,4,10000))
+        assertFalse(policy.valid(8000,4,10000))
+    }
     @Test fun durationMustMatchSelectedRange(){
         assertTrue(SegmentPolicy.validDuration(4000,4000))
         assertTrue(SegmentPolicy.validDuration(3920,4000))

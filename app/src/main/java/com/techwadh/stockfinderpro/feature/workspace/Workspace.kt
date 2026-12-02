@@ -105,7 +105,7 @@ fun StockFinderWorkspace(search: SearchSession, studio: com.techwadh.stockfinder
     preview?.let { request ->
         ClipPreview(request.clip,localFile=request.localFile,
             onDownload=request.onDownload?.let { action -> { variant -> preview=null;action(variant) } },
-            onClose={preview=null})
+            trim=request.trim,onClose={preview=null})
     }
     }
 }

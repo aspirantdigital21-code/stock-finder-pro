@@ -49,7 +49,7 @@ import java.io.File
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-fun ClipPreview(clip:Footage,localFile:File?=null,onDownload:((Rendition)->Unit)?=null,onClose:()->Unit) {
+fun ClipPreview(clip:Footage,localFile:File?=null,onDownload:((Rendition)->Unit)?=null,trim:TrimRequest?=null,showSource:Boolean=true,onClose:()->Unit) {
     val context=LocalContext.current
     val options=remember(clip.key,localFile) { if(localFile!=null) clip.renditions.take(1) else PreviewPolicy.options(clip) }
     if(options.isEmpty()) {
@@ -66,8 +66,17 @@ fun ClipPreview(clip:Footage,localFile:File?=null,onDownload:((Rendition)->Unit)
     }
     val selected=options.firstOrNull{it.url==selectedUrl} ?: options.first()
     var speed by rememberSaveable(clip.key) { mutableStateOf(1f) }
-    var positionMs by rememberSaveable(clip.key) { mutableLongStateOf(0L) }
-    var shouldPlay by rememberSaveable(clip.key) { mutableStateOf(true) }
+    var positionMs by rememberSaveable(clip.key) { mutableLongStateOf(trim?.startMs ?: 0L) }
+    var shouldPlay by rememberSaveable(clip.key) { mutableStateOf(trim==null) }
+    var inMs by rememberSaveable(clip.key){mutableLongStateOf(trim?.startMs?:0L)}
+    var rangeSeconds by rememberSaveable(clip.key){mutableIntStateOf(trim?.seconds?:1)}
+    var durationMs by remember{mutableLongStateOf(0L)}
+    var seekable by remember{mutableStateOf(false)}
+    var rangePlaying by remember{mutableStateOf(false)}
+    var trimNotice by remember{mutableStateOf("")}
+    val outMs=inMs+rangeSeconds*1000L
+    val validTrim=TrimPolicy.valid(inMs,rangeSeconds,durationMs)
+    fun stamp(ms:Long)=String.format(java.util.Locale.ROOT,"%.3f",ms/1000.0).trimEnd('0').trimEnd('.')+"s"
     var fullscreen by rememberSaveable(clip.key) { mutableStateOf(false) }
     var qualityMenu by remember { mutableStateOf(false) }
     var speedMenu by remember { mutableStateOf(false) }
@@ -85,6 +94,7 @@ fun ClipPreview(clip:Footage,localFile:File?=null,onDownload:((Rendition)->Unit)
     }
     fun prepare(position:Long=0L,play:Boolean=true,variant:Rendition=selected) {
         error=null
+        durationMs=0L;seekable=false;rangePlaying=false
         player.setMediaItem(MediaItem.fromUri(if(localFile==null) Uri.parse(variant.url) else Uri.fromFile(localFile)),position.coerceAtLeast(0))
         player.prepare()
         player.playWhenReady=play
@@ -114,7 +124,17 @@ fun ClipPreview(clip:Footage,localFile:File?=null,onDownload:((Rendition)->Unit)
             player.release()
         }
     }
-    LaunchedEffect(player) { while(true) { delay(500); positionMs=player.currentPosition } }
+    LaunchedEffect(player) {
+        while(true) {
+            delay(if(trim==null)500L else 80L)
+            positionMs=player.currentPosition
+            durationMs=player.duration.takeIf{it>0}?:0L
+            seekable=player.isCurrentMediaItemSeekable
+            if(rangePlaying&&(positionMs>=inMs+rangeSeconds*1000L||player.playbackState==Player.STATE_ENDED)){
+                player.pause();rangePlaying=false
+            }
+        }
+    }
     LaunchedEffect(state,selected.url,error) {
         if(state==Player.STATE_BUFFERING && error==null) {
             delay(25000)
@@ -160,7 +180,7 @@ fun ClipPreview(clip:Footage,localFile:File?=null,onDownload:((Rendition)->Unit)
             .clickable(interactionSource=remember{MutableInteractionSource()},indication=null,onClick={}))
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),contentAlignment=Alignment.Center) {
             val panelWidth=minOf((maxWidth-24.dp).coerceAtLeast(1.dp),460.dp)
-            val panelHeight=minOf((maxHeight-24.dp).coerceAtLeast(1.dp),panelWidth*9f/16f+220.dp)
+            val panelHeight=minOf((maxHeight-24.dp).coerceAtLeast(1.dp),panelWidth*9f/16f+(if(trim!=null)300.dp else 220.dp))
             Surface(modifier=(if(expanded) Modifier.fillMaxSize() else Modifier.width(panelWidth).height(panelHeight)).clipToBounds(),
                 shape=if(expanded) RectangleShape else MaterialTheme.shapes.large,
                 color=if(expanded) Color.Black else MaterialTheme.colorScheme.surface,
@@ -168,7 +188,7 @@ fun ClipPreview(clip:Footage,localFile:File?=null,onDownload:((Rendition)->Unit)
                 val controls=if(expanded) ButtonDefaults.textButtonColors(contentColor=Color.White) else ButtonDefaults.textButtonColors()
                 Column(Modifier.fillMaxSize().padding(if(expanded) 4.dp else 10.dp)) {
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                        Text(if(expanded) clip.title else "Video preview",modifier=Modifier.weight(1f),
+                        Text(if(expanded) clip.title else if(trim!=null)"Trim footage" else "Video preview",modifier=Modifier.weight(1f),
                             style=if(expanded) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
                             maxLines=1,overflow=TextOverflow.Ellipsis)
                         TextButton(onClick=onClose,colors=controls){Text("Close")}
@@ -197,7 +217,34 @@ fun ClipPreview(clip:Footage,localFile:File?=null,onDownload:((Rendition)->Unit)
                             TextButton(onClick={prepare(player.currentPosition)},colors=controls){Text("Retry")}
                         }
                     }
-                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
+                    if(trim!=null){
+                        Text("IN "+stamp(inMs)+" · OUT "+stamp(outMs)+" · "+rangeSeconds+"s",style=MaterialTheme.typography.labelLarge,maxLines=1)
+                        Text("Position "+stamp(positionMs)+" / "+(if(durationMs>0)stamp(durationMs) else "…")+" · whole-second scene length",style=MaterialTheme.typography.labelSmall,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                            TextButton(enabled=durationMs>0&&positionMs>=0&&positionMs+1000<=durationMs&&error==null,onClick={
+                                player.pause();rangePlaying=false
+                                inMs=player.currentPosition.coerceIn(0L,durationMs-1000L)
+                                rangeSeconds=minOf(rangeSeconds,((durationMs-inMs)/1000L).coerceAtMost(300L).toInt())
+                                trimNotice=""
+                            },modifier=Modifier.weight(1f),colors=controls,contentPadding=PaddingValues(2.dp)){Text("Set IN",maxLines=1)}
+                            TextButton(enabled=durationMs>0&&error==null,onClick={
+                                player.pause();rangePlaying=false
+                                val value=TrimPolicy.endSeconds(inMs,player.currentPosition,durationMs)
+                                if(value==null)trimNotice="OUT must give a valid 1–300s range." else {rangeSeconds=value;trimNotice=""}
+                            },modifier=Modifier.weight(1f),colors=controls,contentPadding=PaddingValues(2.dp)){Text("Set OUT",maxLines=1)}
+                            TextButton(enabled=validTrim&&seekable&&error==null,onClick={
+                                player.seekTo(inMs);rangePlaying=true;player.play()
+                            },modifier=Modifier.weight(1f),colors=controls,contentPadding=PaddingValues(2.dp)){Text("Play range",maxLines=1)}
+                        }
+                        if(trimNotice.isNotBlank())Text(trimNotice,style=MaterialTheme.typography.labelSmall)
+                        else if(durationMs>0&&!seekable)Text("Source is not seekable; use playback to mark points.",style=MaterialTheme.typography.labelSmall)
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                            TextButton(onClick={player.pause();rangePlaying=false;inMs=trim.startMs;rangeSeconds=trim.seconds;trimNotice=""},colors=controls,modifier=Modifier.weight(1f)){Text("Reset")}
+                            Button(enabled=validTrim&&error==null,onClick={
+                                player.pause();rangePlaying=false;trim.apply(inMs,rangeSeconds,durationMs);onClose()
+                            },modifier=Modifier.weight(1f),contentPadding=PaddingValues(4.dp)){Text("Apply range",maxLines=1)}
+                        }
+                    } else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
                         horizontalArrangement=Arrangement.spacedBy(2.dp)) {
                         Box {
                             if(localFile==null) TextButton(onClick={qualityMenu=true},colors=controls){Text("${selected.width}×${selected.height}")}
@@ -227,13 +274,13 @@ fun ClipPreview(clip:Footage,localFile:File?=null,onDownload:((Rendition)->Unit)
                         if(!auto) TextButton(onClick={fullscreen=!fullscreen},colors=controls){Text(if(fullscreen)"Exit full" else "Fullscreen")}
                         if(expanded&&onDownload!=null) TextButton(onClick={player.pause();onDownload(selected)},colors=controls){Text("Download")}
                     }
-                    if(!expanded) {
+                    if(!expanded&&trim==null&&showSource) {
                         Text(clip.provider.label+" · "+clip.creator,style=MaterialTheme.typography.bodySmall,maxLines=1,overflow=TextOverflow.Ellipsis)
                         Text(clip.license,style=MaterialTheme.typography.bodySmall,maxLines=1,overflow=TextOverflow.Ellipsis)
                     }
-                    if(!expanded) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                    if(!expanded&&trim==null&&(onDownload!=null||showSource)) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                         if(onDownload!=null) TextButton(onClick={player.pause();onDownload(selected)}){Text("Download")}
-                        TextButton(onClick={
+                        if(showSource)TextButton(onClick={
                             player.pause()
                             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(clip.sourceUrl))) }
                         }){Text("Open source")}

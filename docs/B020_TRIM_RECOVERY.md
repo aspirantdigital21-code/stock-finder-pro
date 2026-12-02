@@ -1,0 +1,7 @@
+# B020 — visual range editing and bounded recovery
+
+- Storyboard Trim opens the existing Media3 player. Mark IN and OUT at the current playback position; use native seek controls and Play range on seekable sources. Apply writes the existing sourceStartMs and seconds fields and recalculates timeline offsets. OUT snaps to whole-second duration to preserve saved-project and render compatibility. No schema change. Range preview pauses at OUT (polling, not frame-exact).
+- On IllegalClippingException for a nonzero start and OUT <= 60 seconds, retry the same rendition by preparing 0–OUT temporarily, then trim the local prefix to the original requested range. Existing network byte budgets apply; no automatic full-source download. Try up to three compatible low-bandwidth renditions. Recovery is best effort; nonseekable containers may still fail.
+- Render results show probed dimensions and duration and can be previewed locally before export. Existing source license checks and transfer records remain unchanged.
+- Not included: thumbnail filmstrip, frame-exact/subsecond scene duration, persistent cross-session segment cache, additional relevance changes. Existing per-panel prepared segment reuse retained. Development preview, not stable.
+- Device regression: mark IN/OUT, apply, compare Storyboard/Timeline/JSON/SRT; rotate while trimming; retry old B019 clips with identical source ranges; render mixed provider scenes and compare output dimensions/duration, preview before save. Test cancellation and verify existing projects, API keys and local media.
