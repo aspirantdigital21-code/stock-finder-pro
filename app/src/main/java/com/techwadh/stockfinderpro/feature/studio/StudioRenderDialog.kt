@@ -38,6 +38,7 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
     var fill by remember{mutableStateOf(false)}
     var mute by remember{mutableStateOf(true)}
     var approved by remember{mutableStateOf(false)}
+    var showOptions by remember{mutableStateOf(true)}
     val folder=remember{File(context.cacheDir,"render_"+java.util.UUID.randomUUID()).apply{mkdirs()}}
     val segmentEngine=remember(context){StudioSegmentEngine(context)}
     DisposableEffect(folder){onDispose{job?.cancel();folder.deleteRecursively()}}
@@ -102,8 +103,8 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
     val mixed=currentSegments.any{it.probe.audio}&&currentSegments.any{!it.probe.audio}
     fun prepareMissing(){
         if(busy||!approved||!allSelected)return
-        preparing=true;message="";progress=null
-        val (w,h)=RenderGeometry.size(edge,ratio)
+        preparing=true;message="";progress=null;showOptions=false
+        segmentEngine.startBatch()
         job=scope.launch{
             try{
                 checkInputs()
@@ -113,13 +114,13 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
                     active=i;bytes=0;progress=null;failures.remove(i)
                     try{
                         val file=File(folder,"segment_"+i+".mp4")
-                        val item=segmentEngine.prepare(project.scenes[i],file,w,h,fill,mute){p,n->progress=p;bytes=n}
+                        val item=segmentEngine.prepare(project.scenes[i],file,mute){p,n->progress=p;bytes=n}
                         prepared[i]=item
                     }catch(e:TimeoutCancellationException){failures[i]="Preparation timed out. Retry."}
                     catch(e:CancellationException){throw e}
-                    catch(e:Exception){failures[i]=(e.message?:"Preparation failed").take(100)}
+                    catch(e:Exception){failures[i]=(if(e is SegmentFailure)e.message.orEmpty() else "Preparation · "+SegmentPolicy.failureType(e)).take(240)}
                 }
-                message=if(failures.isEmpty())"Selected ranges are ready." else "Some ranges failed. Retry missing or download compatible originals manually."
+                message=if(failures.isEmpty())"Selected ranges are ready." else "Some ranges failed. See each scene error. Retry missing ranges; no full-file fallback is automatic."
             }catch(e:CancellationException){message="Preparation cancelled. Ready ranges retained.";throw e}
             finally{preparing=false;active=-1;job=null;progress=null}
         }
@@ -155,6 +156,10 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
         }
         LinearProgressIndicator(progress={if(count==0)0f else ready.toFloat()/count},modifier=Modifier.fillMaxWidth())
         if(!allSelected)Text("Select every scene. Maximum storyboard duration: 10 minutes.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Text(ratio+" · "+edge+"p · "+(if(fill)"Crop" else "Fit")+" · "+(if(mute)"Mute" else "Audio"),Modifier.weight(1f),style=MaterialTheme.typography.labelMedium)
+            TextButton(enabled=!busy&&result==null,onClick={showOptions=!showOptions}){Text(if(showOptions)"Hide settings" else "Settings")}
+        }
         val statusContent:@Composable ()->Unit={
             Text("Source ranges",style=MaterialTheme.typography.titleSmall)
             project.scenes.forEachIndexed{i,scene->
@@ -181,15 +186,15 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
             val editable=!busy&&result==null
             Text("Aspect ratio",style=MaterialTheme.typography.labelMedium)
             Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                listOf("16:9","9:16","1:1").forEach{v->FilterChip(selected=ratio==v,onClick={if(ratio!=v){ratio=v;resetPrepared()}},label={Text(v)},enabled=editable)}
+                listOf("16:9","9:16","1:1").forEach{v->FilterChip(selected=ratio==v,onClick={if(ratio!=v){ratio=v}},label={Text(v)},enabled=editable)}
             }
             Text("Resolution",style=MaterialTheme.typography.labelMedium)
             Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                listOf(480,720,1080).forEach{v->FilterChip(selected=edge==v,onClick={if(edge!=v){edge=v;resetPrepared()}},label={Text(v.toString()+"p")},enabled=editable)}
+                listOf(480,720,1080).forEach{v->FilterChip(selected=edge==v,onClick={if(edge!=v){edge=v}},label={Text(v.toString()+"p")},enabled=editable)}
             }
             Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                FilterChip(selected=!fill,onClick={if(fill){fill=false;resetPrepared()}},label={Text("Fit")},enabled=editable)
-                FilterChip(selected=fill,onClick={if(!fill){fill=true;resetPrepared()}},label={Text("Fill / crop")},enabled=editable)
+                FilterChip(selected=!fill,onClick={if(fill){fill=false}},label={Text("Fit")},enabled=editable)
+                FilterChip(selected=fill,onClick={if(!fill){fill=true}},label={Text("Fill / crop")},enabled=editable)
                 FilterChip(selected=mute,onClick={mute=!mute;resetPrepared()},label={Text("Mute")},enabled=editable)
             }
             if(mixed&&!mute)Text("Mixed audio tracks require Mute in this build.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
@@ -202,11 +207,11 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
             if(result!=null)Text("Validated MP4 · "+(result?.length()?.div(1024))+" KiB",style=MaterialTheme.typography.titleSmall)
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()){
-            if(maxWidth>=600.dp)Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
+            if(showOptions&&maxWidth>=600.dp)Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
                 Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)){statusContent()}
                 Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)){optionsContent()}
             }else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                optionsContent();HorizontalDivider();statusContent()
+                if(showOptions){optionsContent();HorizontalDivider()};statusContent()
             }
         }
         if(busy){

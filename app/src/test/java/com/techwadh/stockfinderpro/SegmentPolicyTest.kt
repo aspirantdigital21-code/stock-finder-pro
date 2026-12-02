@@ -12,6 +12,10 @@ class SegmentPolicyTest {
         assertFalse(SegmentPolicy.validDuration(25000,4000))
         assertFalse(SegmentPolicy.validDuration(0,4000))
     }
+    @Test fun nullMessageStillHasDiagnostic(){
+        assertEquals("IllegalStateException / IOException",SegmentPolicy.failureType(IllegalStateException(java.io.IOException())))
+        assertEquals("NullPointerException",SegmentPolicy.failureType(NullPointerException()))
+    }
     @Test fun nonzeroSeekRequiresRangeResponse(){
         assertTrue(SegmentPolicy.acceptsRange(null,200))
         assertTrue(SegmentPolicy.acceptsRange("bytes=0-",200))
