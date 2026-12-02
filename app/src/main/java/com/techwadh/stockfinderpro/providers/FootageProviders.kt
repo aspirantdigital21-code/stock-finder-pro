@@ -161,8 +161,7 @@ class FootageProviders(private val http:SecureHttp,private val cache:PixabayCach
         return PexelsParser.page(body,page,cached)
     }
     suspend fun pexelsById(id:String,key:String):Footage? {
-        require(id.toLongOrNull()?.let{it>0}==true)
-        val (body,_)=pexelsResponse(("https://api.pexels.com/v1/videos/"+id).toHttpUrl(),key){it.optLong("id")>0}
+        val (body,_)=pexelsResponse(PexelsParser.videoLookupUrl(id),key){it.optLong("id").toString()==id}
         return PexelsParser.video(body)?.takeIf{it.id==id}
     }
     private fun plain(value:String)=Html.fromHtml(value,Html.FROM_HTML_MODE_LEGACY).toString().trim().take(500)

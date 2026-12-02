@@ -2,10 +2,16 @@ package com.techwadh.stockfinderpro.providers
 
 import com.techwadh.stockfinderpro.core.search.*
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.json.JSONObject
 
 internal object PexelsParser {
     const val PAGE_SIZE=20
+    // Pexels documents the repeated /videos/videos/ segment for single-video lookup.
+    fun videoLookupUrl(id:String):okhttp3.HttpUrl {
+        require(id.toLongOrNull()?.let{it>0&&it.toString()==id}==true)
+        return "https://api.pexels.com/v1/videos/videos/".toHttpUrl().newBuilder().addPathSegment(id).build()
+    }
     const val RESTRICTIONS="Creative use only. Do not redistribute standalone footage; simple crop, resize or filters alone do not qualify as meaningful creative work."
     fun video(v:JSONObject):Footage? {
         val id=v.optLong("id").takeIf{it>0}?.toString()?:return null

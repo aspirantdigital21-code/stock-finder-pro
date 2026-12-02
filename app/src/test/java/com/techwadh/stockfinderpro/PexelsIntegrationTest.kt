@@ -10,6 +10,14 @@ import org.junit.Test
 
 class PexelsIntegrationTest {
     private val body=JSONObject("""{"id":123,"url":"https://www.pexels.com/video/woman-walking-beach-123/","image":"https://images.pexels.com/videos/123/pic.jpg","duration":15,"user":{"name":"Creator"},"video_files":[{"file_type":"video/mp4","width":1280,"height":720,"link":"https://videos.pexels.com/video-files/123/clip.mp4"},{"file_type":"video/mp4","width":1920,"height":1080,"link":"https://evil.test/clip.mp4"}]}""")
+    @Test fun singleVideoLookupUsesDocumentedEndpoint(){
+        val url=PexelsParser.videoLookupUrl("2499611")
+        assertEquals("https://api.pexels.com/v1/videos/videos/2499611",url.toString())
+        assertNull(url.queryParameter("key"))
+        for(id in listOf("0","-1","abc","1/2","001")) {
+            assertThrows(IllegalArgumentException::class.java){PexelsParser.videoLookupUrl(id)}
+        }
+    }
     @Test fun parsesTrustedMediaAndAttribution(){
         val clip=requireNotNull(PexelsParser.video(body))
         assertEquals("PEXELS:123",clip.key)

@@ -1,7 +1,7 @@
 # StockFinder Pro
 TechWadh Media Tools — Native Android Creative Media Studio.
 
-**Status: B030 Pexels creative integration candidate, 0.30.0 (build 30).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection management, legacy migration and creative engines remain pending. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
+**Status: B031 Pexels Studio lookup hotfix, 0.30.1 (build 31).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection management, legacy migration and creative engines remain pending. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
 
 ## Build
 JDK 17, Android SDK 35, build tools 35.0.0, Gradle 8.9. Run:
@@ -62,3 +62,6 @@ Media marker size validation, full-project-slot draft backup, preview end-state 
 
 ## B030 — integration candidate
 Pexels creative footage discovery, preview, private assets, editing and Studio scene use. Original Pexels export disabled. Provider approval and device regression remain pending; this is not a final production release. See docs/B030_PEXELS.md.
+
+## B031
+Correct Pexels video-by-ID endpoint to `/v1/videos/videos/{id}`; regression test for exact URL and invalid IDs. Existing saved project references are retained. CI and live mixed-provider rendering acceptance pending.
