@@ -140,5 +140,30 @@ class FootageProviders(private val http:SecureHttp,private val cache:PixabayCach
         val next=PaginationPolicy.nextPixabayPage(page,accessible,hits.length())?.let{mapOf("page" to it.toString())}
         return SearchPage(results,next,cached,accessible,reported)
     }
+    private suspend fun pexelsResponse(url:okhttp3.HttpUrl,key:String,validate:(JSONObject)->Boolean):Pair<JSONObject,Boolean> {
+        require(key.isNotBlank()&&key.all{it.code in 33..126})
+        return try { cache.getOrFetch("pexels:"+key+":"+url.toString()) {
+            val r=http.get(request(url).newBuilder().header("Authorization",key).build(),Provider.PEXELS.host)
+            if(r.status==429)throw ProviderFailure("Rate limit reached. Retry later.")
+            if(r.status !in 200..299)throw ProviderFailure("HTTP "+r.status)
+            val body=r.body?:throw ProviderFailure("Empty response")
+            if(!validate(body))throw ProviderFailure("Unexpected Pexels response")
+            body
+        }}catch(_:PixabayCacheFullException){throw ProviderFailure("Not enough storage for cached response")}
+    }
+    suspend fun pexels(query:String,key:String,page:Int,filters:Filters):SearchPage {
+        require(page in 1..1000)
+        val b="https://api.pexels.com/v1/videos/search".toHttpUrl().newBuilder()
+            .addQueryParameter("query",SearchPolicy.clean(query).lowercase(java.util.Locale.ROOT))
+            .addQueryParameter("page",page.toString()).addQueryParameter("per_page",PexelsParser.PAGE_SIZE.toString())
+        if(filters.orientation!=Orientation.ANY)b.addQueryParameter("orientation",filters.orientation.name.lowercase(java.util.Locale.ROOT))
+        val (body,cached)=pexelsResponse(b.build(),key){it.optJSONArray("videos")!=null}
+        return PexelsParser.page(body,page,cached)
+    }
+    suspend fun pexelsById(id:String,key:String):Footage? {
+        require(id.toLongOrNull()?.let{it>0}==true)
+        val (body,_)=pexelsResponse(("https://api.pexels.com/v1/videos/"+id).toHttpUrl(),key){it.optLong("id")>0}
+        return PexelsParser.video(body)?.takeIf{it.id==id}
+    }
     private fun plain(value:String)=Html.fromHtml(value,Html.FROM_HTML_MODE_LEGACY).toString().trim().take(500)
 }

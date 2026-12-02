@@ -83,7 +83,7 @@ internal fun StorageTools(studio:StudioWorkspace,catalog:MediaCatalog){
             }
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)){Text("Saved footage",style=MaterialTheme.typography.labelSmall);Text(mib(catalog.snapshot.bytes),style=MaterialTheme.typography.titleMedium)}
-                Column(Modifier.weight(1f)){Text("Pixabay cache",style=MaterialTheme.typography.labelSmall);Text(mib(data[1]),style=MaterialTheme.typography.titleMedium)}
+                Column(Modifier.weight(1f)){Text("Pixabay / Pexels cache",style=MaterialTheme.typography.labelSmall);Text(mib(data[1]),style=MaterialTheme.typography.titleMedium)}
             }
         }
         Text("Only expired provider responses can be cleaned. Fresh 24-hour cache and downloaded originals are preserved.",style=MaterialTheme.typography.bodySmall)

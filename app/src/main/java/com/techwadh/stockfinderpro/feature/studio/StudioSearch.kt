@@ -13,22 +13,24 @@ data class SceneSearch(val query:String,val queries:List<String>,val lanes:List<
     val canLoad get()=lanes.any{!it.done} && items.size<MAX_ITEMS
     companion object {
         const val MAX_ITEMS=160
-        fun start(query:String,queries:List<String>,source:Source,hasPixabay:Boolean):SceneSearch {
+        fun start(query:String,queries:List<String>,source:Source,hasPixabay:Boolean,hasPexels:Boolean=false):SceneSearch {
             val sources=buildList {
-                if(source!=Source.PIXABAY)add(Provider.WIKIMEDIA)
-                if(source!=Source.WIKIMEDIA&&hasPixabay)add(Provider.PIXABAY)
+                if(source in listOf(Source.ALL,Source.WIKIMEDIA))add(Provider.WIKIMEDIA)
+                if(source in listOf(Source.ALL,Source.PIXABAY)&&hasPixabay)add(Provider.PIXABAY)
+                if(source in listOf(Source.ALL,Source.PEXELS)&&hasPexels)add(Provider.PEXELS)
             }
             return SceneSearch(query,queries,queries.flatMap{q->sources.map{SceneLane(it,q)}},
-                notices=if(source!=Source.WIKIMEDIA&&!hasPixabay)listOf("Pixabay key not configured") else emptyList())
+                notices=buildList{if(source in listOf(Source.ALL,Source.PIXABAY)&&!hasPixabay)add("Pixabay key not configured");if(source==Source.PEXELS&&!hasPexels)add("Pexels key not configured")})
         }
     }
 }
 
 class StudioSearchEngine(private val providers:FootageProviders) {
-    suspend fun next(state:SceneSearch,key:String?,filters:Filters,onProgress:(SceneSearch)->Unit):SceneSearch {
+    suspend fun next(state:SceneSearch,key:String?,filters:Filters,pexelsKey:String?=null,onProgress:(SceneSearch)->Unit):SceneSearch {
         var current=state.copy(notices=emptyList())
         val notes=mutableListOf<String>()
-        if(filters.source!=Source.WIKIMEDIA&&key==null)notes.add("Pixabay key not configured")
+        if(filters.source in listOf(Source.ALL,Source.PIXABAY)&&key==null)notes.add("Pixabay key not configured")
+        if(filters.source==Source.PEXELS&&pexelsKey==null)notes.add("Pexels key not configured")
         for(index in state.lanes.indices) {
             coroutineContext.ensureActive()
             val lane=current.lanes[index]
@@ -37,7 +39,7 @@ class StudioSearchEngine(private val providers:FootageProviders) {
                 val page=withContext(Dispatchers.IO) { when(lane.provider) {
                     Provider.WIKIMEDIA->providers.wikimedia(lane.query,lane.cursor)
                     Provider.PIXABAY->providers.pixabay(lane.query,key ?: error("Missing key"),lane.cursor["page"]?.toIntOrNull()?:1,filters)
-                    else->error("Provider not enabled")
+                    Provider.PEXELS->providers.pexels(lane.query,pexelsKey?:throw ProviderFailure("Missing Pexels key"),lane.cursor["page"]?.toIntOrNull()?:1,filters)
                 }
                 }
                 val next=page.next

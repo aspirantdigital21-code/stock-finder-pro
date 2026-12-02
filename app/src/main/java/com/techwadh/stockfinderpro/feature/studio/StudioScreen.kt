@@ -116,9 +116,10 @@ fun StudioScreen(workspace:StudioWorkspace,loader:ImageLoader,openPreview:(Previ
         task=scope.launch {
             try {
                 val apiKey=withContext(Dispatchers.IO){credentials.read(Provider.PIXABAY.name)}
-                val initial=if(more)searchState ?: error("No search") else SceneSearch.start(q,VisualMatcher.queries(scene.text,q),filters.source,apiKey!=null)
+                val pexelsKey=withContext(Dispatchers.IO){credentials.read(Provider.PEXELS.name)}
+                val initial=if(more)searchState ?: error("No search") else SceneSearch.start(q,VisualMatcher.queries(scene.text,q),filters.source,apiKey!=null,pexelsKey!=null)
                 searchState=initial
-                val next=engine.next(initial,apiKey,filters){searchState=it}
+                val next=engine.next(initial,apiKey,filters,pexelsKey){searchState=it}
                 searchState=next
                 if(more)visible=(visible+8).coerceAtMost(SceneSearch.MAX_ITEMS)
                 message="${next.items.size} candidates · ${if(next.canLoad)"more pages available" else if(next.items.size>=SceneSearch.MAX_ITEMS)"scene limit reached; refine query" else "provider pages exhausted"}"
@@ -141,6 +142,7 @@ fun StudioScreen(workspace:StudioWorkspace,loader:ImageLoader,openPreview:(Previ
                         if(k==null)throw IllegalStateException("Missing key")
                         providers.pixabayById(ref.key.substringAfter(':'),k)
                     }
+                    Provider.PEXELS.name->{val k=withContext(Dispatchers.IO){credentials.read(Provider.PEXELS.name)}?:error("Pexels key missing");providers.pexelsById(ref.key.substringAfter(':'),k)}
                     else->null
                 }
                 if(clip==null || clip.key!=ref.key) {message="Selected clip unavailable. Edit scene to replace it."}
@@ -176,6 +178,7 @@ fun StudioScreen(workspace:StudioWorkspace,loader:ImageLoader,openPreview:(Previ
                 val store=com.techwadh.stockfinderpro.core.transfer.TransferStore(context)
                 val records=withContext(Dispatchers.IO){store.records().filter{store.verified(it)}}
                 val apiKey=withContext(Dispatchers.IO){credentials.read(Provider.PIXABAY.name)}
+                val pexelsKey=withContext(Dispatchers.IO){credentials.read(Provider.PEXELS.name)}
                 for((i,ref) in pending.withIndex()) {
                     ensureActive()
                     timingMessage="Checking duration ${i+1}/${pending.size}"
@@ -189,6 +192,7 @@ fun StudioScreen(workspace:StudioWorkspace,loader:ImageLoader,openPreview:(Previ
                             val footage=when(ref.key.substringBefore(':')){
                                 Provider.WIKIMEDIA.name->providers.wikimediaById(ref.key.substringAfter(':'))
                                 Provider.PIXABAY.name->apiKey?.let{providers.pixabayById(ref.key.substringAfter(':'),it)}
+                                Provider.PEXELS.name->pexelsKey?.let{providers.pexelsById(ref.key.substringAfter(':'),it)}
                                 else->null
                             }
                             footage?.takeIf{it.key==ref.key}?.let{StudioTimeline.durationMs(it.duration)}
@@ -221,6 +225,7 @@ fun StudioScreen(workspace:StudioWorkspace,loader:ImageLoader,openPreview:(Previ
         task=scope.launch {
             try {
                 val apiKey=withContext(Dispatchers.IO){credentials.read(Provider.PIXABAY.name)}
+                val pexelsKey=withContext(Dispatchers.IO){credentials.read(Provider.PEXELS.name)}
                 for(index in indices) {
                     ensureActive()
                     val scene=scenes[index]
@@ -228,8 +233,8 @@ fun StudioScreen(workspace:StudioWorkspace,loader:ImageLoader,openPreview:(Previ
                     val q=SearchPolicy.clean(scene.keyword)
                     batchFailures.remove(index)
                     if(q.isBlank()){batch[index]=emptyList();batchFailures[index]="Missing keyword";batchDone++;continue}
-                    val initial=SceneSearch.start(q,VisualMatcher.queries(scene.text,q),filters.source,apiKey!=null)
-                    val result=engine.next(initial,apiKey,filters){}
+                    val initial=SceneSearch.start(q,VisualMatcher.queries(scene.text,q),filters.source,apiKey!=null,pexelsKey!=null)
+                    val result=engine.next(initial,apiKey,filters,pexelsKey){}
                     batch[index]=withContext(Dispatchers.Default){VisualMatcher.rank(result.items,q,scene.seconds).filter{it.eligible}.take(8)}
                     if(result.notices.isNotEmpty())batchFailures[index]=result.notices.joinToString(" · ")
                     batchDone++
@@ -243,6 +248,7 @@ fun StudioScreen(workspace:StudioWorkspace,loader:ImageLoader,openPreview:(Previ
     WorkspaceCard(compact=true) {
         Text("Script-to-footage",style=MaterialTheme.typography.titleLarge)
         Text("Hindi, Hinglish or English · local visual intent rules · no AI API",style=MaterialTheme.typography.bodySmall)
+        if(project.source in listOf(Source.ALL,Source.PEXELS)) TextButton(onClick={runCatching{context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://www.pexels.com")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))}}){Text("Videos provided by Pexels")}
         Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
             TextButton(enabled=!busy,onClick={workspace.fresh();resetSearch()}){Text("New")}
             TextButton(enabled=!busy,onClick={managerOpen=true}){Text("Projects ("+workspace.saved.size+")")}

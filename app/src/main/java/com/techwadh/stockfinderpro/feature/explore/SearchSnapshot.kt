@@ -28,7 +28,6 @@ internal object SnapshotCodec {
         .put("sha1",sha1.orEmpty()).put("renditions",JSONArray(renditions.map { it.encode() }))
     private fun footage(o:JSONObject):Footage? {
         val provider=Provider.valueOf(o.getString("provider"))
-        if(provider==Provider.PEXELS) return null
         val source=SearchPolicy.sourceUrl(o.getString("source"),provider) ?: return null
         val variants=o.getJSONArray("renditions").let { a -> (0 until a.length()).mapNotNull { i ->
             val x=a.getJSONObject(i)
@@ -55,9 +54,8 @@ internal object SnapshotCodec {
         val a=o.getJSONArray("results")
         val results=if(fresh) (0 until minOf(a.length(),SearchPolicy.MAX_SNAPSHOT_RESULTS)).mapNotNull { footage(a.getJSONObject(it)) } else emptyList()
         val l=o.getJSONArray("lanes")
-        val lanes=if(fresh) (0 until minOf(l.length(),3)).mapNotNull { i ->
+        val lanes=if(fresh) (0 until minOf(l.length(),4)).mapNotNull { i ->
             val x=l.getJSONObject(i);val provider=Provider.valueOf(x.getString("provider"))
-            if(provider==Provider.PEXELS) return@mapNotNull null
             val cursor=x.getJSONObject("cursor")
             Lane(provider,x.getString("query"),cursor.keys().asSequence()
                 .filter{it in setOf("continue","gsroffset","vicontinue","page")}

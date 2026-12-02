@@ -65,6 +65,7 @@ internal class StudioSegmentEngine(private val context:Context){
                     ?: error("Pixabay key missing")
                 providers.pixabayById(id,key)
             }
+            Provider.PEXELS.name->{val key=withContext(Dispatchers.IO){credentials.read(Provider.PEXELS.name)}?:error("Pexels key missing");providers.pexelsById(id,key)}
             else->null
         }?:error("Selected footage unavailable")
         check(found.key==ref.key&&SearchPolicy.sourceUrl(found.sourceUrl,found.provider)!=null){"Source identity changed"}

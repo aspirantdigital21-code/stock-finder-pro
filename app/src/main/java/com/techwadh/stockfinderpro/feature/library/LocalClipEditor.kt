@@ -251,7 +251,7 @@ internal fun LocalClipEditor(record: TransferRecord, onClose: () -> Unit) {
             Text(record.provider.label+" · "+record.license,style=MaterialTheme.typography.bodySmall)
             Row(verticalAlignment=Alignment.CenterVertically){
                 Checkbox(approved,{approved=it},enabled=editable)
-                Text("I reviewed the source license and will export only permitted edits.",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
+                Text(if(record.provider==com.techwadh.stockfinderpro.providers.Provider.PEXELS)"Personal editing only unless meaningful creative work is added. No standalone redistribution; I reviewed the Pexels license." else "I reviewed the source license and will export only permitted edits.",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
             }
             Text("Local processing only. Original video stays unchanged. Visual trim uses whole-second lengths; numeric fields accept milliseconds. Keep editor open during export.",style=MaterialTheme.typography.labelSmall)
             }

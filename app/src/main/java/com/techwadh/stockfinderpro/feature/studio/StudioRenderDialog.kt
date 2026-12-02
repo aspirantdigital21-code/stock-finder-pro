@@ -202,7 +202,7 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
             if(mixed&&!mute)Text("Mixed audio tracks require Mute in this build.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
             Row(verticalAlignment=Alignment.CenterVertically){
                 Checkbox(checked=approved,onCheckedChange={approved=it},enabled=editable)
-                Text("I reviewed the footage and licenses and will export only permitted edits.",style=MaterialTheme.typography.bodySmall,modifier=Modifier.weight(1f))
+                Text(if(project.scenes.any{it.clip?.key?.startsWith("PEXELS:")==true})"I reviewed licenses and will not redistribute standalone Pexels footage." else "I reviewed the footage and licenses and will export only permitted edits.",style=MaterialTheme.typography.bodySmall,modifier=Modifier.weight(1f))
             }
             Text("Existing local copies are reused. Remote ranges are prepared temporarily; servers may send extra data. No automatic full-file download.",style=MaterialTheme.typography.bodySmall)
             Text("Keep Studio open. Originals remain unchanged. No narration, transitions or burned-in subtitles in this build.",style=MaterialTheme.typography.labelSmall)

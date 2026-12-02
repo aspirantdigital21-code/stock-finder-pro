@@ -23,7 +23,7 @@ class SearchSession(context:Context,private val scope:CoroutineScope) {
     var results by mutableStateOf(emptyList<Footage>()); private set
     var busy by mutableStateOf(false); private set
     var started by mutableStateOf(false); private set
-    var status by mutableStateOf("Search footage from Wikimedia and Pixabay."); private set
+    var status by mutableStateOf("Search footage for creative projects."); private set
     var notices by mutableStateOf(emptyList<String>()); private set
     var canLoad by mutableStateOf(false); private set
     var windowFull by mutableStateOf(false); private set
@@ -71,10 +71,11 @@ class SearchSession(context:Context,private val scope:CoroutineScope) {
         historyPrefs.edit().putString("keywords",JSONArray(history).toString()).apply()
         query=q; activeFilters=filters; results=emptyList(); notices=emptyList(); started=true; failedPage=false;windowFull=false;providerSummary=""
         lanes=buildList {
-            if(filters.source!=Source.PIXABAY && filters.license!=LicenseFilter.PIXABAY)
+            if(filters.source in listOf(Source.ALL,Source.WIKIMEDIA) && filters.license in listOf(LicenseFilter.ALL,LicenseFilter.OPEN,LicenseFilter.REVIEW))
                 SearchPolicy.variations(q).forEach { add(Lane(Provider.WIKIMEDIA,it)) }
-            if(filters.source!=Source.WIKIMEDIA && filters.license in listOf(LicenseFilter.ALL,LicenseFilter.PIXABAY))
+            if(filters.source in listOf(Source.ALL,Source.PIXABAY) && filters.license in listOf(LicenseFilter.ALL,LicenseFilter.PIXABAY))
                 add(Lane(Provider.PIXABAY,q))
+            if(filters.source in listOf(Source.ALL,Source.PEXELS)&&filters.license in listOf(LicenseFilter.ALL,LicenseFilter.PEXELS))add(Lane(Provider.PEXELS,q))
         }
         if(lanes.isEmpty()) { status="No provider matches these filters."; updatePaging(); return }
         load()
@@ -98,7 +99,10 @@ class SearchSession(context:Context,private val scope:CoroutineScope) {
                                     ?: throw ProviderFailure("Add an API key in Settings")
                                 providers.pixabay(lane.query,key,lane.cursor["page"]?.toIntOrNull() ?: 1,activeFilters)
                             }
-                            Provider.PEXELS -> error("Not enabled for Explore")
+                            Provider.PEXELS -> {
+                                val key=credentials.read(Provider.PEXELS.name)?:throw ProviderFailure("Add an API key in Settings")
+                                providers.pexels(lane.query,key,lane.cursor["page"]?.toIntOrNull()?:1,activeFilters)
+                            }
                         }
                         }
                         // Commit each successful lane immediately so cancellation cannot discard completed pages.
@@ -112,7 +116,7 @@ class SearchSession(context:Context,private val scope:CoroutineScope) {
                             lane.finished=true
                             notices=notices+"${lane.provider.label}: repeated cursor; this lane stopped. Refine keyword for more results."
                         } else lane.cursor=page.next
-                        if(page.cached) notices=notices+"Pixabay · cached response (24-hour policy)"
+                        if(page.cached) notices=notices+lane.provider.label+" · cached response (24 hours)"
 
                     } catch(e:CancellationException) { throw e }
                     catch(e:ProviderFailure) { failedPage=true;notices=notices+"${lane.provider.label}: ${e.safeMessage}" }

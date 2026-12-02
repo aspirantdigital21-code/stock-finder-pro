@@ -64,7 +64,7 @@ private fun ProviderCard(provider: Provider, store: CredentialStore, diagnostics
         Text(when (provider) {
             Provider.WIKIMEDIA -> "No API key required"
             Provider.PIXABAY -> "Video API · " + if (saved) "Encrypted key saved" else "No key saved"
-            Provider.PEXELS -> "Creative scenes only · " + if (saved) "Encrypted key saved" else "No key saved"
+            Provider.PEXELS -> "Creative footage API · " + if (saved) "Encrypted key saved" else "No key saved"
         }, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         if (provider.needsKey) {
             if (expanded) {

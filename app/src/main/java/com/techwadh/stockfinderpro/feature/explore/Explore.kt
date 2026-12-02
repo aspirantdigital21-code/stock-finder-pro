@@ -103,12 +103,12 @@ fun Explore(session:SearchSession,loader:ImageLoader,modifier:Modifier=Modifier,
                 if(session.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text(session.status,style=MaterialTheme.typography.titleSmall)
                 session.notices.distinct().forEach { Text(it,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant) }
-                if(!session.started) Text("Pexels is reserved for the creative scene workflow. Configure keys in Settings.",style=MaterialTheme.typography.bodySmall)
+                if(session.filters.source in listOf(Source.ALL,Source.PEXELS)||session.results.any{it.provider==Provider.PEXELS}) TextButton(onClick={runCatching{context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://www.pexels.com")))}}){Text("Videos provided by Pexels · Creative use") }
                 if(!session.started || session.notices.any { it.contains("API key") }) TextButton(onClick=openSettings) {Text("API settings")}
                 if(session.providerSummary.isNotBlank()) Text(session.providerSummary,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 if(session.results.isNotEmpty()) {
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
-                        Text("Wikimedia ${session.results.count{it.provider==Provider.WIKIMEDIA}} · Pixabay ${session.results.count{it.provider==Provider.PIXABAY}}",style=MaterialTheme.typography.labelMedium)
+                        Text(Provider.entries.joinToString(" · "){p->p.label+" "+session.results.count{it.provider==p}},Modifier.weight(1f),style=MaterialTheme.typography.labelSmall)
                         TextButton(onClick={compact=!compact}) { Text(if(compact) "List" else "Grid") }
                     }
                 }
@@ -165,7 +165,7 @@ fun Explore(session:SearchSession,loader:ImageLoader,modifier:Modifier=Modifier,
                     if(clip.restrictions.isNotBlank()) Text("Restrictions: "+clip.restrictions,maxLines=3,overflow=TextOverflow.Ellipsis)
                     Text("Available renditions: "+clip.renditions.joinToString { "${it.width}×${it.height}" }.take(250))
                     TextButton(onClick={runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(clip.sourceUrl))) }}) {Text("Open source")}
-                    Button(onClick={detailKey=null;preferredUrl=null;downloadKey=clip.key}) {Text("Download")}
+                    Button(onClick={detailKey=null;preferredUrl=null;downloadKey=clip.key}) {Text(if(clip.provider==Provider.PEXELS)"Save creative asset" else "Download")}
                     Text("Review the source license before reuse.",style=MaterialTheme.typography.bodySmall)
                 }
             },

@@ -209,7 +209,7 @@ internal fun LocalMergeEditor(records:List<TransferRecord>,onClose:()->Unit) {
             Text(clips.size.toString()+" clips · "+LocalEditPolicy.seconds(total)+"s · "+dimensions.first+"×"+dimensions.second)
             if(!valid)Text("Check clip ranges, total duration and audio settings.",color=MaterialTheme.colorScheme.error)
             Text("2–12 clips, 1s minimum each, maximum total 10 minutes. H.264 MP4 / AAC; device codec support required.",style=MaterialTheme.typography.bodySmall)
-            Row{Checkbox(approved,{approved=it},enabled=editable);Text("I have reviewed source licenses and have rights to the selected audio.",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)}
+            Row{Checkbox(approved,{approved=it},enabled=editable);Text(if(clips.any{it.record.provider==com.techwadh.stockfinderpro.providers.Provider.PEXELS})"I have reviewed licenses, have audio rights and will not redistribute standalone Pexels footage." else "I have reviewed source licenses and have rights to the selected audio.",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)}
             }
             }
         }}

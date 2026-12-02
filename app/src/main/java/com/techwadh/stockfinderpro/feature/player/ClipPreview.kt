@@ -275,14 +275,14 @@ fun ClipPreview(clip:Footage,localFile:File?=null,onDownload:((Rendition)->Unit)
                             }
                         }
                         if(!auto) TextButton(onClick={fullscreen=!fullscreen},colors=controls){Text(if(fullscreen)"Exit full" else "Fullscreen")}
-                        if(expanded&&onDownload!=null) TextButton(onClick={player.pause();onDownload(selected)},colors=controls){Text("Download")}
+                        if(expanded&&onDownload!=null) TextButton(onClick={player.pause();onDownload(selected)},colors=controls){Text(if(clip.provider==com.techwadh.stockfinderpro.providers.Provider.PEXELS)"Save asset" else "Download")}
                     }
                     if(!expanded&&trim==null&&showSource) {
                         Text(clip.provider.label+" · "+clip.creator,style=MaterialTheme.typography.bodySmall,maxLines=1,overflow=TextOverflow.Ellipsis)
                         Text(clip.license,style=MaterialTheme.typography.bodySmall,maxLines=1,overflow=TextOverflow.Ellipsis)
                     }
                     if(!expanded&&trim==null&&(onDownload!=null||showSource)) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                        if(onDownload!=null) TextButton(onClick={player.pause();onDownload(selected)}){Text("Download")}
+                        if(onDownload!=null) TextButton(onClick={player.pause();onDownload(selected)}){Text(if(clip.provider==com.techwadh.stockfinderpro.providers.Provider.PEXELS)"Save asset" else "Download")}
                         if(showSource)TextButton(onClick={
                             player.pause()
                             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(clip.sourceUrl))) }

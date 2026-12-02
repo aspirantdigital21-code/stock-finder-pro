@@ -28,7 +28,7 @@ class DownloadWorker(context:Context,params:WorkerParameters):Worker(context,par
     override fun doWork():Result {
         val key=inputData.getString("transferId") ?: return failure("Missing transfer")
         val r=store.record(key) ?: return failure("Missing transfer metadata")
-        if(r.provider==Provider.PEXELS || SearchPolicy.mediaUrl(r.url,r.provider)==null ||
+        if(SearchPolicy.mediaUrl(r.url,r.provider)==null ||
             TransferPolicy.extension(r.mime)==null || r.bytes>TransferPolicy.MAX_BYTES) return failure("Unsupported media")
         val folder=store.dir(r.id)
         return try {
@@ -140,13 +140,13 @@ class DownloadWorker(context:Context,params:WorkerParameters):Worker(context,par
             }
             if(total>0 && done!=total) throw IOException("Incomplete transfer")
             if(!TransferPolicy.sizeAccepted(r.provider,r.bytes,done)) throw Invalid("Source byte count mismatch or file limit")
-            if(r.provider==Provider.PIXABAY && total<=0) throw Invalid("Missing authoritative server file length")
+            if(r.provider in listOf(Provider.PIXABAY,Provider.PEXELS) && total<=0) throw Invalid("Missing authoritative server file length")
         }
         if(isStopped) throw IOException("Cancelled")
         val head=ByteArray(12)
         val count=FileInputStream(part).use { it.read(head) }
         if(count<4 || !TransferPolicy.signature(head.copyOf(count),r.extension)) throw Invalid("Video signature mismatch")
-        if(r.provider==Provider.PIXABAY && !validVideoTrack(part,r)) throw Invalid("Downloaded MP4 video track or dimensions invalid")
+        if(r.provider in listOf(Provider.PIXABAY,Provider.PEXELS) && !validVideoTrack(part,r)) throw Invalid("Downloaded MP4 video track or dimensions invalid")
         val digest=MessageDigest.getInstance("SHA-1")
         FileInputStream(part).use { input ->
             val buffer=ByteArray(64*1024)
@@ -160,7 +160,7 @@ class DownloadWorker(context:Context,params:WorkerParameters):Worker(context,par
         val sha=TransferPolicy.hex(digest.digest())
         if(!TransferPolicy.validHash(r.sha1,sha)) throw Invalid("SHA-1 mismatch")
         val size=part.length()
-        val integrity=if(r.provider==Provider.PIXABAY) "HTTP length and MP4 video track checked; local SHA-1 (no provider hash)" else if(r.sha1.isNullOrBlank()) "Container signature and byte count (when known); locally computed SHA-1" else "Provider SHA-1 matched"
+        val integrity=if(r.provider in listOf(Provider.PIXABAY,Provider.PEXELS)) "HTTP length and MP4 video track checked; local SHA-1 (no provider hash)" else if(r.sha1.isNullOrBlank()) "Container signature and byte count (when known); locally computed SHA-1" else "Provider SHA-1 matched"
         val credits=buildString {
             appendLine(r.title);appendLine("Creator: "+r.creator);appendLine("Provider: "+r.provider.label)
             appendLine("Source: "+r.source);appendLine("License: "+r.license);appendLine("License URL: "+r.licenseUrl)

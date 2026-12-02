@@ -18,7 +18,7 @@ object TransferPolicy {
         else -> null
     }
     fun options(clip:Footage)=clip.renditions.filter {
-        clip.provider!=Provider.PEXELS && SearchPolicy.mediaUrl(it.url,clip.provider)!=null &&
+        SearchPolicy.mediaUrl(it.url,clip.provider)!=null &&
             extension(it.mime)!=null && it.bytes<=MAX_BYTES
     }.distinctBy { it.url }.sortedBy { it.width.toLong()*it.height }
     fun preferred(clip:Footage,preferredUrl:String?=null):Rendition? {
@@ -28,7 +28,8 @@ object TransferPolicy {
             ?: com.techwadh.stockfinderpro.core.media.PreviewPolicy.initial(compatible)
             ?: com.techwadh.stockfinderpro.core.media.PreviewPolicy.initial(all)
     }
-    fun requiresExactMetadataSize(provider:Provider)=provider!=Provider.PIXABAY
+    fun canExportOriginal(provider:Provider)=provider!=Provider.PEXELS
+    fun requiresExactMetadataSize(provider:Provider)=provider==Provider.WIKIMEDIA
     fun sizeAccepted(provider:Provider,reported:Long,received:Long):Boolean =
         received in 1..MAX_BYTES && (!requiresExactMetadataSize(provider)||reported<=0||reported==received)
     fun strongEtag(value:String?)=value?.takeIf { it.length in 2..512 && it.startsWith('"') && it.endsWith('"') &&

@@ -32,7 +32,7 @@ internal object ProjectBackup {
                 require(s.getInt("seconds") in 1..300&&s.optLong("sourceStartMs",0) in 0..StudioTimeline.MAX_START_MS)
                 val c=s.optJSONObject("clip") ?: continue
                 val key=c.getString("key")
-                val provider=Provider.entries.firstOrNull{key.startsWith(it.name+":")&&it!=Provider.PEXELS}
+                val provider=Provider.entries.firstOrNull{key.startsWith(it.name+":")}
                 require(provider!=null&&key.substringAfter(":").toLongOrNull()?.let{it>0}==true)
                 require(c.getString("provider")==provider.label)
                 require(SearchPolicy.sourceUrl(c.getString("source"),provider)!=null)

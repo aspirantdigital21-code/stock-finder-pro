@@ -15,13 +15,13 @@ data class Footage(val provider: Provider, val id: String, val title: String, va
     val orientation get() = best?.let { if(it.width > it.height) Orientation.LANDSCAPE else if(it.width < it.height) Orientation.PORTRAIT else Orientation.SQUARE } ?: Orientation.ANY
 }
 
-enum class Source(val label:String) { ALL("All available"), WIKIMEDIA("Wikimedia"), PIXABAY("Pixabay") }
+enum class Source(val label:String) { ALL("All available"), WIKIMEDIA("Wikimedia"), PIXABAY("Pixabay"), PEXELS("Pexels") }
 enum class Orientation(val label:String) { ANY("Any"), LANDSCAPE("Landscape"), PORTRAIT("Portrait"), SQUARE("Square") }
 enum class Quality(val label:String,val edge:Int) { ANY("Any",0), HD("720p+",720), FHD("1080p+",1080), UHD("4K+",2160) }
 enum class DurationFilter(val label:String,val min:Double,val max:Double) {
     ANY("Any",0.0,Double.MAX_VALUE), SHORT("Up to 10s",0.0,10.0), MEDIUM("10–30s",10.0,30.0), LONG("30s+",30.0,Double.MAX_VALUE)
 }
-enum class LicenseFilter(val label:String) { ALL("All (review licenses)"), OPEN("CC BY / BY-SA / CC0"), REVIEW("Needs review"), PIXABAY("Pixabay license") }
+enum class LicenseFilter(val label:String) { ALL("All (review licenses)"), OPEN("CC BY / BY-SA / CC0"), REVIEW("Needs review"), PIXABAY("Pixabay license"), PEXELS("Pexels license") }
 enum class Sort(val label:String) { RELEVANCE("Relevance"), QUALITY("Quality"), DURATION("Duration") }
 
 data class Filters(val source:Source=Source.ALL,val orientation:Orientation=Orientation.ANY,
@@ -37,6 +37,7 @@ data class Filters(val source:Source=Source.ALL,val orientation:Orientation=Orie
             LicenseFilter.OPEN -> f.provider == Provider.WIKIMEDIA && open
             LicenseFilter.REVIEW -> f.provider == Provider.WIKIMEDIA && !open
             LicenseFilter.PIXABAY -> f.provider == Provider.PIXABAY
+            LicenseFilter.PEXELS -> f.provider == Provider.PEXELS
         }
     }
 }
@@ -69,7 +70,7 @@ object SearchPolicy {
         val hosts=when(provider) {
             Provider.WIKIMEDIA -> setOf("upload.wikimedia.org")
             Provider.PIXABAY -> setOf("cdn.pixabay.com","videos.pixabay.com","i.vimeocdn.com","player.vimeo.com")
-            Provider.PEXELS -> emptySet()
+            Provider.PEXELS -> setOf("videos.pexels.com")
         }
         return url.takeIf { it.isHttps && it.port==443 && it.host in hosts && it.username.isEmpty() && it.password.isEmpty() }?.toString()
     }
@@ -81,11 +82,12 @@ object SearchPolicy {
                 url.host in setOf("upload.wikimedia.org","thumb.wikimedia.org")) return url.toString()
             return null
         }
+        if(provider==Provider.PEXELS) return normalized.toHttpUrlOrNull()?.takeIf{it.isHttps&&it.port==443&&it.host=="images.pexels.com"&&it.username.isEmpty()&&it.password.isEmpty()}?.toString()
         return mediaUrl(normalized,provider)
     }
     fun sourceUrl(value:String,provider:Provider):String? {
         val u=value.toHttpUrlOrNull() ?: return null
-        return u.takeIf { it.isHttps && it.port==443 && it.host==provider.host && it.username.isEmpty() && it.password.isEmpty() }?.toString()
+        return u.takeIf { it.isHttps && it.port==443 && (if(provider==Provider.PEXELS)it.host in setOf("www.pexels.com","pexels.com")&&it.encodedPath.startsWith("/video/") else it.host==provider.host) && it.username.isEmpty() && it.password.isEmpty() }?.toString()
     }
     fun appendUnique(old:List<Footage>,new:List<Footage>,filters:Filters):List<Footage> {
         val ids=old.map { it.key }.toMutableSet()

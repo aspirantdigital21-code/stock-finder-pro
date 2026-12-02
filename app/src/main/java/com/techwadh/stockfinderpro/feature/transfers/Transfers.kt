@@ -21,6 +21,7 @@ import com.techwadh.stockfinderpro.core.designsystem.WorkspaceCard
 import com.techwadh.stockfinderpro.core.media.PreviewPolicy
 import com.techwadh.stockfinderpro.core.search.*
 import com.techwadh.stockfinderpro.core.transfer.*
+import com.techwadh.stockfinderpro.providers.Provider
 import kotlinx.coroutines.*
 import java.io.File
 import java.util.Locale
@@ -38,7 +39,7 @@ fun DownloadChoice(clip:Footage,onClose:()->Unit,onQueued:()->Unit,preferredUrl:
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     val scope=rememberCoroutineScope()
-    AlertDialog(onDismissRequest={if(!busy) onClose()},title={Text("Download clip")},
+    AlertDialog(onDismissRequest={if(!busy) onClose()},title={Text(if(clip.provider==Provider.PEXELS)"Save creative asset" else "Download clip")},
         text={
             Column(Modifier.heightIn(max=(LocalConfiguration.current.screenHeightDp.dp-145.dp).coerceIn(76.dp,340.dp)).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 Text(clip.license)
@@ -63,7 +64,7 @@ fun DownloadChoice(clip:Footage,onClose:()->Unit,onQueued:()->Unit,preferredUrl:
                         Text("I will review the source license and use this clip only as permitted.",style=MaterialTheme.typography.bodySmall)
                     }
                 }
-                Text("Saved privately first. Export the file and credits from Transfers.",style=MaterialTheme.typography.bodySmall)
+                Text(if(clip.provider==Provider.PEXELS)"Private Library asset for editing and projects. Original video export is disabled; retain Pexels credits." else "Saved privately first. Export the file and credits from Transfers.",style=MaterialTheme.typography.bodySmall)
                 if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if(message.isNotBlank()) Text(message,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
             }
@@ -77,7 +78,7 @@ fun DownloadChoice(clip:Footage,onClose:()->Unit,onQueued:()->Unit,preferredUrl:
                 catch(_:Exception){message="Could not queue download. Check storage or transfer limit."}
                 finally {busy=false}
             }
-        }){Text("Queue download")}},
+        }){Text(if(clip.provider==Provider.PEXELS)"Save asset" else "Queue download")}},
         dismissButton={TextButton(enabled=!busy,onClick=onClose){Text("Close")}})
 }
 
@@ -142,7 +143,7 @@ fun TransferScreen(catalog:MediaCatalog,modifier:Modifier=Modifier) {
     LazyColumn(modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=20.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         item("transfer-header") { Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
     Text("Downloads",style=MaterialTheme.typography.titleLarge)
-    Text("One clip per confirmation · saved files can be exported to a folder you choose.",style=MaterialTheme.typography.bodySmall)
+    Text("One clip per confirmation · Pexels originals stay in the private creative Library.",style=MaterialTheme.typography.bodySmall)
     if(message.isNotBlank()) Text(message,color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.bodySmall)
     if(!snapshot.ready) LinearProgressIndicator(Modifier.fillMaxWidth())
     if(snapshot.ready&&records.isEmpty()) WorkspaceCard {
@@ -184,12 +185,13 @@ fun TransferScreen(catalog:MediaCatalog,modifier:Modifier=Modifier) {
             } else if(done) {
                 if(!PreviewPolicy.compatibleMime(r.mime)) Text("Original archive format · in-app playback not supported",style=MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                Button(enabled=!busy,onClick={
+                if(TransferPolicy.canExportOriginal(r.provider)) Button(enabled=!busy,onClick={
                     pending=store.video(r);busy=true
                     when(r.extension) { "mp4"->mp4.launch(r.filename); "webm"->webm.launch(r.filename); else->ogv.launch(r.filename) }
                 }){Text("Export video")}
                 OutlinedButton(enabled=!busy,onClick={pending=store.credits(r);busy=true;credits.launch(r.filename.substringBeforeLast('.')+"_credits.txt")}){Text("Export credits")}
                 }
+                if(r.provider==Provider.PEXELS)Text("Creative asset · open Library to edit. No original export.",style=MaterialTheme.typography.labelSmall)
                 TextButton(enabled=!busy,onClick={
                     hidden=if(r.id in hidden)hidden-r.id else hidden+r.id
                     prefs.edit().putStringSet("hidden",hidden.toSet()).apply()
