@@ -1,0 +1,112 @@
+package com.techwadh.stockfinderpro.feature.studio
+
+import android.content.Context
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.effect.Presentation
+import androidx.media3.transformer.*
+import com.techwadh.stockfinderpro.core.media.PreviewPolicy
+import com.techwadh.stockfinderpro.core.transfer.TransferStore
+import com.techwadh.stockfinderpro.core.transfer.TransferRecord
+import kotlinx.coroutines.*
+import java.io.File
+import kotlin.math.abs
+
+/** Only locally verified downloads are eligible. Provider metadata is not proof of duration. */
+internal object RenderInputs {
+    data class Probe(val durationMs:Long,val audio:Boolean,val width:Int,val height:Int)
+    data class Segment(val file:File,val record:TransferRecord,val startMs:Long,val endMs:Long,val probe:Probe)
+    data class Plan(val segments:List<Segment>,val issues:List<String>)
+    fun probe(file:File):Probe {
+        require(file.isFile&&file.length()>0)
+        val r=MediaMetadataRetriever()
+        try {
+            r.setDataSource(file.absolutePath)
+            fun read(k:Int)=r.extractMetadata(k)
+            check(read(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO)=="yes"){"No readable video track"}
+            val duration=read(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            check(duration>0){"Unknown local duration"}
+            val w=read(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+            val h=read(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+            check(w>0&&h>0){"Unknown video size"}
+            val rotate=read(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+            return Probe(duration,read(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO)=="yes",if(rotate%180==0)w else h,if(rotate%180==0)h else w)
+        }finally{r.release()}
+    }
+    fun plan(context:Context,p:StudioProject):Plan {
+        val store=TransferStore(context)
+        val all=store.records().filter{store.verified(it)&&PreviewPolicy.compatibleMime(it.mime)}
+        val segments=mutableListOf<Segment>()
+        val issues=mutableListOf<String>()
+        val probes=mutableMapOf<String,Probe?>()
+        if(p.scenes.isEmpty())issues+="No scenes"
+        if(p.scenes.sumOf{it.seconds}>600)issues+="Render limit is 10 minutes per project"
+        p.scenes.forEachIndexed{i,scene->
+            val ref=scene.clip
+            val prefix="Scene ${i+1}: "
+            if(ref==null){issues+=prefix+"select footage";return@forEachIndexed}
+            val end=scene.sourceStartMs+scene.seconds*1000L
+            val candidates=all.filter{it.provider.name+":"+it.clipId==ref.key}.sortedByDescending{it.width.toLong()*it.height}
+            val match=candidates.firstNotNullOfOrNull{record->
+                val file=store.video(record)
+                val info=if(probes.containsKey(record.id))probes[record.id] else runCatching{probe(file)}.getOrNull().also{probes[record.id]=it}
+                info?.takeIf{scene.sourceStartMs>=0&&end<=it.durationMs&&end>scene.sourceStartMs}?.let{Segment(file,record,scene.sourceStartMs,end,it)}
+            }
+            if(match==null)issues+=prefix+if(candidates.isEmpty())"download a compatible MP4/WebM copy" else "local file unreadable or source range too long"
+            else segments+=match
+        }
+        return Plan(segments,issues)
+    }
+}
+internal object RenderGeometry {
+    fun size(edge:Int,ratio:String):Pair<Int,Int> {
+        require(edge in listOf(480,720,1080))
+        val long=if(edge==480)854 else edge*16/9
+        return when(ratio){"9:16"->edge to long;"1:1"->edge to edge;"16:9"->long to edge;else->error("Invalid ratio")}
+    }
+    fun durationValid(actual:Long,expected:Long,count:Int)=actual>0&&abs(actual-expected)<=maxOf(750L,count*100L)
+}
+
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+internal suspend fun renderMovie(context:Context,segments:List<RenderInputs.Segment>,output:File,
+    width:Int,height:Int,fill:Boolean,mute:Boolean,progress:(Int?)->Unit) = withContext(Dispatchers.Main.immediate) {
+    require(segments.isNotEmpty())
+    require(mute||segments.all{it.probe.audio}||segments.none{it.probe.audio}){"Mixed audio sources: use Mute"}
+    check(segments.all{it.file.isFile})
+    val items=segments.map{s->
+        val media=MediaItem.Builder().setUri(Uri.fromFile(s.file)).setClippingConfiguration(
+            MediaItem.ClippingConfiguration.Builder().setStartPositionMs(s.startMs).setEndPositionMs(s.endMs).build()).build()
+        val layout=if(fill)Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP else Presentation.LAYOUT_SCALE_TO_FIT
+        EditedMediaItem.Builder(media).setRemoveAudio(mute).setEffects(Effects(emptyList(),listOf(
+            Presentation.createForWidthAndHeight(width,height,layout)))).build()
+    }
+    val composition=Composition.Builder(EditedMediaItemSequence.Builder(items).build()).build()
+    val complete=CompletableDeferred<Unit>()
+    val transformer=Transformer.Builder(context).setVideoMimeType(MimeTypes.VIDEO_H264).setAudioMimeType(MimeTypes.AUDIO_AAC)
+        .addListener(object:Transformer.Listener{
+            override fun onCompleted(composition:Composition,exportResult:ExportResult){complete.complete(Unit)}
+            override fun onError(composition:Composition,exportResult:ExportResult,exportException:ExportException){complete.completeExceptionally(IllegalStateException("Encoder or decoder failed (${exportException.errorCode})"))}
+        }).build()
+    var success=false
+    try {
+        transformer.start(composition,output.absolutePath)
+        val holder=ProgressHolder()
+        withTimeout(20*60*1000L){
+            while(!complete.isCompleted){
+                progress(if(transformer.getProgress(holder)==Transformer.PROGRESS_STATE_AVAILABLE)holder.progress else null)
+                delay(250)
+            }
+            complete.await()
+        }
+        val actual=withContext(Dispatchers.IO){RenderInputs.probe(output)}
+        val expected=segments.sumOf{it.endMs-it.startMs}
+        check(RenderGeometry.durationValid(actual.durationMs,expected,segments.size)){"Output duration validation failed"}
+        check(actual.width==width&&actual.height==height){"Output dimensions differ from request"}
+        check(!mute||!actual.audio){"Output audio validation failed"}
+        success=true
+    }finally{
+        if(!success){runCatching{transformer.cancel()};output.delete()}
+    }
+}

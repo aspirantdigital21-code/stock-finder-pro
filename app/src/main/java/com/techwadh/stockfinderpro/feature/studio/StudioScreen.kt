@@ -72,6 +72,8 @@ fun StudioScreen(workspace:StudioWorkspace,openPreview:(PreviewRequest)->Unit,op
     var replaceScenes by remember{mutableStateOf(false)}
     var exportText by remember{mutableStateOf<String?>(null)}
     var timelineOpen by rememberSaveable{mutableStateOf(false)}
+    var renderOpen by remember{mutableStateOf(false)}
+    var timingMessage by remember{mutableStateOf("")}
     var jsonText by remember{mutableStateOf<String?>(null)}
     var subtitleText by remember{mutableStateOf<String?>(null)}
     val jsonExport=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri->
@@ -163,6 +165,51 @@ fun StudioScreen(workspace:StudioWorkspace,openPreview:(PreviewRequest)->Unit,op
             finally{busy=false;task=null}
         }
     }
+    fun refreshTiming() {
+        if(busy || workspace.project.scenes.isEmpty())return
+        val snapshot=workspace.project
+        val pending=snapshot.scenes.mapNotNull{it.clip}.filter{it.durationMs==null}.distinctBy{it.key}
+        if(pending.isEmpty()){timingMessage="All selected source durations are known.";return}
+        busy=true;timingMessage="Checking source durations…"
+        task=scope.launch {
+            var recovered=0
+            try {
+                val store=com.techwadh.stockfinderpro.core.transfer.TransferStore(context)
+                val records=withContext(Dispatchers.IO){store.records().filter{store.verified(it)}}
+                val apiKey=withContext(Dispatchers.IO){credentials.read(Provider.PIXABAY.name)}
+                for((i,ref) in pending.withIndex()) {
+                    ensureActive()
+                    timingMessage="Checking duration ${i+1}/${pending.size}"
+                    val length=try {
+                        val local=withContext(Dispatchers.IO){
+                            records.filter{it.provider.name+":"+it.clipId==ref.key &&
+                                com.techwadh.stockfinderpro.core.media.PreviewPolicy.compatibleMime(it.mime)}
+                                .mapNotNull{runCatching{RenderInputs.probe(store.video(it)).durationMs}.getOrNull()}.maxOrNull()
+                        }
+                        local ?: withTimeoutOrNull(25000L){
+                            val footage=when(ref.key.substringBefore(':')){
+                                Provider.WIKIMEDIA.name->providers.wikimediaById(ref.key.substringAfter(':'))
+                                Provider.PIXABAY.name->apiKey?.let{providers.pixabayById(ref.key.substringAfter(':'),it)}
+                                else->null
+                            }
+                            footage?.takeIf{it.key==ref.key}?.let{StudioTimeline.durationMs(it.duration)}
+                        }
+                    }catch(e:CancellationException){throw e}catch(_:Exception){null}
+                    if(length!=null){
+                        val current=workspace.project
+                        save(current.copy(scenes=current.scenes.map{scene->
+                            val c=scene.clip
+                            if(c!=null&&c.key==ref.key&&c.durationMs==null)scene.copy(clip=c.copy(durationMs=length)) else scene
+                        }))
+                        recovered++
+                    }
+                }
+                timingMessage="Recovered $recovered/${pending.size} source durations. Download a compatible copy for any unresolved scene."
+            }catch(e:CancellationException){timingMessage="Duration check cancelled; recovered values saved.";throw e}
+            catch(_:Exception){timingMessage="Duration check interrupted. Retry."}
+            finally{busy=false;task=null}
+        }
+    }
     fun matchAll(retryMissing:Boolean=false) {
         if(busy || project.scenes.isEmpty())return
         val scenes=project.scenes.toList()
@@ -241,7 +288,7 @@ fun StudioScreen(workspace:StudioWorkspace,openPreview:(PreviewRequest)->Unit,op
                 }
             }
             if(storyboard)Text("Review selected clips, download individually or export the plan. Selected is not the same as visually verified.",style=MaterialTheme.typography.bodySmall)
-            OutlinedButton(enabled=!busy,onClick={timelineOpen=true},modifier=Modifier.fillMaxWidth()){Text("Timeline & export")}
+            OutlinedButton(enabled=!busy,onClick={timelineOpen=true;refreshTiming()},modifier=Modifier.fillMaxWidth()){Text("Timeline & export")}
             Text("Suggestions only · review footage before selecting.",style=MaterialTheme.typography.labelSmall)
         }
     }
@@ -339,11 +386,14 @@ fun StudioScreen(workspace:StudioWorkspace,openPreview:(PreviewRequest)->Unit,op
             }
         }
     }
-    if(timelineOpen)StudioTimelineDialog(project,onClose={timelineOpen=false},
+    if(timelineOpen && project.scenes.isNotEmpty())StudioTimelineDialog(project,onClose={if(!busy)timelineOpen=false},
+        busy=busy,notice=timingMessage,onRefresh={refreshTiming()},onCancel={task?.cancel()},
         onMove={index,delta->save(StudioTimeline.move(workspace.project,index,delta));resetSearch();storyboard=true},
         onTiming={index,start,seconds->update(index){it.copy(sourceStartMs=start,seconds=seconds)}},
-        onJson={jsonText=StudioTimeline.json(workspace.project);jsonExport.launch("storyboard-timeline.json")},
-        onSrt={subtitleText=StudioTimeline.srt(workspace.project);subtitleExport.launch("storyboard.srt")})
+        onJson={if(workspace.project.scenes.isNotEmpty()){jsonText=StudioTimeline.json(workspace.project);jsonExport.launch("storyboard-timeline.json")}},
+        onSrt={if(workspace.project.scenes.any{it.text.isNotBlank()}){subtitleText=StudioTimeline.srt(workspace.project);subtitleExport.launch("storyboard.srt")}},
+        onRender={timelineOpen=false;renderOpen=true})
+    if(renderOpen)StudioRenderDialog(project,onClose={renderOpen=false})
     if(managerOpen) AlertDialog(onDismissRequest={managerOpen=false},title={Text("Saved projects")},text={
         Column(Modifier.heightIn(max=340.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)){
             if(workspace.saved.isEmpty())Text("No saved projects yet.")

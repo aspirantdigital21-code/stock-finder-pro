@@ -27,3 +27,9 @@ Fresh Explore and Studio sessions, recent search keywords, saved project manager
 
 ## B015
 Local scene timeline, timing validation, reorder, JSON editing plan and SRT subtitles. No movie rendering. See docs/B015_TIMELINE.md.
+
+## B016
+- Timeline opens a compact viewport with horizontally scrolling scene chips. Timing recovery automatically checks missing duration from verified local files or provider lookup; failed scenes remain unknown. Empty export guarded.
+- Studio renders a selected storyboard using existing downloaded MP4/WebM renditions only. Download individual clips through existing confirmation. Recheck actual local duration and video track; no automatic downloads.
+- AndroidX Media3 Transformer 1.5.1; H.264 MP4, AAC when keeping audio, mute by default. Fixed 16:9, 9:16 or 1:1, 480/720/1080 short edge, Fit or center Fill/crop. Scene trim and order come from timeline.
+See docs/B016_RENDER.md.

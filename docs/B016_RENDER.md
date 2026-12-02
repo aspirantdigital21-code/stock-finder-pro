@@ -1,0 +1,6 @@
+# B016 — Local creative rendering (development preview)
+- Timeline opens a compact viewport with horizontally scrolling scene chips. Timing recovery automatically checks missing duration from verified local files or provider lookup; failed scenes remain unknown. Empty export guarded.
+- Studio renders a selected storyboard using existing downloaded MP4/WebM renditions only. Download individual clips through existing confirmation. Recheck actual local duration and video track; no automatic downloads.
+- AndroidX Media3 Transformer 1.5.1; H.264 MP4, AAC when keeping audio, mute by default. Fixed 16:9, 9:16 or 1:1, 480/720/1080 short edge, Fit or center Fill/crop. Scene trim and order come from timeline.
+- One foreground render, max 10 minutes of timeline; cancellation and 20-minute timeout remove incomplete output. Validate output duration, dimensions and mute. Temporary cache output; explicitly save using Android document picker; credits separately. No original deletion, no cloud/AI API, no narration synthesis, transitions, OGV decoding or background render.
+- Mixed audio and silent inputs require mute. Device codec/GL limitations can fail exports. Test on real device before considering stable. No stable release or main merge.
