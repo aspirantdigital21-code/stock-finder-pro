@@ -25,7 +25,7 @@ CI artifacts derive version and build number from the signed APK rather than har
 | Build | Scope | Acceptance gate |
 |---|---|---|
 | B033 | Voiceover & narration | Import/record, preview, zero-start sync, no loop, duration and output validation, permission/lifecycle tests |
-| B034 | Advanced audio mixer | Independent source/voice/music levels, fade and mixing tests |
+| B034 | Advanced audio mixer | Independent source/voice/music levels, per-item fades, optional music repeat, headroom, output audio/duration verification and real-device mixing tests |
 | B035 | Visual timeline editor | Thumbnail timeline, reorder, trim, playback and responsiveness |
 | B036 | Transitions & effects | Fade/dissolve, zoom, color effects and timing tests |
 | B037 | Text & subtitles | Script-derived captions, text styling, placement and rendered validation |

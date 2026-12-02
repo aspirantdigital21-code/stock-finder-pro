@@ -1,7 +1,7 @@
 # StockFinder Pro
 TechWadh Media Tools — Native Android Creative Media Studio.
 
-**Status: B033 Studio voiceover and narration, 0.33.0 (build 33).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection management, legacy migration and creative engines remain pending. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
+**Status: B034 Studio audio mixer, 0.34.0 (build 34).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection management, legacy migration and creative engines remain pending. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
 
 ## Build
 JDK 17, Android SDK 35, build tools 35.0.0, Gradle 8.9. Run:
@@ -71,3 +71,6 @@ Accept bounded encoder timestamp variance (200 ms for ranges >=3 s, otherwise 15
 
 ## B033 — Phase 2
 Foreground microphone recording, local audio import, listen/remove/replace, timeline duration comparison and non-looping narration in Studio export. See docs/B033_NARRATION.md and docs/ROADMAP.md. Device acceptance pending.
+
+## B034
+Studio original/voice/music tracks, per-item volume and fades, optional music repeat, conservative gain headroom and final mixed preview. See docs/B034_AUDIO_MIXER.md. CI/device acceptance pending.

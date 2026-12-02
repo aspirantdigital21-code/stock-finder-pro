@@ -18,7 +18,7 @@ import java.util.UUID
 internal data class NarrationAsset(val file:File,val name:String,val durationMs:Long,val recorded:Boolean)
 
 /** All UI state and player/recorder calls are main-confined. File copies and probes use IO. */
-internal class NarrationSession(private val context:Context,private val folder:File,private val scope:CoroutineScope) {
+internal class NarrationSession(private val context:Context,private val folder:File,private val scope:CoroutineScope,private val trackName:String="Narration") {
     var asset by mutableStateOf<NarrationAsset?>(null); private set
     var recording by mutableStateOf(false); private set
     var working by mutableStateOf(false); private set
@@ -54,7 +54,7 @@ internal class NarrationSession(private val context:Context,private val folder:F
     private fun replace(next:NarrationAsset){
         stopPlayback()
         val old=asset
-        asset=next;message="Narration ready"
+        asset=next;message=trackName+" ready"
         old?.file?.delete()
     }
     fun importAudio(uri:Uri){
@@ -66,7 +66,7 @@ internal class NarrationSession(private val context:Context,private val folder:F
                 val next=withContext(Dispatchers.IO){
                     ensureRoom()
                     val name=context.contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)
-                        ?.use{if(it.moveToFirst())it.getString(0)else null}?.takeIf{it.isNotBlank()}?:"Imported narration"
+                        ?.use{if(it.moveToFirst())it.getString(0)else null}?.takeIf{it.isNotBlank()}?:"Imported "+trackName.lowercase()
                     val input=context.contentResolver.openInputStream(uri)?:error("Cannot open audio")
                     input.use{stream->file.outputStream().use{out->
                         val buffer=ByteArray(64*1024);var total=0L
@@ -151,7 +151,7 @@ internal class NarrationSession(private val context:Context,private val folder:F
             finally{if(asset?.file!=file)file.delete();working=false;task=null}
         }
     }
-    fun play(){
+    fun play(volume:Float=1f){
         val current=asset?:return
         if(closed||busy)return
         if(playing){stopPlayback();return}
@@ -159,6 +159,7 @@ internal class NarrationSession(private val context:Context,private val folder:F
         try{
             val p=ExoPlayer.Builder(context).build()
             player=p
+            p.volume=volume.coerceIn(0f,1f)
             p.addListener(object:Player.Listener{
                 override fun onPlaybackStateChanged(state:Int){
                     if(state==Player.STATE_ENDED&&player===p)stopPlayback()
@@ -177,7 +178,7 @@ internal class NarrationSession(private val context:Context,private val folder:F
     }
     fun remove(){
         if(busy)return
-        stopPlayback();asset?.file?.delete();asset=null;message="Narration removed"
+        stopPlayback();asset?.file?.delete();asset=null;message=trackName+" removed"
     }
     fun onBackground(){stopPlayback();abortRecording("Recording stopped when leaving Studio. Previous narration retained.")}
     fun close(){

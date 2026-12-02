@@ -32,7 +32,7 @@ internal fun NarrationPanel(session:NarrationSession,plannedMs:Long,script:Strin
     val asset=session.asset
     val editable=enabled&&!session.busy
     Text("Voiceover",style=MaterialTheme.typography.titleLarge)
-    Text("Narrate your storyboard. Audio starts at the beginning; original clip audio is muted.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("Narrate your storyboard. Audio starts at the beginning. Set the original footage level in Audio mixer.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     ElevatedCard(Modifier.fillMaxWidth()){
         Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Row(verticalAlignment=Alignment.CenterVertically){
@@ -47,7 +47,7 @@ internal fun NarrationPanel(session:NarrationSession,plannedMs:Long,script:Strin
                 if(asset!=null){
                     Text(asset.name,maxLines=2,style=MaterialTheme.typography.bodyMedium)
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                        OutlinedButton(enabled=editable,onClick=session::play,modifier=Modifier.weight(1f)){Text(if(session.playing)"Stop" else "Listen")}
+                        OutlinedButton(enabled=editable,onClick={session.play()},modifier=Modifier.weight(1f)){Text(if(session.playing)"Stop" else "Listen")}
                         TextButton(enabled=editable,onClick=session::remove,modifier=Modifier.weight(1f)){Text("Remove")}
                     }
                     HorizontalDivider()
