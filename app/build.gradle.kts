@@ -4,6 +4,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val signingPath = System.getenv("SFP_SIGNING_FILE")
+val signingPassword = System.getenv("SFP_SIGNING_PASSWORD")
+
 android {
     namespace = "com.techwadh.stockfinderpro"
     compileSdk = 35
@@ -15,6 +18,20 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+    }
+
+    // Only trusted CI builds receive the persistent development keystore.
+    if (!signingPath.isNullOrBlank() && !signingPassword.isNullOrBlank()) {
+        signingConfigs.create("persistentDevelopment") {
+            storeFile = file(signingPath)
+            storeType = "PKCS12"
+            storePassword = signingPassword
+            keyAlias = "stockfinderpro"
+            keyPassword = signingPassword
+        }
+        buildTypes.getByName("debug") {
+            signingConfig = signingConfigs.getByName("persistentDevelopment")
+        }
     }
 
     buildFeatures {

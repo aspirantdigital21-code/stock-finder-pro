@@ -10,6 +10,6 @@ gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 CI provisions the pinned Gradle distribution; wrapper binaries are not committed at this stage. GitHub Actions publishes the debug APK and SHA256SUMS.txt only after build, tests and lint succeed.
 
-Debug signing is temporary: APKs built on different runners may not update in place until persistent development signing is configured. Never put API keys or keystores in Git. Native app private storage is separate from AutoJs6.
+B001 used a temporary debug certificate. Subsequent trusted CI builds require the persistent development signing secrets; see docs/SIGNING.md. Pull requests run tests without signing secrets or APK distribution. Never put API keys or keystores in Git. Native app private storage is separate from AutoJs6.
 
 Branch policy: develop for integration; main for verified releases. No production release until device acceptance and persistent signing are verified.

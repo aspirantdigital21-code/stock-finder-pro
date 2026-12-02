@@ -37,26 +37,57 @@ jobs:
           command -v sdkmanager
           test -f "$ANDROID_HOME/platforms/android-35/android.jar"
           test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
-      - name: Unit tests, lint and debug APK
+      - name: Restore persistent development signing key
+        if: github.event_name != 'pull_request'
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.SFP_KEYSTORE_B64 }}
+          SFP_SIGNING_PASSWORD: ${{ secrets.SFP_SIGNING_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$KEYSTORE_B64" || -z "$SFP_SIGNING_PASSWORD" ]]; then
+            echo "::error::Configure SFP_KEYSTORE_B64 and SFP_SIGNING_PASSWORD repository secrets first."
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/stockfinder-dev.p12"
+          keytool -list -storetype PKCS12 -keystore "$RUNNER_TEMP/stockfinder-dev.p12" -alias stockfinderpro -storepass:env SFP_SIGNING_PASSWORD > /dev/null
+          echo "SFP_SIGNING_FILE=$RUNNER_TEMP/stockfinder-dev.p12" >> "$GITHUB_ENV"
+      - name: Unit tests, lint and signed debug APK
+        if: github.event_name != 'pull_request'
+        env:
+          SFP_SIGNING_PASSWORD: ${{ secrets.SFP_SIGNING_PASSWORD }}
+        run: gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - name: Pull request verification without signing secrets
+        if: github.event_name == 'pull_request'
         run: gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
       - name: Prepare verified artifact
+        if: github.event_name != 'pull_request'
+        env:
+          SFP_SIGNING_PASSWORD: ${{ secrets.SFP_SIGNING_PASSWORD }}
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p dist
           cp app/build/outputs/apk/debug/app-debug.apk dist/StockFinderPro.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist/StockFinderPro.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/StockFinderPro.apk | tee "$RUNNER_TEMP/sfp-apk-signature.txt"
+          keytool -exportcert -storetype PKCS12 -keystore "$SFP_SIGNING_FILE" -alias stockfinderpro -storepass:env SFP_SIGNING_PASSWORD > "$RUNNER_TEMP/sfp-cert.der"
+          expected="$(sha256sum "$RUNNER_TEMP/sfp-cert.der" | cut -d' ' -f1)"
+          actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/sfp-apk-signature.txt")"
+          test "$expected" = "$actual"
           {
             echo "Version: 0.1.0"
             echo "Build: 1"
             echo "Commit: $GITHUB_SHA"
             echo "Run: $GITHUB_RUN_ID"
-            echo "Signing: temporary debug"
+            echo "Signing: persistent development (debuggable APK)"
+            echo "Signing certificate SHA-256: $actual"
           } > dist/BUILD_INFO.txt
           printf '%s\n' 'Phase 1 foundation: native launch screen, pinned build configuration, initial unit tests.' > dist/CHANGELOG.md
           printf '%s\n' 'CI Gradle unit tests, lint and assembleDebug succeeded; APK signature verified.' 'Device and live provider tests not run.' > dist/TEST_REPORT.txt
           (cd dist && sha256sum StockFinderPro.apk BUILD_INFO.txt CHANGELOG.md TEST_REPORT.txt > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
         with:
           name: Stock_Finder_Pro_APK
           path: dist/
@@ -69,3 +100,7 @@ jobs:
             app/build/reports/
             app/build/test-results/
           if-no-files-found: ignore
+      - name: Remove temporary signing material
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/stockfinder-dev.p12" "$RUNNER_TEMP/sfp-cert.der"
