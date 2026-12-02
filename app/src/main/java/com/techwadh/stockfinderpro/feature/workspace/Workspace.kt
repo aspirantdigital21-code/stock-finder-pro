@@ -24,6 +24,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.platform.LocalConfiguration
 import com.techwadh.stockfinderpro.feature.library.LibraryScreen
+import com.techwadh.stockfinderpro.feature.library.LocalClipEditor
+import com.techwadh.stockfinderpro.core.transfer.TransferRecord
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -39,6 +41,7 @@ fun StockFinderWorkspace(search: SearchSession, studio: com.techwadh.stockfinder
     val landscape=LocalConfiguration.current.screenWidthDp>LocalConfiguration.current.screenHeightDp
     BackHandler(enabled = selected != Destination.EXPLORE) { selectedName = Destination.EXPLORE.name }
     var preview by remember { mutableStateOf<PreviewRequest?>(null) }
+    var editRecord by remember { mutableStateOf<TransferRecord?>(null) }
     Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -93,7 +96,7 @@ fun StockFinderWorkspace(search: SearchSession, studio: com.techwadh.stockfinder
                 when (selected) {
                     Destination.EXPLORE -> Unit
                     Destination.STUDIO -> StudioScreen(workspace=studio,openPreview={preview=it},openTransfers={selectedName=Destination.TRANSFERS.name},overlayHost=studioOverlay)
-                    Destination.LIBRARY -> LibraryScreen(openPreview={preview=it}) { selectedName=Destination.TRANSFERS.name }
+                    Destination.LIBRARY -> LibraryScreen(openPreview={preview=it},openEditor={editRecord=it}) { selectedName=Destination.TRANSFERS.name }
                     Destination.TRANSFERS -> TransferScreen()
                     Destination.SETTINGS -> SettingsScreen(mode, onThemeChange)
                 }
@@ -102,6 +105,7 @@ fun StockFinderWorkspace(search: SearchSession, studio: com.techwadh.stockfinder
         }
     }
     studioOverlay.content?.invoke()
+    editRecord?.let { record -> LocalClipEditor(record,onClose={editRecord=null}) }
     preview?.let { request ->
         ClipPreview(request.clip,localFile=request.localFile,
             onDownload=request.onDownload?.let { action -> { variant -> preview=null;action(variant) } },
