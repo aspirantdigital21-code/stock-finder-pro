@@ -71,12 +71,30 @@ fun StudioScreen(workspace:StudioWorkspace,openPreview:(PreviewRequest)->Unit,op
     var preferred by remember{mutableStateOf<String?>(null)}
     var replaceScenes by remember{mutableStateOf(false)}
     var exportText by remember{mutableStateOf<String?>(null)}
+    var timelineOpen by rememberSaveable{mutableStateOf(false)}
+    var jsonText by remember{mutableStateOf<String?>(null)}
+    var subtitleText by remember{mutableStateOf<String?>(null)}
+    val jsonExport=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri->
+        val data=jsonText;jsonText=null
+        if(uri!=null&&data!=null)scope.launch {
+            try {withContext(Dispatchers.IO){(context.contentResolver.openOutputStream(uri,"w") ?: error("No stream")).use{it.write(data.toByteArray(Charsets.UTF_8))}};message="Timeline JSON exported"}
+            catch(e:CancellationException){throw e}catch(_:Exception){message="Timeline export failed"}
+        }
+    }
+    val subtitleExport=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/x-subrip")){uri->
+        val data=subtitleText;subtitleText=null
+        if(uri!=null&&data!=null)scope.launch {
+            try {withContext(Dispatchers.IO){(context.contentResolver.openOutputStream(uri,"w") ?: error("No stream")).use{it.write(data.toByteArray(Charsets.UTF_8))}};message="Subtitles exported"}
+            catch(e:CancellationException){throw e}catch(_:Exception){message="Subtitle export failed"}
+        }
+    }
     fun save(next:StudioProject) {
         workspace.save(next)
     }
     fun update(index:Int,change:(StudioScene)->StudioScene) {
         val current=workspace.project
-        val old=current.scenes[index];val next=change(old)
+        val old=current.scenes[index];val changed=change(old)
+        val next=if(old.clip?.key!=changed.clip?.key)changed.copy(sourceStartMs=0) else changed
         if(old.text!=next.text || old.keyword!=next.keyword || old.seconds!=next.seconds) {batch.remove(index);batchFailures.remove(index);if(active==index){searchState=null;active=-1}}
         save(current.copy(scenes=current.scenes.mapIndexed{i,s->if(i==index)next else s}))
     }
@@ -135,6 +153,8 @@ fun StudioScreen(workspace:StudioWorkspace,openPreview:(PreviewRequest)->Unit,op
                 if(clip==null || clip.key!=ref.key) {message="Selected clip unavailable. Edit scene to replace it."}
                 else {
                     message=""
+                    val length=StudioTimeline.durationMs(clip.duration)
+                    if(length!=null && ref.durationMs!=length)update(index){it.copy(clip=ref.copy(durationMs=length))}
                     if(forDownload){preferred=null;download=clip}
                     else openPreview(PreviewRequest(clip,onDownload={variant->preferred=variant.url;download=clip}))
                 }
@@ -221,6 +241,7 @@ fun StudioScreen(workspace:StudioWorkspace,openPreview:(PreviewRequest)->Unit,op
                 }
             }
             if(storyboard)Text("Review selected clips, download individually or export the plan. Selected is not the same as visually verified.",style=MaterialTheme.typography.bodySmall)
+            OutlinedButton(enabled=!busy,onClick={timelineOpen=true},modifier=Modifier.fillMaxWidth()){Text("Timeline & export")}
             Text("Suggestions only · review footage before selecting.",style=MaterialTheme.typography.labelSmall)
         }
     }
@@ -282,7 +303,7 @@ fun StudioScreen(workspace:StudioWorkspace,openPreview:(PreviewRequest)->Unit,op
                         pair.forEach{candidate->val clip=candidate.footage;Box(Modifier.weight(1f)){
                             StudioCandidate(candidate,loader,context,scene.clip?.key==clip.key,
                                 preview={openPreview(PreviewRequest(clip,onDownload={variant->preferred=variant.url;download=clip}))},
-                                select={if(!busy)update(index){it.copy(clip=StudioClip(clip.key,clip.title,clip.provider.label,clip.creator,clip.sourceUrl,clip.license,clip.credit,clip.restrictions,clip.thumbnail))}})
+                                select={if(!busy)update(index){it.copy(clip=StudioClip(clip.key,clip.title,clip.provider.label,clip.creator,clip.sourceUrl,clip.license,clip.credit,clip.restrictions,clip.thumbnail,StudioTimeline.durationMs(clip.duration)))}})
                         }}
                         if(pair.size==1)Spacer(Modifier.weight(1f))
                     }}
@@ -304,7 +325,7 @@ fun StudioScreen(workspace:StudioWorkspace,openPreview:(PreviewRequest)->Unit,op
                                 Box(Modifier.weight(1f)){
                                     StudioCandidate(candidate,loader,context,scene.clip?.key==clip.key,
                                         preview={openPreview(PreviewRequest(clip,onDownload={variant->preferred=variant.url;download=clip}))},
-                                        select={if(!busy)update(index){it.copy(clip=StudioClip(clip.key,clip.title,clip.provider.label,clip.creator,clip.sourceUrl,clip.license,clip.credit,clip.restrictions,clip.thumbnail))}})
+                                        select={if(!busy)update(index){it.copy(clip=StudioClip(clip.key,clip.title,clip.provider.label,clip.creator,clip.sourceUrl,clip.license,clip.credit,clip.restrictions,clip.thumbnail,StudioTimeline.durationMs(clip.duration)))}})
                                 }
                             }
                             if(pair.size==1)Spacer(Modifier.weight(1f))
@@ -318,6 +339,11 @@ fun StudioScreen(workspace:StudioWorkspace,openPreview:(PreviewRequest)->Unit,op
             }
         }
     }
+    if(timelineOpen)StudioTimelineDialog(project,onClose={timelineOpen=false},
+        onMove={index,delta->save(StudioTimeline.move(workspace.project,index,delta));resetSearch();storyboard=true},
+        onTiming={index,start,seconds->update(index){it.copy(sourceStartMs=start,seconds=seconds)}},
+        onJson={jsonText=StudioTimeline.json(workspace.project);jsonExport.launch("storyboard-timeline.json")},
+        onSrt={subtitleText=StudioTimeline.srt(workspace.project);subtitleExport.launch("storyboard.srt")})
     if(managerOpen) AlertDialog(onDismissRequest={managerOpen=false},title={Text("Saved projects")},text={
         Column(Modifier.heightIn(max=340.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)){
             if(workspace.saved.isEmpty())Text("No saved projects yet.")

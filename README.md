@@ -24,3 +24,6 @@ Studio uses a local deterministic visual-intent engine, not an AI API. Scene sea
 
 ## B012
 Fresh Explore and Studio sessions, recent search keywords, saved project manager, confirmed library deletion and transfer visibility controls. See docs/B012_WORKSPACE.md.
+
+## B015
+Local scene timeline, timing validation, reorder, JSON editing plan and SRT subtitles. No movie rendering. See docs/B015_TIMELINE.md.
