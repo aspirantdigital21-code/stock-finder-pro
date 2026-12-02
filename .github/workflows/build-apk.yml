@@ -84,17 +84,18 @@ jobs:
           actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/sfp-apk-signature.txt")"
           test "$expected" = "$actual"
           test "$SFP_CERT_SHA256" = "$actual"
+          cp "$RUNNER_TEMP/sfp-apk-signature.txt" dist/SIGNATURE.txt
           {
-            echo "Version: 0.1.0"
-            echo "Build: 1"
+            echo "Version: 0.2.0"
+            echo "Build: 2"
             echo "Commit: $GITHUB_SHA"
             echo "Run: $GITHUB_RUN_ID"
             echo "Signing: persistent development (debuggable APK)"
             echo "Signing certificate SHA-256: $actual"
           } > dist/BUILD_INFO.txt
-          printf '%s\n' 'Phase 1 foundation: native launch screen, pinned build configuration, initial unit tests.' > dist/CHANGELOG.md
+          printf '%s\n' 'Phase 2: real five-tab navigation, shared design components, four persistent theme options and permanent development signing.' > dist/CHANGELOG.md
           printf '%s\n' 'CI Gradle unit tests, lint and assembleDebug succeeded; APK signature verified.' 'Device and live provider tests not run.' > dist/TEST_REPORT.txt
-          (cd dist && sha256sum StockFinderPro.apk BUILD_INFO.txt CHANGELOG.md TEST_REPORT.txt > SHA256SUMS.txt)
+          (cd dist && sha256sum StockFinderPro.apk BUILD_INFO.txt CHANGELOG.md TEST_REPORT.txt SIGNATURE.txt > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'pull_request'
         with:
