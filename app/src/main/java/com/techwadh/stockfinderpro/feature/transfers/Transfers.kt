@@ -4,6 +4,9 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -21,11 +24,11 @@ import java.util.Locale
 private fun size(n:Long):String=if(n<=0) "Unknown size" else String.format(Locale.US,"%.1f MB",n/1048576.0)
 
 @Composable
-fun DownloadChoice(clip:Footage,onClose:()->Unit,onQueued:()->Unit) {
+fun DownloadChoice(clip:Footage,onClose:()->Unit,onQueued:()->Unit,preferredUrl:String?=null,compatibleOnly:Boolean=false) {
     val context=LocalContext.current.applicationContext
     val store=remember(context){TransferStore(context)}
-    val options=remember(clip){TransferPolicy.options(clip)}
-    var choice by remember(clip){mutableStateOf(PreviewPolicy.initial(options))}
+    val options=remember(clip,compatibleOnly){TransferPolicy.options(clip).filter{!compatibleOnly||PreviewPolicy.compatibleMime(it.mime)}}
+    var choice by remember(clip,preferredUrl,compatibleOnly){mutableStateOf(TransferPolicy.preferred(clip,preferredUrl)?.takeIf{it in options})}
     var expanded by remember { mutableStateOf(false) }
     var acknowledged by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -33,7 +36,7 @@ fun DownloadChoice(clip:Footage,onClose:()->Unit,onQueued:()->Unit) {
     val scope=rememberCoroutineScope()
     AlertDialog(onDismissRequest={if(!busy) onClose()},title={Text("Download clip")},
         text={
-            Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.heightIn(max=(LocalConfiguration.current.screenHeightDp.dp-145.dp).coerceIn(76.dp,340.dp)).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 Text(clip.license)
                 if(clip.restrictions.isNotBlank()) Text(clip.restrictions,maxLines=3)
                 if(options.isEmpty()) Text("No supported file within the 512 MiB download limit.")
@@ -44,11 +47,13 @@ fun DownloadChoice(clip:Footage,onClose:()->Unit,onQueued:()->Unit) {
                         }
                         DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
                             options.forEach { option ->
-                                DropdownMenuItem(text={Text("${option.width}×${option.height} · ${TransferPolicy.extension(option.mime)} · "+size(option.bytes))},
+                                DropdownMenuItem(text={Text("${option.width}×${option.height} · ${TransferPolicy.extension(option.mime)} · "+size(option.bytes)+(if(PreviewPolicy.compatibleMime(option.mime))"" else " · archive only"))},
                                     onClick={choice=option;expanded=false})
                             }
                         }
                     }
+                    if(choice?.let{!PreviewPolicy.compatibleMime(it.mime)}==true)
+                        Text("Original OGV: may not play in this app. Export for use in a compatible player.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
                     Row {
                         Checkbox(checked=acknowledged,onCheckedChange={acknowledged=it},enabled=!busy)
                         Text("I will review the source license and use this clip only as permitted.",style=MaterialTheme.typography.bodySmall)
@@ -154,6 +159,7 @@ fun TransferScreen() {
                 if(speed>0) Text("${speed/1024} KB/s"+if(total>downloaded) " · ~${(total-downloaded)/speed}s remaining" else "",style=MaterialTheme.typography.bodySmall)
                 OutlinedButton(enabled=!busy,onClick={operate {withContext(Dispatchers.IO){store.cancel(r)};"Paused · retry to continue when supported"}}){Text("Pause / Cancel")}
             } else if(done) {
+                if(!PreviewPolicy.compatibleMime(r.mime)) Text("Original archive format · in-app playback not supported",style=MaterialTheme.typography.bodySmall)
                 Text("Review and keep creator credits with the exported video.",style=MaterialTheme.typography.bodySmall)
                 Button(enabled=!busy,onClick={
                     pending=store.video(r);busy=true

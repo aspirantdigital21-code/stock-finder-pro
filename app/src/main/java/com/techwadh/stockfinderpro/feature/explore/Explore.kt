@@ -22,7 +22,8 @@ import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
 import com.techwadh.stockfinderpro.core.media.MediaClient
-import com.techwadh.stockfinderpro.feature.player.ClipPreview
+import com.techwadh.stockfinderpro.feature.player.PreviewRequest
+import androidx.compose.ui.platform.LocalConfiguration
 import com.techwadh.stockfinderpro.feature.transfers.DownloadChoice
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -35,7 +36,7 @@ import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
 @Composable
-fun Explore(session:SearchSession,modifier:Modifier=Modifier,openTransfers:()->Unit,openSettings:()->Unit) {
+fun Explore(session:SearchSession,modifier:Modifier=Modifier,openTransfers:()->Unit,openPreview:(PreviewRequest)->Unit,openSettings:()->Unit) {
     val context=LocalContext.current
     val loader=remember(context.applicationContext) {
         ImageLoader.Builder(context.applicationContext)
@@ -46,7 +47,7 @@ fun Explore(session:SearchSession,modifier:Modifier=Modifier,openTransfers:()->U
     DisposableEffect(loader) { onDispose { loader.shutdown() } }
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
     var detailKey by rememberSaveable { mutableStateOf<String?>(null) }
-    var previewKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var preferredUrl by rememberSaveable { mutableStateOf<String?>(null) }
     var downloadKey by rememberSaveable { mutableStateOf<String?>(null) }
     var compact by rememberSaveable { mutableStateOf(true) }
     val focus=LocalFocusManager.current
@@ -139,25 +140,25 @@ fun Explore(session:SearchSession,modifier:Modifier=Modifier,openTransfers:()->U
             }
         }
     }
+    val shortWindow=LocalConfiguration.current.screenHeightDp<420
     session.results.firstOrNull{it.key==detailKey}?.let { clip ->
-        AlertDialog(onDismissRequest={detailKey=null},title={Text(clip.title,maxLines=3,overflow=TextOverflow.Ellipsis)},
+        AlertDialog(onDismissRequest={detailKey=null},title={Text(clip.title,maxLines=if(shortWindow)1 else 2,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium)},
             text={
-                Column(Modifier.heightIn(max=350.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.heightIn(max=(LocalConfiguration.current.screenHeightDp.dp-160.dp).coerceIn(72.dp,300.dp)).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                     Text(clip.provider.label+" · "+clip.creator)
                     Text("License: "+clip.license)
                     if(clip.credit.isNotBlank()) Text("Credit: "+clip.credit,maxLines=3,overflow=TextOverflow.Ellipsis)
                     if(clip.restrictions.isNotBlank()) Text("Restrictions: "+clip.restrictions,maxLines=3,overflow=TextOverflow.Ellipsis)
                     Text("Available renditions: "+clip.renditions.joinToString { "${it.width}×${it.height}" }.take(250))
                     TextButton(onClick={runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(clip.sourceUrl))) }}) {Text("Open source")}
-                    Button(onClick={detailKey=null;downloadKey=clip.key}) {Text("Download")}
+                    Button(onClick={detailKey=null;preferredUrl=null;downloadKey=clip.key}) {Text("Download")}
                     Text("Review the source license before reuse.",style=MaterialTheme.typography.bodySmall)
                 }
             },
-            confirmButton={TextButton(onClick={detailKey=null; previewKey=clip.key}) {Text("Preview")}},
+            confirmButton={TextButton(onClick={detailKey=null;openPreview(PreviewRequest(clip,onDownload={ variant -> preferredUrl=variant.url;downloadKey=clip.key }))}) {Text("Preview")}},
             dismissButton={TextButton(onClick={detailKey=null}) {Text("Close")}})
     }
-    session.results.firstOrNull{it.key==previewKey}?.let { clip -> ClipPreview(clip,onDownload={previewKey=null;downloadKey=clip.key}) { previewKey=null } }
-    session.results.firstOrNull{it.key==downloadKey}?.let { DownloadChoice(it,onClose={downloadKey=null},onQueued={downloadKey=null;openTransfers()}) }
+    session.results.firstOrNull{it.key==downloadKey}?.let { DownloadChoice(it,onClose={downloadKey=null;preferredUrl=null},onQueued={downloadKey=null;preferredUrl=null;openTransfers()},preferredUrl=preferredUrl) }
 }
 
 @Composable

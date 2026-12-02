@@ -20,20 +20,31 @@ import androidx.compose.ui.unit.dp
 import com.techwadh.stockfinderpro.core.designsystem.WorkspaceCard
 import com.techwadh.stockfinderpro.core.search.*
 import com.techwadh.stockfinderpro.core.transfer.*
-import com.techwadh.stockfinderpro.feature.player.ClipPreview
+import com.techwadh.stockfinderpro.feature.player.PreviewRequest
+import com.techwadh.stockfinderpro.core.media.PreviewPolicy
+import com.techwadh.stockfinderpro.core.network.SecureHttp
+import com.techwadh.stockfinderpro.providers.FootageProviders
+import com.techwadh.stockfinderpro.providers.Provider
+import com.techwadh.stockfinderpro.feature.transfers.DownloadChoice
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
 @Composable
-fun LibraryScreen(openTransfers:()->Unit) {
+fun LibraryScreen(openPreview:(PreviewRequest)->Unit,openTransfers:()->Unit) {
     val context=LocalContext.current.applicationContext
     val store=remember(context){TransferStore(context)}
     val work by remember(store){store.manager.getWorkInfosByTagFlow(TransferStore.TAG)}.collectAsState(emptyList())
     var records by remember { mutableStateOf(emptyList<TransferRecord>()) }
     var loading by remember { mutableStateOf(true) }
     var query by rememberSaveable { mutableStateOf("") }
-    var chosen by rememberSaveable { mutableStateOf<String?>(null) }
+    val scope=rememberCoroutineScope()
+    val providers=remember(context){FootageProviders(SecureHttp(),PixabayCache(context))}
+    var repair by remember { mutableStateOf<Footage?>(null) }
+    var repairBusy by remember { mutableStateOf(false) }
+    var repairMessage by remember { mutableStateOf("") }
     var credits by remember { mutableStateOf<String?>(null) }
     var bytes by remember { mutableLongStateOf(0L) }
     val prefs=remember(context){context.getSharedPreferences("library_preferences_v1",Context.MODE_PRIVATE)}
@@ -62,7 +73,8 @@ fun LibraryScreen(openTransfers:()->Unit) {
             }
         }
     }
-    if(loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if(loading||repairBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if(repairMessage.isNotBlank()) Text(repairMessage,style=MaterialTheme.typography.bodySmall)
     if(!loading&&records.isEmpty()) WorkspaceCard {
         Text("No saved footage")
         Text("Completed downloads appear here automatically.")
@@ -91,17 +103,33 @@ fun LibraryScreen(openTransfers:()->Unit) {
                 favourites=if(r.id in favourites) favourites-r.id else favourites+r.id
                 prefs.edit().putStringSet("favourites",favourites.toSet()).apply()
             }){Text(if(r.id in favourites)"★ Favourite" else "☆ Add favourite")}
+            if(!PreviewPolicy.compatibleMime(r.mime)) Text("Original archive · export preserved. Get a compatible copy for offline playback.",style=MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                Button(onClick={chosen=r.id}){Text("Play offline")}
+                val playable=PreviewPolicy.compatibleMime(r.mime)
+                if(playable) Button(onClick={openPreview(PreviewRequest(r.asFootage(),localFile=store.video(r)))}){Text("Play offline")}
+                else if(r.provider==Provider.WIKIMEDIA) Button(enabled=!repairBusy,onClick={
+                    val existing=records.firstOrNull{it.provider==r.provider&&it.clipId==r.clipId&&PreviewPolicy.compatibleMime(it.mime)}
+                    if(existing!=null) openPreview(PreviewRequest(existing.asFootage(),localFile=store.video(existing)))
+                    else scope.launch {
+                        repairBusy=true;repairMessage=""
+                        try {
+                            val clip=providers.wikimediaById(r.clipId)
+                            if(clip==null||TransferPolicy.options(clip).none{PreviewPolicy.compatibleMime(it.mime)})
+                                repairMessage="No compatible downloadable rendition available. Original remains saved; export it from Transfers."
+                            else repair=clip
+                        } catch(e:CancellationException){throw e}
+                        catch(_:Exception){repairMessage="Could not check compatible copy. Check connection and retry."}
+                        finally{repairBusy=false}
+                    }
+                }){Text("Playable copy")}
+                else Text("Archive format",style=MaterialTheme.typography.bodySmall)
                 OutlinedButton(onClick={credits=r.id}){Text("Credits")}
             }
         }
     }
     }
-    records.firstOrNull{it.id==chosen}?.let { r ->
-        val clip=Footage(r.provider,r.clipId,r.title,r.creator,r.source,null,0.0,r.license,r.licenseUrl,r.credit,r.restrictions,
-            listOf(Rendition(r.url,r.width,r.height,r.bytes,r.mime,r.sha1)),r.sha1)
-        ClipPreview(clip,localFile=store.video(r)){chosen=null}
+    repair?.let { clip ->
+        DownloadChoice(clip,onClose={repair=null},onQueued={repair=null;openTransfers()},compatibleOnly=true)
     }
     records.firstOrNull{it.id==credits}?.let { r ->
         AlertDialog(onDismissRequest={credits=null},title={Text("Creator & license")},
@@ -122,3 +150,6 @@ private fun LibraryThumbnail(file:File) {
         else Text("Video",style=MaterialTheme.typography.labelSmall)
     }
 }
+
+private fun TransferRecord.asFootage()=Footage(provider,clipId,title,creator,source,null,0.0,license,licenseUrl,credit,restrictions,
+    listOf(Rendition(url,width,height,bytes,mime,sha1)),sha1)

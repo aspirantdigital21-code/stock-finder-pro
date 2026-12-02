@@ -1,6 +1,15 @@
 package com.techwadh.stockfinderpro.feature.player
 
 import android.content.Intent
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.zIndex
 import android.content.res.Configuration
 import android.net.Uri
 import android.view.LayoutInflater
@@ -15,13 +24,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -44,7 +49,7 @@ import java.io.File
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-fun ClipPreview(clip:Footage,localFile:File?=null,onDownload:(()->Unit)?=null,onClose:()->Unit) {
+fun ClipPreview(clip:Footage,localFile:File?=null,onDownload:((Rendition)->Unit)?=null,onClose:()->Unit) {
     val context=LocalContext.current
     val options=remember(clip.key,localFile) { if(localFile!=null) clip.renditions.take(1) else PreviewPolicy.options(clip) }
     if(options.isEmpty()) {
@@ -70,7 +75,6 @@ fun ClipPreview(clip:Footage,localFile:File?=null,onDownload:(()->Unit)?=null,on
     var state by remember { mutableIntStateOf(Player.STATE_IDLE) }
     val configuration=LocalConfiguration.current
     val landscape=configuration.orientation==Configuration.ORIENTATION_LANDSCAPE
-    val automatic=PlayerLayoutPolicy.autoFullscreen(landscape,configuration.screenWidthDp.toFloat(),configuration.screenHeightDp.toFloat())
     val lifecycle=LocalLifecycleOwner.current.lifecycle
 
     // One player for the lifetime of this preview; orientation does not key or prepare it.
@@ -126,32 +130,43 @@ fun ClipPreview(clip:Footage,localFile:File?=null,onDownload:(()->Unit)?=null,on
         speedMenu=false
     }
 
-    // Window mode is fixed. Only child constraints change on fullscreen/rotation.
-    Dialog(onDismissRequest={if(fullscreen&&!automatic) fullscreen=false else onClose()},
-        properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false,dismissOnClickOutside=false)) {
-        BoxWithConstraints(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
-            val auto=PlayerLayoutPolicy.autoFullscreen(landscape,maxWidth.value,maxHeight.value)
-            val expanded=PlayerLayoutPolicy.expanded(fullscreen,landscape,maxWidth.value,maxHeight.value)
-            val window=(LocalView.current.parent as? DialogWindowProvider)?.window
-            val controller=remember(window) { window?.let{WindowCompat.getInsetsController(it,it.decorView)} }
-            DisposableEffect(window) {
-                onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
+    // One Activity-root host, with stable player and texture across rotations.
+    BoxWithConstraints(Modifier.fillMaxSize().zIndex(10f),contentAlignment=Alignment.Center) {
+        val auto=PlayerLayoutPolicy.autoFullscreen(landscape,maxWidth.value,maxHeight.value)
+        val expanded=PlayerLayoutPolicy.expanded(fullscreen,landscape,maxWidth.value,maxHeight.value)
+        BackHandler { if(fullscreen&&!auto) fullscreen=false else onClose() }
+        val window=context.findActivity()?.window
+        val controller=remember(window) { window?.let{WindowCompat.getInsetsController(it,it.decorView)} }
+        DisposableEffect(controller,expanded) {
+            val oldLightStatus=controller?.isAppearanceLightStatusBars
+            val oldLightNav=controller?.isAppearanceLightNavigationBars
+            val oldBehavior=controller?.systemBarsBehavior
+            if(expanded) {
+                controller?.isAppearanceLightStatusBars=false
+                controller?.isAppearanceLightNavigationBars=false
+                controller?.systemBarsBehavior=WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller?.hide(WindowInsetsCompat.Type.systemBars())
             }
-            LaunchedEffect(controller,expanded) {
+            onDispose {
                 if(expanded) {
-                    controller?.systemBarsBehavior=WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                    controller?.hide(WindowInsetsCompat.Type.systemBars())
-                } else controller?.show(WindowInsetsCompat.Type.systemBars())
+                    controller?.show(WindowInsetsCompat.Type.systemBars())
+                    if(oldLightStatus!=null) controller?.isAppearanceLightStatusBars=oldLightStatus
+                    if(oldLightNav!=null) controller?.isAppearanceLightNavigationBars=oldLightNav
+                    if(oldBehavior!=null) controller?.systemBarsBehavior=oldBehavior
+                }
             }
-            val panelWidth=minOf((maxWidth-24.dp).coerceAtLeast(1.dp),560.dp)
-            val panelHeight=minOf((maxHeight-32.dp).coerceAtLeast(1.dp),panelWidth*9f/16f+260.dp)
-            Surface(modifier=if(expanded) Modifier.fillMaxSize() else Modifier.width(panelWidth).height(panelHeight),
+        }
+        Box(Modifier.matchParentSize().background(if(expanded) Color.Black else Color.Black.copy(alpha=0.60f))
+            .clickable(interactionSource=remember{MutableInteractionSource()},indication=null,onClick={}))
+        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),contentAlignment=Alignment.Center) {
+            val panelWidth=minOf((maxWidth-24.dp).coerceAtLeast(1.dp),460.dp)
+            val panelHeight=minOf((maxHeight-24.dp).coerceAtLeast(1.dp),panelWidth*9f/16f+220.dp)
+            Surface(modifier=(if(expanded) Modifier.fillMaxSize() else Modifier.width(panelWidth).height(panelHeight)).clipToBounds(),
                 shape=if(expanded) RectangleShape else MaterialTheme.shapes.large,
                 color=if(expanded) Color.Black else MaterialTheme.colorScheme.surface,
                 contentColor=if(expanded) Color.White else MaterialTheme.colorScheme.onSurface) {
                 val controls=if(expanded) ButtonDefaults.textButtonColors(contentColor=Color.White) else ButtonDefaults.textButtonColors()
-                Column(Modifier.fillMaxSize().then(if(expanded) Modifier.displayCutoutPadding() else Modifier)
-                    .padding(if(expanded) 4.dp else 12.dp)) {
+                Column(Modifier.fillMaxSize().padding(if(expanded) 4.dp else 10.dp)) {
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                         Text(if(expanded) clip.title else "Video preview",modifier=Modifier.weight(1f),
                             style=if(expanded) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
@@ -171,7 +186,7 @@ fun ClipPreview(clip:Footage,localFile:File?=null,onDownload:(()->Unit)?=null,on
                             this.player=player
                         }
                     },update={view -> if(view.player!==player) view.player=player},
-                        modifier=Modifier.fillMaxWidth().weight(1f))
+                        modifier=Modifier.fillMaxWidth().weight(1f).clipToBounds())
 
                     if(state==Player.STATE_BUFFERING && error==null) LinearProgressIndicator(Modifier.fillMaxWidth())
                     error?.let { message ->
@@ -185,7 +200,8 @@ fun ClipPreview(clip:Footage,localFile:File?=null,onDownload:(()->Unit)?=null,on
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
                         horizontalArrangement=Arrangement.spacedBy(2.dp)) {
                         Box {
-                            TextButton(enabled=localFile==null,onClick={qualityMenu=true},colors=controls){Text("${selected.width}×${selected.height}")}
+                            if(localFile==null) TextButton(onClick={qualityMenu=true},colors=controls){Text("${selected.width}×${selected.height}")}
+                            else Text("${selected.width}×${selected.height}",modifier=Modifier.padding(horizontal=8.dp),style=MaterialTheme.typography.labelMedium)
                             DropdownMenu(expanded=qualityMenu,onDismissRequest={qualityMenu=false}) {
                                 options.forEach { option ->
                                     DropdownMenuItem(text={Text("${option.width}×${option.height} · ${option.mime.substringAfter('/')}")},onClick={
@@ -208,15 +224,15 @@ fun ClipPreview(clip:Footage,localFile:File?=null,onDownload:(()->Unit)?=null,on
                                 }
                             }
                         }
-                        if(!auto) TextButton(onClick={fullscreen=!fullscreen},colors=controls){Text(if(fullscreen)"Fit" else "Fullscreen")}
-                        if(expanded&&onDownload!=null) TextButton(onClick={player.pause();onDownload()},colors=controls){Text("Download")}
+                        if(!auto) TextButton(onClick={fullscreen=!fullscreen},colors=controls){Text(if(fullscreen)"Exit full" else "Fullscreen")}
+                        if(expanded&&onDownload!=null) TextButton(onClick={player.pause();onDownload(selected)},colors=controls){Text("Download")}
                     }
                     if(!expanded) {
                         Text(clip.provider.label+" · "+clip.creator,style=MaterialTheme.typography.bodySmall,maxLines=1,overflow=TextOverflow.Ellipsis)
                         Text(clip.license,style=MaterialTheme.typography.bodySmall,maxLines=1,overflow=TextOverflow.Ellipsis)
                     }
                     if(!expanded) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                        if(onDownload!=null) TextButton(onClick={player.pause();onDownload()}){Text("Download")}
+                        if(onDownload!=null) TextButton(onClick={player.pause();onDownload(selected)}){Text("Download")}
                         TextButton(onClick={
                             player.pause()
                             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(clip.sourceUrl))) }
@@ -226,4 +242,10 @@ fun ClipPreview(clip:Footage,localFile:File?=null,onDownload:(()->Unit)?=null,on
             }
         }
     }
+}
+
+private tailrec fun Context.findActivity():Activity?=when(this) {
+    is Activity -> this
+    is ContextWrapper -> if(baseContext===this) null else baseContext.findActivity()
+    else -> null
 }

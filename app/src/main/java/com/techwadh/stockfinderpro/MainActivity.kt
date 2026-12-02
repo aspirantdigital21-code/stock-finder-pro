@@ -21,7 +21,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             var mode by remember { mutableStateOf(ThemeMode.fromStorage(prefs.getString("theme", null))) }
             val dark = mode.isDark(isSystemInDarkTheme())
-            SideEffect {
+            LaunchedEffect(dark) {
                 val transparent = android.graphics.Color.TRANSPARENT
                 val scrim = if (dark) android.graphics.Color.BLACK else android.graphics.Color.WHITE
                 val style = if (dark) SystemBarStyle.dark(transparent)

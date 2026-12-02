@@ -24,16 +24,26 @@ class FootageProviders(private val http:SecureHttp,private val cache:PixabayCach
     }
 
     suspend fun wikimedia(query:String,cursor:Map<String,String>):SearchPage {
-        val builder="https://commons.wikimedia.org/w/api.php".toHttpUrl().newBuilder()
-            .addQueryParameter("action","query").addQueryParameter("generator","search")
+        val builder=wikimediaBuilder().addQueryParameter("generator","search")
             .addQueryParameter("gsrnamespace","6").addQueryParameter("gsrsearch","$query filetype:video")
-            .addQueryParameter("gsrlimit","12").addQueryParameter("prop","videoinfo")
+            .addQueryParameter("gsrlimit","12")
+        cursor.filterKeys { it in setOf("continue","gsroffset","vicontinue") }.forEach { (k,v)->builder.addQueryParameter(k,v) }
+        return parseWikimedia(fetch(Provider.WIKIMEDIA,request(builder.build())))
+    }
+
+    suspend fun wikimediaById(id:String):Footage? {
+        require(id.toLongOrNull()?.let { it>0 }==true)
+        val body=fetch(Provider.WIKIMEDIA,request(wikimediaBuilder().addQueryParameter("pageids",id).build()))
+        return parseWikimedia(body).items.firstOrNull { it.id==id }
+    }
+
+    private fun wikimediaBuilder()="https://commons.wikimedia.org/w/api.php".toHttpUrl().newBuilder()
+            .addQueryParameter("action","query").addQueryParameter("prop","videoinfo")
             .addQueryParameter("viprop","url|size|mime|sha1|extmetadata|derivatives|thumbmime")
             .addQueryParameter("viurlwidth","330").addQueryParameter("viextmetadatalanguage","en")
             .addQueryParameter("viextmetadatafilter","Artist|Credit|LicenseShortName|LicenseUrl|Attribution|AttributionRequired|Restrictions")
             .addQueryParameter("format","json").addQueryParameter("formatversion","2").addQueryParameter("maxlag","5")
-        cursor.filterKeys { it in setOf("continue","gsroffset","vicontinue") }.forEach { (k,v)->builder.addQueryParameter(k,v) }
-        val body=fetch(Provider.WIKIMEDIA,request(builder.build()))
+    private fun parseWikimedia(body:JSONObject):SearchPage {
         val pages=body.optJSONObject("query")?.optJSONArray("pages")
         val results=buildList {
             if(pages!=null) for(i in 0 until pages.length()) {

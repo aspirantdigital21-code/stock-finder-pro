@@ -4,9 +4,11 @@ import com.techwadh.stockfinderpro.core.search.*
 import com.techwadh.stockfinderpro.providers.Provider
 
 object PreviewPolicy {
+    fun compatibleMime(mime:String):Boolean =
+        mime.substringBefore(';').trim().lowercase(java.util.Locale.ROOT) in setOf("video/mp4","video/webm")
+
     fun options(clip: Footage): List<Rendition> = clip.renditions
-        .filter { SearchPolicy.mediaUrl(it.url,clip.provider)!=null &&
-            it.mime.substringBefore(';').lowercase() in setOf("video/mp4","video/webm") }
+        .filter { SearchPolicy.mediaUrl(it.url,clip.provider)!=null && compatibleMime(it.mime) }
         .distinctBy { it.url }
         .sortedBy { it.width.toLong()*it.height }
 

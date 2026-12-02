@@ -21,6 +21,13 @@ object TransferPolicy {
         clip.provider!=Provider.PEXELS && SearchPolicy.mediaUrl(it.url,clip.provider)!=null &&
             extension(it.mime)!=null && it.bytes<=MAX_BYTES
     }.distinctBy { it.url }.sortedBy { it.width.toLong()*it.height }
+    fun preferred(clip:Footage,preferredUrl:String?=null):Rendition? {
+        val all=options(clip)
+        val compatible=all.filter{com.techwadh.stockfinderpro.core.media.PreviewPolicy.compatibleMime(it.mime)}
+        return compatible.firstOrNull{it.url==preferredUrl}
+            ?: com.techwadh.stockfinderpro.core.media.PreviewPolicy.initial(compatible)
+            ?: com.techwadh.stockfinderpro.core.media.PreviewPolicy.initial(all)
+    }
     fun requiresExactMetadataSize(provider:Provider)=provider!=Provider.PIXABAY
     fun sizeAccepted(provider:Provider,reported:Long,received:Long):Boolean =
         received in 1..MAX_BYTES && (!requiresExactMetadataSize(provider)||reported<=0||reported==received)

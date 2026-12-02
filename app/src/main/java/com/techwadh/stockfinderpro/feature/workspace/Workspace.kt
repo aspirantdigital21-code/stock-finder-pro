@@ -1,6 +1,8 @@
 package com.techwadh.stockfinderpro.feature.workspace
 
 import androidx.activity.compose.BackHandler
+import com.techwadh.stockfinderpro.feature.player.PreviewRequest
+import com.techwadh.stockfinderpro.feature.player.ClipPreview
 import androidx.compose.ui.platform.LocalContext
 import com.techwadh.stockfinderpro.feature.explore.Explore
 import com.techwadh.stockfinderpro.feature.transfers.TransferScreen
@@ -33,6 +35,8 @@ fun StockFinderWorkspace(search: SearchSession, mode: ThemeMode, onThemeChange: 
     val holder=rememberSaveableStateHolder()
     val landscape=LocalConfiguration.current.screenWidthDp>LocalConfiguration.current.screenHeightDp
     BackHandler(enabled = selected != Destination.EXPLORE) { selectedName = Destination.EXPLORE.name }
+    var preview by remember { mutableStateOf<PreviewRequest?>(null) }
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.safeDrawing,
@@ -77,7 +81,7 @@ fun StockFinderWorkspace(search: SearchSession, mode: ThemeMode, onThemeChange: 
     ) { padding ->
         if (selected == Destination.EXPLORE) {
             holder.SaveableStateProvider("explore") {
-                Explore(search,Modifier.padding(padding).consumeWindowInsets(padding),openTransfers={selectedName=Destination.TRANSFERS.name}) { selectedName = Destination.SETTINGS.name }
+                Explore(search,Modifier.padding(padding).consumeWindowInsets(padding),openTransfers={selectedName=Destination.TRANSFERS.name},openPreview={preview=it}) { selectedName = Destination.SETTINGS.name }
             }
         } else key(selected) {
             Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
@@ -86,13 +90,19 @@ fun StockFinderWorkspace(search: SearchSession, mode: ThemeMode, onThemeChange: 
                 when (selected) {
                     Destination.EXPLORE -> Unit
                     Destination.STUDIO -> StudioScreen()
-                    Destination.LIBRARY -> LibraryScreen { selectedName=Destination.TRANSFERS.name }
+                    Destination.LIBRARY -> LibraryScreen(openPreview={preview=it}) { selectedName=Destination.TRANSFERS.name }
                     Destination.TRANSFERS -> TransferScreen()
                     Destination.SETTINGS -> SettingsScreen(mode, onThemeChange)
                 }
                 Spacer(Modifier.height(8.dp))
             }
         }
+    }
+    preview?.let { request ->
+        ClipPreview(request.clip,localFile=request.localFile,
+            onDownload=request.onDownload?.let { action -> { variant -> preview=null;action(variant) } },
+            onClose={preview=null})
+    }
     }
 }
 
