@@ -41,6 +41,9 @@ fun LibraryScreen(openPreview:(PreviewRequest)->Unit,openTransfers:()->Unit) {
     val store=remember(context){TransferStore(context)}
     val work by remember(store){store.manager.getWorkInfosByTagFlow(TransferStore.TAG)}.collectAsState(emptyList())
     var records by remember { mutableStateOf(emptyList<TransferRecord>()) }
+    var deleteTarget by remember { mutableStateOf<TransferRecord?>(null) }
+    var deleting by remember { mutableStateOf(false) }
+    var refresh by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     var query by rememberSaveable { mutableStateOf("") }
     val scope=rememberCoroutineScope()
@@ -55,7 +58,7 @@ fun LibraryScreen(openPreview:(PreviewRequest)->Unit,openTransfers:()->Unit) {
     var onlyFavourites by rememberSaveable { mutableStateOf(false) }
     var sort by rememberSaveable { mutableStateOf("Newest") }
     var sortMenu by remember { mutableStateOf(false) }
-    LaunchedEffect(work) {
+    LaunchedEffect(work,refresh) {
         val snapshot=withContext(Dispatchers.IO){
             val all=store.records().filter{store.verified(it)}
             all to all.sumOf{store.video(it).length()}
@@ -107,6 +110,9 @@ fun LibraryScreen(openPreview:(PreviewRequest)->Unit,openTransfers:()->Unit) {
                 },contentPadding=PaddingValues(4.dp)) {
                     Text(if(r.id in favourites)"★" else "☆",modifier=Modifier.semantics{contentDescription=if(r.id in favourites)"Remove favourite" else "Add favourite"},style=MaterialTheme.typography.titleLarge)
                 }
+                TextButton(enabled=!deleting,onClick={deleteTarget=r},contentPadding=PaddingValues(2.dp),modifier=Modifier.widthIn(min=48.dp)){
+                    Text("Delete",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.labelSmall)
+                }
             }
             if(!PreviewPolicy.compatibleMime(r.mime)) Text("Original archive · compatible copy available when supplied.",style=MaterialTheme.typography.labelSmall)
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -132,6 +138,22 @@ fun LibraryScreen(openPreview:(PreviewRequest)->Unit,openTransfers:()->Unit) {
             }
         }
     }
+    }
+    deleteTarget?.let { r ->
+        AlertDialog(onDismissRequest={if(!deleting)deleteTarget=null},title={Text("Delete saved video?")},
+            text={Text(r.title+"\n\nRemoves this private video, its credits and transfer record. Other renditions and exported copies stay. Studio selections may still reference the source.")},
+            confirmButton={TextButton(enabled=!deleting,onClick={
+                deleting=true
+                scope.launch {
+                    try {
+                        repairMessage=withContext(Dispatchers.IO){store.deleteInactive(r.id)}
+                        favourites=prefs.getStringSet("favourites",emptySet()).orEmpty().toSet()
+                        refresh++
+                    }catch(e:CancellationException){throw e}catch(_:Exception){repairMessage="Delete failed. Try again."}
+                    finally{deleting=false;deleteTarget=null}
+                }
+            }){Text("Delete",color=MaterialTheme.colorScheme.error)}},
+            dismissButton={TextButton(enabled=!deleting,onClick={deleteTarget=null}){Text("Cancel")}})
     }
     repair?.let { clip ->
         DownloadChoice(clip,onClose={repair=null},onQueued={repair=null;openTransfers()},compatibleOnly=true)

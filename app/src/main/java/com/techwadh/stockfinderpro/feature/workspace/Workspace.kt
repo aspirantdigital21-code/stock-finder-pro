@@ -30,7 +30,7 @@ import com.techwadh.stockfinderpro.BuildConfig
 import com.techwadh.stockfinderpro.core.designsystem.*
 
 @Composable
-fun StockFinderWorkspace(search: SearchSession, mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
+fun StockFinderWorkspace(search: SearchSession, studio: com.techwadh.stockfinderpro.feature.studio.StudioWorkspace, mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
     var selectedName by rememberSaveable { mutableStateOf(Destination.EXPLORE.name) }
     val selected = Destination.restore(selectedName)
     val holder=rememberSaveableStateHolder()
@@ -90,7 +90,7 @@ fun StockFinderWorkspace(search: SearchSession, mode: ThemeMode, onThemeChange: 
                 verticalArrangement = Arrangement.spacedBy(if(selected==Destination.LIBRARY||selected==Destination.TRANSFERS) 8.dp else 12.dp)) {
                 when (selected) {
                     Destination.EXPLORE -> Unit
-                    Destination.STUDIO -> StudioScreen(openPreview={preview=it},openTransfers={selectedName=Destination.TRANSFERS.name})
+                    Destination.STUDIO -> StudioScreen(workspace=studio,openPreview={preview=it},openTransfers={selectedName=Destination.TRANSFERS.name})
                     Destination.LIBRARY -> LibraryScreen(openPreview={preview=it}) { selectedName=Destination.TRANSFERS.name }
                     Destination.TRANSFERS -> TransferScreen()
                     Destination.SETTINGS -> SettingsScreen(mode, onThemeChange)

@@ -15,6 +15,7 @@ import com.techwadh.stockfinderpro.feature.workspace.StockFinderWorkspace
 
 class MainActivity : ComponentActivity() {
     private val searchModel: SearchViewModel by viewModels()
+    private val studioModel: com.techwadh.stockfinderpro.feature.studio.StudioViewModel by viewModels()
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences("workspace_preferences", MODE_PRIVATE)
@@ -29,7 +30,7 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
             StockFinderTheme(mode = mode, dark = dark) {
-                StockFinderWorkspace(search = searchModel.session, mode = mode, onThemeChange = {
+                StockFinderWorkspace(search = searchModel.session, studio = studioModel.workspace, mode = mode, onThemeChange = {
                     mode = it
                     prefs.edit().putString("theme", it.name).apply()
                 })

@@ -5,6 +5,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
@@ -32,10 +34,11 @@ import com.techwadh.stockfinderpro.feature.transfers.DownloadChoice
 import kotlinx.coroutines.*
 
 @Composable
-fun StudioScreen(openPreview:(PreviewRequest)->Unit,openTransfers:()->Unit) {
+fun StudioScreen(workspace:StudioWorkspace,openPreview:(PreviewRequest)->Unit,openTransfers:()->Unit) {
     val context=LocalContext.current.applicationContext
-    val prefs=remember(context){context.getSharedPreferences("studio_project_v1",Context.MODE_PRIVATE)}
-    var project by remember(prefs){mutableStateOf(runCatching{StudioCodec.decode(prefs.getString("project","").orEmpty())}.getOrDefault(StudioProject()))}
+    val project=workspace.project
+    var managerOpen by remember{mutableStateOf(false)}
+    var deleteProject by remember{mutableStateOf<SavedStudio?>(null)}
     val scope=rememberCoroutineScope()
     val providers=remember(context){FootageProviders(SecureHttp(),PixabayCache(context))}
     val credentials=remember(context){CredentialStore(context)}
@@ -63,12 +66,12 @@ fun StudioScreen(openPreview:(PreviewRequest)->Unit,openTransfers:()->Unit) {
     var replaceScenes by remember{mutableStateOf(false)}
     var exportText by remember{mutableStateOf<String?>(null)}
     fun save(next:StudioProject) {
-        project=next
-        prefs.edit().putString("project",StudioCodec.encode(next)).apply()
+        workspace.save(next)
     }
     fun update(index:Int,change:(StudioScene)->StudioScene) {
         save(project.copy(scenes=project.scenes.mapIndexed{i,s->if(i==index)change(s) else s}))
     }
+    fun resetSearch() { active=-1;expanded=0;searchState=null;message="";visible=8;showWeak=false }
     fun generate() {
         active=-1;expanded=0;searchState=null;message="";visible=8
         save(project.copy(scenes=ScenePlanner.split(project.script)))
@@ -107,9 +110,15 @@ fun StudioScreen(openPreview:(PreviewRequest)->Unit,openTransfers:()->Unit) {
     WorkspaceCard(compact=true) {
         Text("Script-to-footage",style=MaterialTheme.typography.titleLarge)
         Text("Hindi, Hinglish or English · local visual intent rules · no AI API",style=MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+            TextButton(enabled=!busy,onClick={workspace.fresh();resetSearch()}){Text("New")}
+            TextButton(enabled=!busy,onClick={managerOpen=true}){Text("Projects ("+workspace.saved.size+")")}
+            TextButton(enabled=!busy&&workspace.activeId!=null,onClick={workspace.duplicate();resetSearch()}){Text("Duplicate")}
+        }
+        if(workspace.message.isNotBlank())Text(workspace.message,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
         OutlinedTextField(project.title,{save(project.copy(title=it.take(100)))},Modifier.fillMaxWidth(),label={Text("Project title")},singleLine=true,enabled=!busy)
         OutlinedTextField(project.script,{save(project.copy(script=it.take(ScenePlanner.MAX_SCRIPT)))},Modifier.fillMaxWidth(),label={Text("Your script")},minLines=3,maxLines=6,enabled=!busy)
-        Text("${project.script.length}/${ScenePlanner.MAX_SCRIPT} · One saved project",style=MaterialTheme.typography.labelSmall)
+        Text("${project.script.length}/${ScenePlanner.MAX_SCRIPT} · Autosaved locally",style=MaterialTheme.typography.labelSmall)
         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             Button(enabled=!busy&&project.script.isNotBlank(),onClick={if(project.scenes.isNotEmpty())replaceScenes=true else generate()}){Text("Split scenes")}
             OutlinedButton(enabled=!busy&&project.scenes.isNotEmpty(),onClick={exportText=StudioCodec.report(project);export.launch("storyboard.txt")}){Text("Export plan")}
@@ -191,6 +200,24 @@ fun StudioScreen(openPreview:(PreviewRequest)->Unit,openTransfers:()->Unit) {
             }
         }
     }
+    if(managerOpen) AlertDialog(onDismissRequest={managerOpen=false},title={Text("Saved projects")},text={
+        Column(Modifier.heightIn(max=340.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)){
+            if(workspace.saved.isEmpty())Text("No saved projects yet.")
+            workspace.saved.forEach { entry ->
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    TextButton(onClick={workspace.open(entry.id);resetSearch();managerOpen=false},modifier=Modifier.weight(1f)){
+                        Text(entry.project.title.ifBlank{"Untitled"}+" · "+entry.project.scenes.size+" scenes",maxLines=2,overflow=TextOverflow.Ellipsis)
+                    }
+                    TextButton(onClick={deleteProject=entry;managerOpen=false}){Text("Delete",color=MaterialTheme.colorScheme.error)}
+                }
+            }
+        }
+    },confirmButton={TextButton(onClick={managerOpen=false}){Text("Close")}})
+    deleteProject?.let{entry->
+        AlertDialog(onDismissRequest={deleteProject=null},title={Text("Delete project?")},text={Text("Delete "+entry.project.title.ifBlank{"Untitled"}+"? Downloaded media remains in Library.")},
+            confirmButton={TextButton(onClick={workspace.delete(entry.id);resetSearch();deleteProject=null}){Text("Delete",color=MaterialTheme.colorScheme.error)}},
+            dismissButton={TextButton(onClick={deleteProject=null}){Text("Cancel")}})
+    }
     if(replaceScenes) AlertDialog(onDismissRequest={replaceScenes=false},title={Text("Replace scenes?")},text={Text("This replaces existing scene edits and selected footage references. Downloaded files are not affected.")},confirmButton={TextButton(onClick={replaceScenes=false;generate()}){Text("Replace")}},dismissButton={TextButton(onClick={replaceScenes=false}){Text("Cancel")}})
     download?.let{clip->DownloadChoice(clip,onClose={download=null;preferred=null},onQueued={download=null;preferred=null;openTransfers()},preferredUrl=preferred)}
 }
@@ -224,8 +251,10 @@ private fun StudioCandidate(candidate:MatchCandidate,loader:ImageLoader,context:
             Text(clip.provider.label+" · "+clip.duration.toInt()+"s",style=MaterialTheme.typography.labelSmall)
             Text(candidate.label,style=MaterialTheme.typography.labelSmall,color=if(candidate.strong)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
             Text(clip.license,style=MaterialTheme.typography.labelSmall,maxLines=2,overflow=TextOverflow.Ellipsis)
-            TextButton(onClick=preview,modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(2.dp)){Text("Preview")}
-            OutlinedButton(onClick=select,modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(2.dp)){Text(if(selected)"Selected ✓" else "Select",style=MaterialTheme.typography.labelSmall)}
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(3.dp)){
+                TextButton(onClick=preview,modifier=Modifier.weight(1f),contentPadding=PaddingValues(2.dp)){Text("Preview",style=MaterialTheme.typography.labelSmall,maxLines=1)}
+                OutlinedButton(onClick=select,modifier=Modifier.weight(1f),contentPadding=PaddingValues(2.dp)){Text(if(selected)"Selected" else "Select",style=MaterialTheme.typography.labelSmall,maxLines=1)}
+            }
         }
     }
 }

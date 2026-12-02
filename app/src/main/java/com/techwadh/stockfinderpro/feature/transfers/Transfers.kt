@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.material3.*
@@ -89,6 +90,11 @@ fun TransferScreen() {
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<File?>(null) }
+    var filter by remember { mutableStateOf("All") }
+    val prefs=remember(context.applicationContext){context.getSharedPreferences("transfer_visibility_v1",android.content.Context.MODE_PRIVATE)}
+    var hidden by remember { mutableStateOf(prefs.getStringSet("hidden",emptySet()).orEmpty().toSet()) }
+    var showHidden by remember { mutableStateOf(false) }
+    var discard by remember { mutableStateOf<TransferRecord?>(null) }
     val scope=rememberCoroutineScope()
     LaunchedEffect(infos,refresh) {
         val snapshot=withContext(Dispatchers.IO) {
@@ -134,7 +140,24 @@ fun TransferScreen() {
         Text("No transfers yet",style=MaterialTheme.typography.titleMedium)
         Text("Search for footage and choose Download in clip details.")
     }
-    records.forEach { r ->
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+        listOf("All","Active","Completed","Failed / paused").forEach { option ->
+            FilterChip(selected=filter==option,onClick={filter=option},label={Text(option,style=MaterialTheme.typography.labelSmall)})
+        }
+    }
+    if(hidden.isNotEmpty())TextButton(onClick={showHidden=!showHidden}){Text(if(showHidden)"Hide archived history" else "Show hidden history ("+hidden.size+")")}
+    val visible=records.filter { r ->
+        val state=infos.firstOrNull{it.id==r.workId}?.state
+        val done=r.id in complete
+        (showHidden||r.id !in hidden||!done)&&when(filter){
+            "Active" -> !done&&state!=null&&!state.isFinished
+            "Completed" -> done
+            "Failed / paused" -> !done&&(state==null||state.isFinished)
+            else -> true
+        }
+    }
+    if(records.isNotEmpty()&&visible.isEmpty())Text("No transfers in this view.")
+    visible.forEach { r -> key(r.id) {
         val info=infos.firstOrNull{it.id==r.workId}
         val done=r.id in complete
         val active=info!=null && !info.state.isFinished && !done
@@ -167,9 +190,22 @@ fun TransferScreen() {
                 }){Text("Export video")}
                 OutlinedButton(enabled=!busy,onClick={pending=store.credits(r);busy=true;credits.launch(r.filename.substringBeforeLast('.')+"_credits.txt")}){Text("Export credits")}
                 }
+                TextButton(enabled=!busy,onClick={
+                    hidden=if(r.id in hidden)hidden-r.id else hidden+r.id
+                    prefs.edit().putStringSet("hidden",hidden.toSet()).apply()
+                }){Text(if(r.id in hidden)"Restore history" else "Hide history · keep file",style=MaterialTheme.typography.labelSmall)}
             } else {
-                Button(enabled=!busy,onClick={operate {withContext(Dispatchers.IO){store.retry(r)}}}){Text("Resume / Retry")}
+                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                    Button(enabled=!busy,onClick={operate {withContext(Dispatchers.IO){store.retry(r)}}}){Text("Resume / Retry")}
+                    TextButton(enabled=!busy,onClick={discard=r}){Text("Discard",color=MaterialTheme.colorScheme.error)}
+                }
             }
         }
+    } }
+    discard?.let{r->
+        AlertDialog(onDismissRequest={discard=null},title={Text("Discard incomplete transfer?")},
+            text={Text("Removes this job and any private partial file. Exported files are not affected.")},
+            confirmButton={TextButton(onClick={discard=null;operate{withContext(Dispatchers.IO){store.deleteInactive(r.id,incompleteOnly=true)}}}){Text("Discard",color=MaterialTheme.colorScheme.error)}},
+            dismissButton={TextButton(onClick={discard=null}){Text("Cancel")}})
     }
 }

@@ -7,22 +7,17 @@ import com.techwadh.stockfinderpro.core.search.*
 import com.techwadh.stockfinderpro.core.security.CredentialStore
 import com.techwadh.stockfinderpro.providers.*
 import kotlinx.coroutines.*
-import kotlinx.coroutines.channels.Channel
+import org.json.JSONArray
 
 class SearchSession(context:Context,private val scope:CoroutineScope) {
     private val credentials=CredentialStore(context)
     private val providers=FootageProviders(SecureHttp(),PixabayCache(context))
     private var lanes=emptyList<Lane>()
     private var task:Job?=null
-    private var rounds=0
     private var activeFilters=Filters()
-    private var timestamp=0L
-    private val store=SnapshotStore(context)
-    private val writes=Channel<SearchSnapshot>(Channel.CONFLATED)
-    private var previous:SearchSnapshot?=null
-    var hasPrevious by mutableStateOf(false); private set
+    private val historyPrefs=context.applicationContext.getSharedPreferences("recent_searches_v1",Context.MODE_PRIVATE)
+    var history by mutableStateOf(emptyList<String>()); private set
     var ready by mutableStateOf(false); private set
-    var persistenceWarning by mutableStateOf(false); private set
     var query by mutableStateOf(""); private set
     var filters by mutableStateOf(Filters()); private set
     var results by mutableStateOf(emptyList<Footage>()); private set
@@ -37,28 +32,18 @@ class SearchSession(context:Context,private val scope:CoroutineScope) {
 
     init {
         scope.launch {
-            val old=withContext(Dispatchers.IO){store.read()}
-            previous=old?.takeIf{it.started}
-            hasPrevious=previous!=null
+            history=withContext(Dispatchers.IO) {
+                runCatching {
+                    val a=JSONArray(historyPrefs.getString("keywords","[]"))
+                    (0 until minOf(a.length(),5)).map{a.getString(it).take(100)}.filter{it.isNotBlank()}
+                }.getOrDefault(emptyList())
+            }
             ready=true
         }
-        scope.launch(Dispatchers.IO) {
-            for(snapshot in writes) {
-                try { store.write(snapshot); withContext(Dispatchers.Main){persistenceWarning=false} }
-                catch(e:CancellationException){throw e}
-                catch(_:Exception){withContext(Dispatchers.Main){persistenceWarning=true}}
-            }
-        }
     }
-    fun restorePrevious() {
-        if(!ready||busy||started)return
-        val old=previous?.takeIf{System.currentTimeMillis()-it.timestamp in 0 until SnapshotCodec.TTL} ?: run {
-            hasPrevious=false;previous=null;status="Saved search expired. Start a new search.";return
-        }
-        query=old.query;filters=old.filters;activeFilters=old.active;results=old.results
-        lanes=old.lanes.map{it.copy(cursor=it.cursor.toMap())};rounds=old.rounds;started=true;timestamp=old.timestamp
-        status="${results.size} restored clips"+if(old.interrupted) " · interrupted search" else ""
-        updatePaging()
+    fun clearHistory() {
+        history=emptyList()
+        historyPrefs.edit().remove("keywords").apply()
     }
     private fun updatePaging() {
         val more=lanes.any{!it.finished}
@@ -75,26 +60,23 @@ class SearchSession(context:Context,private val scope:CoroutineScope) {
             provider.label+": "+progress
         }
     }
-    private fun persist() {
-        if(!ready||!started)return
-        writes.trySend(SearchSnapshot(query,filters,activeFilters,results,lanes.map{it.copy(cursor=it.cursor.toMap())},
-            rounds,started,timestamp,busy))
-    }
-    fun changeQuery(value:String) { if(ready&&!busy) {query=value.take(100);persist()} }
-    fun changeFilters(value:Filters) { if(ready&&!busy) {filters=value;persist()} }
+    fun changeQuery(value:String) { if(ready&&!busy) query=value.take(100) }
+    fun changeFilters(value:Filters) { if(ready&&!busy) filters=value }
     fun cancel() { task?.cancel() }
     fun start() {
         if(!ready||busy) return
         val q=SearchPolicy.clean(query)
         if(q.isBlank()) { status="Enter a search keyword."; return }
-        query=q; activeFilters=filters; results=emptyList(); notices=emptyList(); rounds=0; started=true; timestamp=System.currentTimeMillis(); failedPage=false;windowFull=false;providerSummary=""
+        history=RecentSearches.add(history,q)
+        historyPrefs.edit().putString("keywords",JSONArray(history).toString()).apply()
+        query=q; activeFilters=filters; results=emptyList(); notices=emptyList(); started=true; failedPage=false;windowFull=false;providerSummary=""
         lanes=buildList {
             if(filters.source!=Source.PIXABAY && filters.license!=LicenseFilter.PIXABAY)
                 SearchPolicy.variations(q).forEach { add(Lane(Provider.WIKIMEDIA,it)) }
             if(filters.source!=Source.WIKIMEDIA && filters.license in listOf(LicenseFilter.ALL,LicenseFilter.PIXABAY))
                 add(Lane(Provider.PIXABAY,q))
         }
-        if(lanes.isEmpty()) { status="No provider matches these filters."; updatePaging(); persist(); return }
+        if(lanes.isEmpty()) { status="No provider matches these filters."; updatePaging(); return }
         load()
     }
     fun more() { if(canLoad && !busy) load() }
@@ -102,7 +84,7 @@ class SearchSession(context:Context,private val scope:CoroutineScope) {
     fun nextWindow() { if(windowFull && !busy) { results=emptyList(); updatePaging(); load() } }
     private fun load() {
         if(busy) return
-        busy=true;canLoad=false;windowFull=false;failedPage=false;notices=emptyList();if(rounds<Int.MAX_VALUE) rounds++;persist()
+        busy=true;canLoad=false;windowFull=false;failedPage=false;notices=emptyList()
         task=scope.launch {
             try {
                 for(lane in lanes.filter { !it.finished }) {
@@ -128,7 +110,7 @@ class SearchSession(context:Context,private val scope:CoroutineScope) {
                             notices=notices+"${lane.provider.label}: repeated cursor; retry page or refine keyword."
                         } else lane.cursor=page.next
                         if(page.cached) notices=notices+"Pixabay · cached response (24-hour policy)"
-                        persist()
+
                     } catch(e:CancellationException) { throw e }
                     catch(e:ProviderFailure) { failedPage=true;notices=notices+"${lane.provider.label}: ${e.safeMessage}" }
                     catch(_:Exception) { failedPage=true;notices=notices+"${lane.provider.label}: connection, cache or response error" }
@@ -140,7 +122,7 @@ class SearchSession(context:Context,private val scope:CoroutineScope) {
             } finally {
                 busy=false;task=null
                 updatePaging()
-                persist()
+
             }
         }
     }

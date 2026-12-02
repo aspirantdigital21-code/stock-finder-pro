@@ -21,3 +21,6 @@ Explore starts fresh on a new Activity/ViewModel session. Previous unexpired sea
 
 ## B011
 Studio uses a local deterministic visual-intent engine, not an AI API. Scene search sends only editable search keywords to existing Wikimedia/Pixabay providers. Metadata ranking is advisory, not visual recognition. Two-column thumbnail gallery, collapsible scenes, provider/orientation/quality filters, bounded per-query pagination and optional weak results. Existing projects remain readable. Pexels and multiple project management are not included in this build.
+
+## B012
+Fresh Explore and Studio sessions, recent search keywords, saved project manager, confirmed library deletion and transfer visibility controls. See docs/B012_WORKSPACE.md.

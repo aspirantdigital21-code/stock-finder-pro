@@ -12,6 +12,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -50,6 +51,7 @@ fun Explore(session:SearchSession,modifier:Modifier=Modifier,openTransfers:()->U
     var preferredUrl by rememberSaveable { mutableStateOf<String?>(null) }
     var downloadKey by rememberSaveable { mutableStateOf<String?>(null) }
     var compact by rememberSaveable { mutableStateOf(true) }
+    var searchFocused by remember { mutableStateOf(false) }
     val focus=LocalFocusManager.current
     val keyboard=LocalSoftwareKeyboardController.current
     if(!session.ready) {
@@ -63,7 +65,20 @@ fun Explore(session:SearchSession,modifier:Modifier=Modifier,openTransfers:()->U
         item(span={ GridItemSpan(maxLineSpan) }) {
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value=session.query,onValueChange=session::changeQuery,enabled=!session.busy,
-                    singleLine=true,modifier=Modifier.fillMaxWidth(),label={Text("Search footage")})
+                    singleLine=true,modifier=Modifier.fillMaxWidth().onFocusChanged{searchFocused=it.isFocused},label={Text("Search footage")})
+                if(searchFocused && !session.busy && session.history.isNotEmpty()) {
+                    WorkspaceCard(compact=true) {
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                            Text("Recent searches",style=MaterialTheme.typography.labelMedium)
+                            TextButton(onClick=session::clearHistory){Text("Clear")}
+                        }
+                        session.history.forEach { keyword ->
+                            TextButton(onClick={session.changeQuery(keyword);focus.clearFocus();keyboard?.hide();filtersOpen=false;session.start()},modifier=Modifier.fillMaxWidth()) {
+                                Text(keyword,modifier=Modifier.fillMaxWidth(),maxLines=1,overflow=TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
                     Button(onClick={focus.clearFocus();keyboard?.hide();filtersOpen=false;session.start()},enabled=!session.busy && session.query.isNotBlank(),modifier=Modifier.weight(1f)) { Text("Search") }
                     if(session.busy) OutlinedButton(onClick=session::cancel) { Text("Cancel") }
@@ -94,9 +109,7 @@ fun Explore(session:SearchSession,modifier:Modifier=Modifier,openTransfers:()->U
                 }
                 if(session.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text(session.status,style=MaterialTheme.typography.titleSmall)
-                if(session.persistenceWarning) Text("Could not save search snapshot.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
                 session.notices.distinct().forEach { Text(it,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant) }
-                if(!session.started && session.hasPrevious) TextButton(onClick={focus.clearFocus();keyboard?.hide();session.restorePrevious()}){Text("Restore previous search")}
                 if(!session.started) Text("Pexels is reserved for the creative scene workflow. Configure keys in Settings.",style=MaterialTheme.typography.bodySmall)
                 if(!session.started || session.notices.any { it.contains("API key") }) TextButton(onClick=openSettings) {Text("API settings")}
                 if(session.providerSummary.isNotBlank()) Text(session.providerSummary,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)

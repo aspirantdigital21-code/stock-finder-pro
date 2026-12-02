@@ -1,0 +1,63 @@
+package com.techwadh.stockfinderpro.feature.studio
+
+import android.app.Application
+import android.content.Context
+import androidx.compose.runtime.*
+import androidx.lifecycle.AndroidViewModel
+import java.util.UUID
+
+data class SavedStudio(val id:String,val project:StudioProject)
+class StudioWorkspace(context:Context) {
+    private val prefs=context.applicationContext.getSharedPreferences("studio_project_v1",Context.MODE_PRIVATE)
+    var project by mutableStateOf(StudioProject()); private set
+    var activeId by mutableStateOf<String?>(null); private set
+    var saved by mutableStateOf(emptyList<SavedStudio>()); private set
+    var message by mutableStateOf(""); private set
+    init {
+        // Preserve the B010/B011 draft, but never open it implicitly.
+        val legacy=prefs.getString("project",null)
+        if(legacy!=null) {
+            val decoded=runCatching{StudioCodec.decode(legacy)}.getOrNull()
+            if(decoded!=null) {
+                val id=UUID.randomUUID().toString()
+                val editor=prefs.edit().remove("project")
+                if(hasContent(decoded))editor.putString("saved_"+id,legacy).putLong("time_"+id,System.currentTimeMillis())
+                if(!editor.commit())message="Could not migrate the old project; original retained."
+            } else message="Legacy project unreadable; original retained."
+        }
+        reload()
+    }
+    private fun hasContent(p:StudioProject)=p.title.isNotBlank()||p.script.isNotBlank()||p.scenes.isNotEmpty()
+    private fun reload() {
+        saved=prefs.all.keys.filter{it.startsWith("saved_")}.mapNotNull{key->
+            val id=key.removePrefix("saved_")
+            runCatching{SavedStudio(id,StudioCodec.decode(prefs.getString(key,"").orEmpty()))}.getOrNull()
+        }.sortedByDescending{prefs.getLong("time_"+it.id,0)}
+    }
+    fun save(next:StudioProject) {
+        project=next
+        if(activeId==null&&!hasContent(next))return
+        val id=activeId ?: UUID.randomUUID().toString()
+        if(activeId==null&&saved.size>=50){message="50-project limit reached. Delete a saved project or export this draft.";return}
+        activeId=id
+        prefs.edit().putString("saved_"+id,StudioCodec.encode(next)).putLong("time_"+id,System.currentTimeMillis()).apply()
+        saved=listOf(SavedStudio(id,next))+saved.filterNot{it.id==id}
+        message=""
+    }
+    fun fresh() { project=StudioProject();activeId=null;message="" }
+    fun open(id:String) { saved.firstOrNull{it.id==id}?.let{project=it.project;activeId=id;message=""} }
+    fun duplicate() {
+        if(!hasContent(project))return
+        if(saved.size>=50){message="50-project limit reached.";return}
+        val copy=project.copy(title=(project.title.ifBlank{"Untitled"}+" copy").take(100))
+        activeId=null;save(copy)
+    }
+    fun delete(id:String) {
+        if(!prefs.edit().remove("saved_"+id).remove("time_"+id).commit()){message="Could not delete project.";return}
+        if(activeId==id)fresh()
+        reload()
+    }
+}
+class StudioViewModel(application:Application):AndroidViewModel(application) {
+    val workspace=StudioWorkspace(application)
+}

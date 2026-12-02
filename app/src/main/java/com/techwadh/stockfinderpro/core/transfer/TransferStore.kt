@@ -91,6 +91,30 @@ class TransferStore(context:Context) {
         write(File(folder,"job.json"),next.json().toString().toByteArray(Charsets.UTF_8))
         manager.enqueueUniqueWork("sfp-transfer-"+record.id,ExistingWorkPolicy.REPLACE,work).result.get()
     }
+    // Only inactive jobs may be removed. The same filesystem lock used by the worker
+    // protects against WorkManager cancellation being reported before a worker exits.
+    fun deleteInactive(id:String, incompleteOnly:Boolean=false):String = synchronized(LOCK) {
+        val r=record(id) ?: return@synchronized "Transfer already removed"
+        val state=manager.getWorkInfoById(r.workId).get()?.state
+        if(state!=null&&!state.isFinished)return@synchronized "Pause the transfer first, then retry deletion."
+        val folder=dir(id)
+        val trash=File(app.filesDir,"transfer_trash")
+        check(trash.isDirectory||trash.mkdirs())
+        val target=File(trash,id+"-"+UUID.randomUUID())
+        java.io.RandomAccessFile(File(folder,"transfer.lock"),"rw").use { file ->
+            val lock=try{file.channel.tryLock()}catch(_:java.nio.channels.OverlappingFileLockException){null}
+                ?: return@synchronized "Transfer is still closing. Try again."
+            try {
+                if(incompleteOnly&&verified(r))return@synchronized "Download completed; delete from Library if needed."
+                check(folder.renameTo(target)){"Could not remove transfer"}
+            } finally {lock.release()}
+        }
+        val favourites=app.getSharedPreferences("library_preferences_v1",Context.MODE_PRIVATE)
+        favourites.edit().putStringSet("favourites",favourites.getStringSet("favourites",emptySet()).orEmpty()-id).apply()
+        val history=app.getSharedPreferences("transfer_visibility_v1",Context.MODE_PRIVATE)
+        history.edit().putStringSet("hidden",history.getStringSet("hidden",emptySet()).orEmpty()-id).apply()
+        if(target.deleteRecursively()) "File and transfer record deleted" else "Removed from library; some private files could not be cleaned up"
+    }
     fun cancel(r:TransferRecord) { manager.cancelWorkById(r.workId).result.get() }
     companion object { const val TAG="sfp-transfers-v1"; private val LOCK=Any() }
 }
