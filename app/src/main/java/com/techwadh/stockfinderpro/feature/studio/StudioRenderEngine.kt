@@ -17,8 +17,8 @@ import kotlin.math.abs
 /** Only locally verified downloads are eligible. Provider metadata is not proof of duration. */
 internal object RenderInputs {
     data class Probe(val durationMs:Long,val audio:Boolean,val width:Int,val height:Int)
-    data class Segment(val file:File,val record:TransferRecord,val startMs:Long,val endMs:Long,val probe:Probe)
-    data class Plan(val segments:List<Segment>,val issues:List<String>)
+    data class Segment(val file:File,val record:TransferRecord,val startMs:Long,val endMs:Long,val probe:Probe,val prepared:Boolean=false)
+    data class Plan(val segments:List<Segment>,val issues:List<String>,val byScene:Map<Int,Segment>)
     fun probe(file:File):Probe {
         require(file.isFile&&file.length()>0)
         val r=MediaMetadataRetriever()
@@ -38,7 +38,7 @@ internal object RenderInputs {
     fun plan(context:Context,p:StudioProject):Plan {
         val store=TransferStore(context)
         val all=store.records().filter{store.verified(it)&&PreviewPolicy.compatibleMime(it.mime)}
-        val segments=mutableListOf<Segment>()
+        val segments=mutableMapOf<Int,Segment>()
         val issues=mutableListOf<String>()
         val probes=mutableMapOf<String,Probe?>()
         if(p.scenes.isEmpty())issues+="No scenes"
@@ -55,9 +55,9 @@ internal object RenderInputs {
                 info?.takeIf{scene.sourceStartMs>=0&&end<=it.durationMs&&end>scene.sourceStartMs}?.let{Segment(file,record,scene.sourceStartMs,end,it)}
             }
             if(match==null)issues+=prefix+if(candidates.isEmpty())"download a compatible MP4/WebM copy" else "local file unreadable or source range too long"
-            else segments+=match
+            else segments[i]=match
         }
-        return Plan(segments,issues)
+        return Plan(segments.toSortedMap().values.toList(),issues,segments.toMap())
     }
 }
 internal object RenderGeometry {
@@ -79,8 +79,9 @@ internal suspend fun renderMovie(context:Context,segments:List<RenderInputs.Segm
         val media=MediaItem.Builder().setUri(Uri.fromFile(s.file)).setClippingConfiguration(
             MediaItem.ClippingConfiguration.Builder().setStartPositionMs(s.startMs).setEndPositionMs(s.endMs).build()).build()
         val layout=if(fill)Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP else Presentation.LAYOUT_SCALE_TO_FIT
-        EditedMediaItem.Builder(media).setRemoveAudio(mute).setEffects(Effects(emptyList(),listOf(
-            Presentation.createForWidthAndHeight(width,height,layout)))).build()
+        EditedMediaItem.Builder(media).setRemoveAudio(mute).setEffects(Effects(emptyList(),
+            if(s.prepared && s.probe.width==width && s.probe.height==height) emptyList()
+            else listOf(Presentation.createForWidthAndHeight(width,height,layout)))).build()
     }
     val composition=Composition.Builder(EditedMediaItemSequence.Builder(items).build()).build()
     val complete=CompletableDeferred<Unit>()

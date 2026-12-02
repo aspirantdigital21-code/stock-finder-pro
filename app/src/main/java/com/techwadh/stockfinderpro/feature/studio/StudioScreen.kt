@@ -34,7 +34,7 @@ import com.techwadh.stockfinderpro.feature.transfers.DownloadChoice
 import kotlinx.coroutines.*
 
 @Composable
-fun StudioScreen(workspace:StudioWorkspace,openPreview:(PreviewRequest)->Unit,openTransfers:()->Unit) {
+fun StudioScreen(workspace:StudioWorkspace,openPreview:(PreviewRequest)->Unit,openTransfers:()->Unit,overlayHost:StudioOverlayHost) {
     val context=LocalContext.current.applicationContext
     val project=workspace.project
     var managerOpen by remember{mutableStateOf(false)}
@@ -386,6 +386,7 @@ fun StudioScreen(workspace:StudioWorkspace,openPreview:(PreviewRequest)->Unit,op
             }
         }
     }
+    val overlay: @Composable () -> Unit = {
     if(timelineOpen && project.scenes.isNotEmpty())StudioTimelineDialog(project,onClose={if(!busy)timelineOpen=false},
         busy=busy,notice=timingMessage,onRefresh={refreshTiming()},onCancel={task?.cancel()},
         onMove={index,delta->save(StudioTimeline.move(workspace.project,index,delta));resetSearch();storyboard=true},
@@ -393,7 +394,14 @@ fun StudioScreen(workspace:StudioWorkspace,openPreview:(PreviewRequest)->Unit,op
         onJson={if(workspace.project.scenes.isNotEmpty()){jsonText=StudioTimeline.json(workspace.project);jsonExport.launch("storyboard-timeline.json")}},
         onSrt={if(workspace.project.scenes.any{it.text.isNotBlank()}){subtitleText=StudioTimeline.srt(workspace.project);subtitleExport.launch("storyboard.srt")}},
         onRender={timelineOpen=false;renderOpen=true})
-    if(renderOpen)StudioRenderDialog(project,onClose={renderOpen=false})
+    if(renderOpen)StudioRenderDialog(project,onClose={renderOpen=false;timelineOpen=true})
+    }
+    val latestOverlay by rememberUpdatedState(overlay)
+    val overlayActive=timelineOpen||renderOpen
+    DisposableEffect(overlayHost,overlayActive){
+        if(overlayActive)overlayHost.content={latestOverlay()}
+        onDispose{if(overlayActive)overlayHost.content=null}
+    }
     if(managerOpen) AlertDialog(onDismissRequest={managerOpen=false},title={Text("Saved projects")},text={
         Column(Modifier.heightIn(max=340.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)){
             if(workspace.saved.isEmpty())Text("No saved projects yet.")

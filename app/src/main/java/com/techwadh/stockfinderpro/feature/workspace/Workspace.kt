@@ -1,6 +1,7 @@
 package com.techwadh.stockfinderpro.feature.workspace
 
 import androidx.activity.compose.BackHandler
+import com.techwadh.stockfinderpro.feature.studio.StudioOverlayHost
 import com.techwadh.stockfinderpro.feature.studio.StudioScreen
 import com.techwadh.stockfinderpro.feature.player.PreviewRequest
 import com.techwadh.stockfinderpro.feature.player.ClipPreview
@@ -34,6 +35,7 @@ fun StockFinderWorkspace(search: SearchSession, studio: com.techwadh.stockfinder
     var selectedName by rememberSaveable { mutableStateOf(Destination.EXPLORE.name) }
     val selected = Destination.restore(selectedName)
     val holder=rememberSaveableStateHolder()
+    val studioOverlay=remember{StudioOverlayHost()}
     val landscape=LocalConfiguration.current.screenWidthDp>LocalConfiguration.current.screenHeightDp
     BackHandler(enabled = selected != Destination.EXPLORE) { selectedName = Destination.EXPLORE.name }
     var preview by remember { mutableStateOf<PreviewRequest?>(null) }
@@ -90,7 +92,7 @@ fun StockFinderWorkspace(search: SearchSession, studio: com.techwadh.stockfinder
                 verticalArrangement = Arrangement.spacedBy(if(selected==Destination.LIBRARY||selected==Destination.TRANSFERS) 8.dp else 12.dp)) {
                 when (selected) {
                     Destination.EXPLORE -> Unit
-                    Destination.STUDIO -> StudioScreen(workspace=studio,openPreview={preview=it},openTransfers={selectedName=Destination.TRANSFERS.name})
+                    Destination.STUDIO -> StudioScreen(workspace=studio,openPreview={preview=it},openTransfers={selectedName=Destination.TRANSFERS.name},overlayHost=studioOverlay)
                     Destination.LIBRARY -> LibraryScreen(openPreview={preview=it}) { selectedName=Destination.TRANSFERS.name }
                     Destination.TRANSFERS -> TransferScreen()
                     Destination.SETTINGS -> SettingsScreen(mode, onThemeChange)
@@ -99,6 +101,7 @@ fun StockFinderWorkspace(search: SearchSession, studio: com.techwadh.stockfinder
             }
         }
     }
+    studioOverlay.content?.invoke()
     preview?.let { request ->
         ClipPreview(request.clip,localFile=request.localFile,
             onDownload=request.onDownload?.let { action -> { variant -> preview=null;action(variant) } },

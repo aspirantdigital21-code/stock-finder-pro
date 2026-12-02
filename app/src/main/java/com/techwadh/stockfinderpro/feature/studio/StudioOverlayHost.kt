@@ -1,0 +1,39 @@
+package com.techwadh.stockfinderpro.feature.studio
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+
+/** Root-hosted panel: uses the real activity bounds, not a platform dialog window. */
+class StudioOverlayHost {
+    var content by mutableStateOf<(@Composable () -> Unit)?>(null)
+}
+
+@Composable
+internal fun StudioPanel(title:String,backLabel:String,onBack:()->Unit,canClose:Boolean=true,
+    content:@Composable ColumnScope.()->Unit) {
+    BackHandler { if(canClose)onBack() }
+    Surface(Modifier.fillMaxSize().zIndex(9f),color=Color.Black.copy(alpha=0.58f)){
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(6.dp),
+            contentAlignment=Alignment.Center){
+            Surface(Modifier.widthIn(max=1000.dp).fillMaxWidth().fillMaxHeight(),
+                shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.surface){
+                Column(Modifier.fillMaxSize().padding(horizontal=12.dp,vertical=6.dp),
+                    verticalArrangement=Arrangement.spacedBy(4.dp)){
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                        Text(title,Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
+                        TextButton(enabled=canClose,onClick=onBack){Text(backLabel)}
+                    }
+                    HorizontalDivider()
+                    content()
+                }
+            }
+        }
+    }
+}

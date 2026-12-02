@@ -1,7 +1,5 @@
 package com.techwadh.stockfinderpro.feature.studio
 
-import android.content.Context
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -9,8 +7,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import java.io.File
@@ -19,13 +19,19 @@ import java.io.File
 fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
     val context=LocalContext.current.applicationContext
     val scope=rememberCoroutineScope()
-    var plan by remember{mutableStateOf<RenderInputs.Plan?>(null)}
+    var local by remember{mutableStateOf<RenderInputs.Plan?>(null)}
+    val prepared=remember{mutableStateMapOf<Int,PreparedScene>()}
+    val failures=remember{mutableStateMapOf<Int,String>()}
     var checking by remember{mutableStateOf(true)}
     var job by remember{mutableStateOf<Job?>(null)}
     var running by remember{mutableStateOf(false)}
+    var preparing by remember{mutableStateOf(false)}
     var saving by remember{mutableStateOf(false)}
     var progress by remember{mutableStateOf<Int?>(null)}
+    var active by remember{mutableIntStateOf(-1)}
+    var bytes by remember{mutableLongStateOf(0L)}
     var result by remember{mutableStateOf<File?>(null)}
+    var rendered by remember{mutableStateOf<List<RenderInputs.Segment>>(emptyList())}
     var message by remember{mutableStateOf("")}
     var ratio by remember{mutableStateOf("16:9")}
     var edge by remember{mutableIntStateOf(720)}
@@ -33,11 +39,17 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
     var mute by remember{mutableStateOf(true)}
     var approved by remember{mutableStateOf(false)}
     val folder=remember{File(context.cacheDir,"render_"+java.util.UUID.randomUUID()).apply{mkdirs()}}
-    DisposableEffect(folder){onDispose{folder.deleteRecursively()}}
+    val segmentEngine=remember(context){StudioSegmentEngine(context)}
+    DisposableEffect(folder){onDispose{job?.cancel();folder.deleteRecursively()}}
+    fun resetPrepared(){
+        prepared.values.forEach{it.segment.file.delete()}
+        prepared.clear();failures.clear()
+        message="Output settings changed. Prepare missing segments again."
+    }
     suspend fun checkInputs(){
         checking=true
-        try{plan=withContext(Dispatchers.IO){RenderInputs.plan(context,project)}}
-        catch(e:CancellationException){throw e}catch(_:Exception){message="Could not inspect local files"}
+        try{local=withContext(Dispatchers.IO){RenderInputs.plan(context,project)}}
+        catch(e:CancellationException){throw e}catch(_:Exception){local=null;message="Could not inspect local files. Recheck."}
         finally{checking=false}
     }
     LaunchedEffect(project){checkInputs()}
@@ -51,7 +63,7 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
                         val copied=(context.contentResolver.openOutputStream(uri,"w")?:error("No output stream")).use{out->file.inputStream().use{it.copyTo(out)}}
                         check(copied==file.length())
                     }
-                    message="MP4 exported. Save the credits separately."
+                    message="MP4 exported. Save credits separately."
                 }catch(e:CancellationException){throw e}catch(_:Exception){message="Export failed; retry with a new destination."}
                 finally{saving=false}
             }
@@ -65,13 +77,14 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
                     val report=buildString{
                         appendLine(StudioCodec.report(project))
                         appendLine("Rendered sources:")
-                        plan?.segments?.forEachIndexed{i,s->
-                            appendLine("Scene ${i+1}: ${s.record.title}")
-                            appendLine("Source: ${s.record.source}")
-                            appendLine("Creator: ${s.record.creator}")
-                            appendLine("License: ${s.record.license} ${s.record.licenseUrl}")
-                            appendLine("Credit: ${s.record.credit}")
-                            appendLine("Restrictions: ${s.record.restrictions}")
+                        rendered.forEachIndexed{i,s->
+                            appendLine("Scene "+(i+1)+": "+s.record.title)
+                            appendLine("Source: "+s.record.source)
+                            appendLine("Creator: "+s.record.creator)
+                            appendLine("License: "+s.record.license+" "+s.record.licenseUrl)
+                            appendLine("Credit: "+s.record.credit)
+                            appendLine("Restrictions: "+s.record.restrictions)
+                            appendLine("Source edit: "+StudioTimeline.seconds(project.scenes[i].sourceStartMs)+"–"+StudioTimeline.seconds(project.scenes[i].sourceStartMs+project.scenes[i].seconds*1000L)+"s")
                         }
                     }
                     withContext(Dispatchers.IO){(context.contentResolver.openOutputStream(uri,"w")?:error("No stream")).use{it.write(report.toByteArray(Charsets.UTF_8))}}
@@ -81,65 +94,140 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
             }
         }
     }
-    val busy=running||checking||saving
-    AlertDialog(onDismissRequest={if(!busy)onClose()},title={Text("Render storyboard")},text={
-        Column(Modifier.heightIn(max=520.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
-            Text("Local MP4 · H.264 · selected timeline ranges",style=MaterialTheme.typography.bodySmall)
-            if(checking)LinearProgressIndicator(Modifier.fillMaxWidth())
-            plan?.let{p->
-                Text("${p.segments.size}/${project.scenes.size} local scenes ready",style=MaterialTheme.typography.titleSmall)
-                p.issues.forEach{Text(it,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)}
-                if(p.issues.isNotEmpty())TextButton(enabled=!busy,onClick={scope.launch{checkInputs()}}){Text("Recheck downloads")}
+    val busy=running||preparing||checking||saving
+    val count=project.scenes.size
+    val ready=project.scenes.indices.count{local?.byScene?.containsKey(it)==true||prepared.containsKey(it)}
+    val allSelected=count>0&&project.scenes.all{it.clip!=null}&&project.scenes.sumOf{it.seconds}<=600
+    val currentSegments=project.scenes.indices.mapNotNull{local?.byScene?.get(it)?:prepared[it]?.segment}
+    val mixed=currentSegments.any{it.probe.audio}&&currentSegments.any{!it.probe.audio}
+    fun prepareMissing(){
+        if(busy||!approved||!allSelected)return
+        preparing=true;message="";progress=null
+        val (w,h)=RenderGeometry.size(edge,ratio)
+        job=scope.launch{
+            try{
+                checkInputs()
+                for(i in project.scenes.indices){
+                    ensureActive()
+                    if(local?.byScene?.containsKey(i)==true||prepared.containsKey(i))continue
+                    active=i;bytes=0;progress=null;failures.remove(i)
+                    try{
+                        val file=File(folder,"segment_"+i+".mp4")
+                        val item=segmentEngine.prepare(project.scenes[i],file,w,h,fill,mute){p,n->progress=p;bytes=n}
+                        prepared[i]=item
+                    }catch(e:TimeoutCancellationException){failures[i]="Preparation timed out. Retry."}
+                    catch(e:CancellationException){throw e}
+                    catch(e:Exception){failures[i]=(e.message?:"Preparation failed").take(100)}
+                }
+                message=if(failures.isEmpty())"Selected ranges are ready." else "Some ranges failed. Retry missing or download compatible originals manually."
+            }catch(e:CancellationException){message="Preparation cancelled. Ready ranges retained.";throw e}
+            finally{preparing=false;active=-1;job=null;progress=null}
+        }
+    }
+    fun render(){
+        if(busy||!approved||!allSelected||ready!=count||(!mute&&mixed))return
+        running=true;progress=null;message=""
+        val output=File(folder,"storyboard.mp4")
+        val (w,h)=RenderGeometry.size(edge,ratio)
+        job=scope.launch{
+            try{
+                val checked=withContext(Dispatchers.IO){RenderInputs.plan(context,project)}
+                local=checked
+                val inputs=project.scenes.indices.mapNotNull{checked.byScene[it]?:prepared[it]?.segment?.takeIf{s->s.file.isFile}}
+                check(inputs.size==count){"Some source ranges are missing; prepare again"}
+                check(folder.isDirectory&&folder.usableSpace>64L*1024*1024){"Insufficient free storage"}
+                output.delete()
+                renderMovie(context,inputs,output,w,h,fill,mute){progress=it}
+                val actual=withContext(Dispatchers.IO){RenderInputs.probe(output)}
+                check(RenderGeometry.durationValid(actual.durationMs,project.scenes.sumOf{it.seconds*1000L},count)){"Final timeline duration differs"}
+                rendered=inputs;result=output;message="Render complete. Save the MP4 before closing."
+            }catch(e:TimeoutCancellationException){message="Render timed out; partial output removed."}
+            catch(e:CancellationException){message="Render cancelled";throw e}
+            catch(e:Exception){message=e.message?.take(160)?:"Render failed"}
+            finally{if(result==null)output.delete();running=false;job=null}
+        }
+    }
+
+    StudioPanel("Prepare & render",if(result!=null)"Discard / back" else "Back",onClose,!busy){
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Text(ready.toString()+"/"+count+" scenes ready",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
+            TextButton(enabled=!busy&&result==null,onClick={scope.launch{checkInputs()}}){Text("Recheck")}
+        }
+        LinearProgressIndicator(progress={if(count==0)0f else ready.toFloat()/count},modifier=Modifier.fillMaxWidth())
+        if(!allSelected)Text("Select every scene. Maximum storyboard duration: 10 minutes.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+        val statusContent:@Composable ()->Unit={
+            Text("Source ranges",style=MaterialTheme.typography.titleSmall)
+            project.scenes.forEachIndexed{i,scene->
+                val item=prepared[i]
+                val status=when{
+                    local?.byScene?.containsKey(i)==true->"Local copy ready · reuse"
+                    item!=null->"Segment ready · "+(item.bytesRead/1048576.0).let{String.format(java.util.Locale.ROOT,"%.1f",it)}+" MiB read"
+                    active==i->"Preparing · "+(progress?.let{it.toString()+"%"}?:"connecting")+" · "+(bytes/1024)+" KiB read"
+                    failures.containsKey(i)->failures[i].orEmpty()
+                    scene.clip==null->"Select footage"
+                    else->"Needs selected range"
+                }
+                Surface(shape=MaterialTheme.shapes.medium,color=MaterialTheme.colorScheme.surfaceVariant){
+                    Column(Modifier.fillMaxWidth().padding(8.dp)){
+                        Text("Scene "+(i+1)+" · "+StudioTimeline.seconds(scene.sourceStartMs)+"–"+StudioTimeline.seconds(scene.sourceStartMs+scene.seconds*1000L)+"s",style=MaterialTheme.typography.titleSmall)
+                        scene.clip?.let{Text(it.title,maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelSmall)}
+                        Text(status,style=MaterialTheme.typography.bodySmall,color=if(failures.containsKey(i))MaterialTheme.colorScheme.error else if(item!=null||local?.byScene?.containsKey(i)==true)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
+        }
+        val optionsContent:@Composable ()->Unit={
+            Text("MP4 · H.264 · selected ranges",style=MaterialTheme.typography.titleSmall)
+            val editable=!busy&&result==null
             Text("Aspect ratio",style=MaterialTheme.typography.labelMedium)
             Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                listOf("16:9","9:16","1:1").forEach{v->FilterChip(selected=ratio==v,onClick={ratio=v},label={Text(v)},enabled=!busy&&result==null)}
+                listOf("16:9","9:16","1:1").forEach{v->FilterChip(selected=ratio==v,onClick={if(ratio!=v){ratio=v;resetPrepared()}},label={Text(v)},enabled=editable)}
             }
             Text("Resolution",style=MaterialTheme.typography.labelMedium)
             Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                listOf(480,720,1080).forEach{v->FilterChip(selected=edge==v,onClick={edge=v},label={Text(v.toString()+"p")},enabled=!busy&&result==null)}
+                listOf(480,720,1080).forEach{v->FilterChip(selected=edge==v,onClick={if(edge!=v){edge=v;resetPrepared()}},label={Text(v.toString()+"p")},enabled=editable)}
             }
             Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                FilterChip(selected=!fill,onClick={fill=false},label={Text("Fit")},enabled=!busy&&result==null)
-                FilterChip(selected=fill,onClick={fill=true},label={Text("Fill / crop")},enabled=!busy&&result==null)
-                FilterChip(selected=mute,onClick={mute=!mute},label={Text("Mute")},enabled=!busy&&result==null)
+                FilterChip(selected=!fill,onClick={if(fill){fill=false;resetPrepared()}},label={Text("Fit")},enabled=editable)
+                FilterChip(selected=fill,onClick={if(!fill){fill=true;resetPrepared()}},label={Text("Fill / crop")},enabled=editable)
+                FilterChip(selected=mute,onClick={mute=!mute;resetPrepared()},label={Text("Mute")},enabled=editable)
             }
-            val mixed=plan?.segments?.let{it.any{v->v.probe.audio}&&it.any{v->!v.probe.audio}}==true
-            if(mixed&&!mute)Text("Mixed audio tracks require Mute in this build.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.labelSmall)
-            Row{
-                Checkbox(checked=approved,onCheckedChange={approved=it},enabled=!busy&&result==null)
-                Text("I reviewed the footage and licenses and will export only permitted edits.",style=MaterialTheme.typography.bodySmall,modifier=Modifier.padding(top=12.dp))
+            if(mixed&&!mute)Text("Mixed audio tracks require Mute in this build.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+            Row(verticalAlignment=Alignment.CenterVertically){
+                Checkbox(checked=approved,onCheckedChange={approved=it},enabled=editable)
+                Text("I reviewed the footage and licenses and will export only permitted edits.",style=MaterialTheme.typography.bodySmall,modifier=Modifier.weight(1f))
             }
-            if(running){val p=progress;if(p==null)LinearProgressIndicator(Modifier.fillMaxWidth())else LinearProgressIndicator(progress={p/100f},modifier=Modifier.fillMaxWidth());Text(p?.let{"Rendering $it%"}?:"Preparing encoder…")}
-            if(saving)LinearProgressIndicator(Modifier.fillMaxWidth())
-            if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodySmall)
-            if(result!=null){
-                Text("Validated MP4 · ${result?.length()?.div(1024)} KiB",style=MaterialTheme.typography.titleSmall)
-                Button(enabled=!busy,onClick={saving=true;try{export.launch("StockFinder_storyboard.mp4")}finally{saving=false}},modifier=Modifier.fillMaxWidth()){Text("Save MP4")}
-                OutlinedButton(enabled=!busy,onClick={credits.launch("StockFinder_credits.txt")},modifier=Modifier.fillMaxWidth()){Text("Save credits")}
-            }else Button(enabled=!busy&&approved&&plan?.issues?.isEmpty()==true&&(!mixed||mute),onClick={
-                running=true;progress=null;message=""
-                val output=File(folder,"storyboard.mp4")
-                val (w,h)=RenderGeometry.size(edge,ratio)
-                job=scope.launch{
-                    try{
-                        val ready=withContext(Dispatchers.IO){RenderInputs.plan(context,project)}
-                        check(ready.issues.isEmpty()){ready.issues.joinToString("; ")}
-                        plan=ready
-                        check(folder.isDirectory&&folder.usableSpace>64L*1024*1024){"Insufficient free storage"}
-                        output.delete()
-                        renderMovie(context,ready.segments,output,w,h,fill,mute){progress=it}
-                        result=output;message="Render complete. Save the MP4 before closing."
-                    }catch(e:TimeoutCancellationException){message="Render timed out; partial output removed."}
-                    catch(e:CancellationException){message="Render cancelled";throw e}
-                    catch(e:Exception){message=e.message?.take(180)?:"Render failed"}
-                    finally{if(result==null)output.delete();running=false;job=null}
-                }
-            },modifier=Modifier.fillMaxWidth()){Text("Render MP4")}
-            Text("Keep Studio open during rendering. Originals are unchanged. Output is temporary until saved. No narration audio, subtitles burned in, or transitions in this build.",style=MaterialTheme.typography.labelSmall)
+            Text("Existing local copies are reused. Remote ranges are prepared temporarily; servers may send extra data. No automatic full-file download.",style=MaterialTheme.typography.bodySmall)
+            Text("Keep Studio open. Originals remain unchanged. No narration, transitions or burned-in subtitles in this build.",style=MaterialTheme.typography.labelSmall)
+            if(result!=null)Text("Validated MP4 · "+(result?.length()?.div(1024))+" KiB",style=MaterialTheme.typography.titleSmall)
         }
-    },confirmButton={
-        if(running)TextButton(onClick={job?.cancel()}){Text("Cancel render")}
-        else TextButton(enabled=!busy,onClick=onClose){Text(if(result!=null)"Close (discard temporary)" else "Back")}
-    })
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()){
+            if(maxWidth>=600.dp)Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)){statusContent()}
+                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)){optionsContent()}
+            }else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                optionsContent();HorizontalDivider();statusContent()
+            }
+        }
+        if(busy){
+            val p=progress
+            if(p==null)LinearProgressIndicator(Modifier.fillMaxWidth())else LinearProgressIndicator(progress={p/100f},modifier=Modifier.fillMaxWidth())
+            Text(when{preparing->"Preparing scene "+(active+1)+" / "+count;running->"Rendering "+(p?.let{it.toString()+"%"}?:"…");saving->"Saving…";else->"Checking local sources…"},style=MaterialTheme.typography.labelSmall)
+        }
+        if(message.isNotBlank())Text(message,maxLines=3,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodySmall)
+        HorizontalDivider()
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+            when{
+                running||preparing->OutlinedButton(onClick={job?.cancel()},modifier=Modifier.fillMaxWidth()){Text("Cancel")}
+                result!=null->{
+                    OutlinedButton(enabled=!busy,onClick={credits.launch("StockFinder_credits.txt")},modifier=Modifier.weight(1f)){Text("Save credits")}
+                    Button(enabled=!busy,onClick={export.launch("StockFinder_storyboard.mp4")},modifier=Modifier.weight(1f)){Text("Save MP4")}
+                }
+                ready<count->Button(enabled=!busy&&approved&&allSelected,onClick={prepareMissing()},modifier=Modifier.fillMaxWidth()){
+                    Text(if(failures.isEmpty())"Prepare "+(count-ready)+" missing ranges" else "Retry "+(count-ready)+" missing ranges")
+                }
+                else->Button(enabled=!busy&&approved&&allSelected&&(!mixed||mute),onClick={render()},modifier=Modifier.fillMaxWidth()){Text("Render MP4")}
+            }
+        }
+    }
 }
