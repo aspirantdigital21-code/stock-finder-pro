@@ -109,8 +109,8 @@ class SearchSession(context:Context,private val scope:CoroutineScope) {
                         if(page.reported!=null) lane.reported=page.reported
                         if(page.next==null) lane.finished=true
                         else if(page.next==lane.cursor) {
-                            failedPage=true
-                            notices=notices+"${lane.provider.label}: repeated cursor; retry page or refine keyword."
+                            lane.finished=true
+                            notices=notices+"${lane.provider.label}: repeated cursor; this lane stopped. Refine keyword for more results."
                         } else lane.cursor=page.next
                         if(page.cached) notices=notices+"Pixabay · cached response (24-hour policy)"
 

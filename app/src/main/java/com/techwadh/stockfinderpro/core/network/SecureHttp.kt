@@ -12,13 +12,7 @@ import kotlin.coroutines.resumeWithException
 data class ApiResponse(val status: Int, val body: JSONObject?, val headers: Headers)
 
 class SecureHttp {
-    private val client = OkHttpClient.Builder()
-        .followRedirects(false).followSslRedirects(false)
-        .retryOnConnectionFailure(false)
-        .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
-        .callTimeout(22, TimeUnit.SECONDS)
-        .build()
+
 
     suspend fun get(request: Request, host: String): ApiResponse {
         require(NetworkPolicy.allowed(request.url, host))
@@ -62,5 +56,14 @@ class SecureHttp {
         })
     }
 
-    private companion object { const val MAX_BYTES = 1024L * 1024 }
+    private companion object {
+        const val MAX_BYTES = 1024L * 1024
+        val client = OkHttpClient.Builder()
+        .followRedirects(false).followSslRedirects(false)
+        .retryOnConnectionFailure(false)
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .callTimeout(22, TimeUnit.SECONDS)
+        .build()
+    }
 }

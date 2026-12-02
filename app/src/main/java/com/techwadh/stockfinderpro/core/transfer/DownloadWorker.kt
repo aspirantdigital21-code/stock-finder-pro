@@ -111,6 +111,8 @@ class DownloadWorker(context:Context,params:WorkerParameters):Worker(context,par
             var done=offset
             var last=SystemClock.elapsedRealtime()
             var lastBytes=done
+            var checkedBytes=done
+            if(folder.usableSpace<TransferIoPolicy.requiredSpace(TransferPolicy.RESERVE)) throw IOException("Storage exhausted")
             FileOutputStream(part,offset>0).use { file ->
                 body.byteStream().use { input ->
                     val buffer=ByteArray(64*1024)
@@ -121,7 +123,10 @@ class DownloadWorker(context:Context,params:WorkerParameters):Worker(context,par
                         if(n==0) continue
                         done+=n
                         if(done>TransferPolicy.MAX_BYTES || (total>0 && done>total)) throw Invalid("Download exceeded expected size")
-                        if(folder.usableSpace<TransferPolicy.RESERVE) throw IOException("Storage exhausted")
+                        if(TransferIoPolicy.shouldCheck(done,checkedBytes)) {
+                            if(folder.usableSpace<TransferIoPolicy.requiredSpace(TransferPolicy.RESERVE)) throw IOException("Storage exhausted")
+                            checkedBytes=done
+                        }
                         file.write(buffer,0,n)
                         val now=SystemClock.elapsedRealtime()
                         if(now-last>=1000) {

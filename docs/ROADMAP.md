@@ -10,7 +10,7 @@ Integration: develop. Production: main only after explicit release approval. All
 | B025 | Compact local editor + visual-intent matching improvements | Section navigation, result-only export, required subject/action/context evidence, duration and weak-match review, no external AI API |
 | B026 | Live editor preview + storage and project hardening | Responsive inline playback, validated metadata backup/import copies, storage overview, safe references and expired-cache cleanup; media-byte backup/legacy migration separate |
 | B027 | Premium responsive UI / Settings | Sectioned settings, compact providers, theme tiles, storage dashboard, adaptive navigation and wide layouts, large text and device regression |
-| B028 | Performance and resilience | Bounded caches and retries, cancellation, lifecycle, memory/storage/network profiling |
+| B028 | Performance and resilience | Shared image/HTTP resources, lifecycle polling, bounded failed-thumbnail retries, download I/O, repeated-cursor handling; real-device memory/storage/network profiling pending |
 | B029 | Regression and release readiness | CI plus real-device test matrix, media integrity, migration, update without uninstall |
 | B030 | Release candidate | Explicit approval, signing/checksums, known limitations and device acceptance |
 

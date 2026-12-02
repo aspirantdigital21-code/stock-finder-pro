@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -70,9 +71,10 @@ internal fun InlineEditPreview(file:File,start:Long,end:Long,width:Int,height:In
         delay(180)
         if(end>start&&(player.currentPosition<start||player.currentPosition>=end||!player.isPlaying))player.seekTo(start)
     }
-    LaunchedEffect(player){
+    LaunchedEffect(player,lifecycle){
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED){
         while(true){
-            delay(100)
+            delay(if(player.isPlaying)100L else 500L)
             pos=player.currentPosition
             if(player.isPlaying&&latestEnd>latestStart&&pos>=latestEnd)player.seekTo(latestStart)
             if(player.playbackState==Player.STATE_ENDED&&player.playWhenReady&&latestEnd>latestStart){
@@ -80,6 +82,7 @@ internal fun InlineEditPreview(file:File,start:Long,end:Long,width:Int,height:In
             }
         }
     }
+        }
     Column(modifier,verticalArrangement=Arrangement.spacedBy(2.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Text(if(rendered)"Rendered MP4" else "Live edit preview",Modifier.weight(1f),style=MaterialTheme.typography.labelMedium)

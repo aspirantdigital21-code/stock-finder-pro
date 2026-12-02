@@ -3,6 +3,7 @@ package com.techwadh.stockfinderpro.core.search
 import android.content.Context
 import android.util.AtomicFile
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -39,7 +40,8 @@ class PixabayCache(context:Context) {
         }
         if(cached!=null) return@withLock cached to true
         val result=fetch()
-        withContext(Dispatchers.IO) {
+        // Once a successful response arrives, finish its bounded atomic write even if the UI cancels.
+        withContext(Dispatchers.IO+NonCancellable) {
             val bytes=result.toString().toByteArray(Charsets.UTF_8)
             check(bytes.size<=MAX_BYTES)
             val atomic=AtomicFile(file)

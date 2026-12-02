@@ -1,7 +1,7 @@
 # StockFinder Pro
 TechWadh Media Tools — Native Android Creative Media Studio.
 
-**Status: B027 premium adaptive workspace and settings, 0.27.0 (build 27).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection management, legacy migration and creative engines remain pending. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
+**Status: B028 performance and resilience, 0.28.0 (build 28).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection management, legacy migration and creative engines remain pending. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
 
 ## Build
 JDK 17, Android SDK 35, build tools 35.0.0, Gradle 8.9. Run:
@@ -53,3 +53,6 @@ Inline local video effects preview, portable project metadata backup/import copi
 
 ## B027
 Sectioned Settings, theme preview tiles, compact provider actions, storage dashboard, adaptive navigation rail and bounded wide-screen content. See docs/B027_RESPONSIVE_UI.md. CI and device acceptance required.
+
+## B028
+Shared Studio/Explore thumbnail loader and HTTP connection pools, lifecycle-aware playback polling, bounded failed-thumbnail retries, off-main batch ranking, atomic response-cache completion and less frequent download storage checks. See docs/B028_PERFORMANCE.md. Device profiling pending.

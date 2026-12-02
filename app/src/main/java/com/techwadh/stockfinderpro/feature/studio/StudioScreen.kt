@@ -14,10 +14,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.runtime.saveable.rememberSaveable
 import coil.ImageLoader
 import coil.compose.AsyncImage
-import coil.disk.DiskCache
 import coil.request.ImageRequest
-import com.techwadh.stockfinderpro.core.media.MediaClient
-import java.util.concurrent.TimeUnit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -35,7 +32,7 @@ import com.techwadh.stockfinderpro.feature.transfers.DownloadChoice
 import kotlinx.coroutines.*
 
 @Composable
-fun StudioScreen(workspace:StudioWorkspace,openPreview:(PreviewRequest)->Unit,openTransfers:()->Unit,overlayHost:StudioOverlayHost) {
+fun StudioScreen(workspace:StudioWorkspace,loader:ImageLoader,openPreview:(PreviewRequest)->Unit,openTransfers:()->Unit,overlayHost:StudioOverlayHost) {
     val context=LocalContext.current.applicationContext
     val project=workspace.project
     var managerOpen by remember{mutableStateOf(false)}
@@ -58,13 +55,6 @@ fun StudioScreen(workspace:StudioWorkspace,openPreview:(PreviewRequest)->Unit,op
     var showWeak by rememberSaveable{mutableStateOf(false)}
     var visible by rememberSaveable{mutableIntStateOf(8)}
     val engine=remember(providers){StudioSearchEngine(providers)}
-    val loader=remember(context){
-        ImageLoader.Builder(context)
-            .okHttpClient(MediaClient.create(thumbnails=true).newBuilder().callTimeout(18,TimeUnit.SECONDS).build())
-            .diskCache{DiskCache.Builder().directory(context.cacheDir.resolve("studio_thumbs")).maxSizeBytes(24L*1024*1024).build()}
-            .build()
-    }
-    DisposableEffect(loader){onDispose{loader.shutdown()}}
     var message by remember{mutableStateOf("")}
     var busy by remember{mutableStateOf(false)}
     var task by remember{mutableStateOf<Job?>(null)}
@@ -240,7 +230,7 @@ fun StudioScreen(workspace:StudioWorkspace,openPreview:(PreviewRequest)->Unit,op
                     if(q.isBlank()){batch[index]=emptyList();batchFailures[index]="Missing keyword";batchDone++;continue}
                     val initial=SceneSearch.start(q,VisualMatcher.queries(scene.text,q),filters.source,apiKey!=null)
                     val result=engine.next(initial,apiKey,filters){}
-                    batch[index]=VisualMatcher.rank(result.items,q,scene.seconds).filter{it.eligible}.take(8)
+                    batch[index]=withContext(Dispatchers.Default){VisualMatcher.rank(result.items,q,scene.seconds).filter{it.eligible}.take(8)}
                     if(result.notices.isNotEmpty())batchFailures[index]=result.notices.joinToString(" · ")
                     batchDone++
                 }
@@ -321,7 +311,7 @@ fun StudioScreen(workspace:StudioWorkspace,openPreview:(PreviewRequest)->Unit,op
                         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                             val provider=Provider.entries.firstOrNull{it.label==clip.provider}
                             val thumb=provider?.let{SearchPolicy.thumbnailUrl(clip.thumbnail.orEmpty(),it)}
-                            if(thumb!=null)AsyncImage(model=ImageRequest.Builder(context).data(thumb).build(),imageLoader=loader,contentDescription="Selected clip",modifier=Modifier.width(90.dp).aspectRatio(16f/9f),contentScale=ContentScale.Crop)
+                            if(thumb!=null)AsyncImage(model=remember(context,thumb){ImageRequest.Builder(context).data(thumb).crossfade(false).build()},imageLoader=loader,contentDescription="Selected clip",modifier=Modifier.width(90.dp).aspectRatio(16f/9f),contentScale=ContentScale.Crop)
                             Column(Modifier.weight(1f)){Text(clip.title,maxLines=2,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodySmall);Text(clip.license,style=MaterialTheme.typography.labelSmall)}
                         }
                         Text("Source IN "+StudioTimeline.seconds(scene.sourceStartMs)+"s · OUT "+StudioTimeline.seconds(scene.sourceStartMs+scene.seconds*1000L)+"s",style=MaterialTheme.typography.labelSmall)
@@ -458,7 +448,7 @@ private fun StudioCandidate(candidate:MatchCandidate,loader:ImageLoader,context:
         Column(Modifier.fillMaxWidth().padding(6.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
             Box(Modifier.fillMaxWidth().aspectRatio(16f/9f).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surface),contentAlignment=Alignment.Center) {
                 Text("Preview",style=MaterialTheme.typography.labelSmall)
-                if(clip.thumbnail!=null)AsyncImage(model=ImageRequest.Builder(context).data(clip.thumbnail).crossfade(true).build(),contentDescription="Footage thumbnail",imageLoader=loader,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
+                if(clip.thumbnail!=null)AsyncImage(model=remember(context,clip.thumbnail){ImageRequest.Builder(context).data(clip.thumbnail).crossfade(false).build()},contentDescription="Footage thumbnail",imageLoader=loader,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
             }
             Text(clip.title,style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis)
             Text(clip.provider.label+" · "+clip.duration.toInt()+"s",style=MaterialTheme.typography.labelSmall)

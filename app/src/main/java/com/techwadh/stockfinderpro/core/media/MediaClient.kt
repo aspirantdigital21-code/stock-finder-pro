@@ -9,7 +9,10 @@ import java.util.concurrent.TimeUnit
 object MediaClient {
     private const val AGENT = "StockFinderPro/0.6.0 (Android; contact: Aspirantdigital21@gmail.com)"
     // No API credentials on media traffic. Validate every request; follow only same-host HTTPS redirects.
-    fun create(thumbnails:Boolean=false): OkHttpClient = OkHttpClient.Builder()
+    private val videoClient by lazy { build(false) }
+    private val thumbnailClient by lazy { build(true) }
+    fun create(thumbnails:Boolean=false): OkHttpClient = if(thumbnails)thumbnailClient else videoClient
+    private fun build(thumbnails:Boolean):OkHttpClient = OkHttpClient.Builder()
         .followRedirects(false).followSslRedirects(false)
         .retryOnConnectionFailure(false)
         .connectTimeout(12,TimeUnit.SECONDS).readTimeout(20,TimeUnit.SECONDS)

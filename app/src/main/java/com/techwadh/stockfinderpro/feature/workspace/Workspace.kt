@@ -128,7 +128,7 @@ fun StockFinderWorkspace(search: SearchSession, studio: com.techwadh.stockfinder
                 verticalArrangement = Arrangement.spacedBy(if(selected==Destination.LIBRARY||selected==Destination.TRANSFERS) 8.dp else 12.dp)) {
                 when (selected) {
                     Destination.EXPLORE -> Unit
-                    Destination.STUDIO -> StudioScreen(workspace=studio,openPreview={preview=it},openTransfers={selectedName=Destination.TRANSFERS.name},overlayHost=studioOverlay)
+                    Destination.STUDIO -> StudioScreen(workspace=studio,loader=loader,openPreview={preview=it},openTransfers={selectedName=Destination.TRANSFERS.name},overlayHost=studioOverlay)
                     Destination.LIBRARY, Destination.TRANSFERS -> Unit
                     Destination.SETTINGS -> Unit
                 }

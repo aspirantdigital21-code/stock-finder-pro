@@ -32,6 +32,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -124,9 +125,10 @@ fun ClipPreview(clip:Footage,localFile:File?=null,onDownload:((Rendition)->Unit)
             player.release()
         }
     }
-    LaunchedEffect(player) {
+    LaunchedEffect(player,lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED){
         while(true) {
-            delay(if(trim==null)500L else 80L)
+            delay(if(trim!=null&&player.isPlaying)80L else 500L)
             positionMs=player.currentPosition
             durationMs=player.duration.takeIf{it>0}?:0L
             seekable=player.isCurrentMediaItemSeekable
@@ -134,6 +136,7 @@ fun ClipPreview(clip:Footage,localFile:File?=null,onDownload:((Rendition)->Unit)
                 player.pause();rangePlaying=false
             }
         }
+    }
     }
     LaunchedEffect(state,selected.url,error) {
         if(state==Player.STATE_BUFFERING && error==null) {
