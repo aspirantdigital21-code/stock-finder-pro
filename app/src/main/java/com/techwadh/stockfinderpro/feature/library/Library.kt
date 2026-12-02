@@ -117,7 +117,7 @@ fun LibraryScreen(openPreview:(PreviewRequest)->Unit,openEditor:(TransferRecord)
             if(!PreviewPolicy.compatibleMime(r.mime)) Text("Original archive · compatible copy available when supplied.",style=MaterialTheme.typography.labelSmall)
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 val playable=PreviewPolicy.compatibleMime(r.mime)
-                if(playable) Button(onClick={openPreview(PreviewRequest(r.asFootage(),localFile=store.video(r)))}){Text("Play offline")}
+                if(playable) Button(onClick={openPreview(PreviewRequest(r.asFootage(),localFile=store.video(r)))},modifier=Modifier.weight(1.35f),contentPadding=PaddingValues(horizontal=4.dp,vertical=8.dp)){Text("Play offline",maxLines=1,style=MaterialTheme.typography.labelMedium)}
                 else if(r.provider==Provider.WIKIMEDIA) Button(enabled=!repairBusy,onClick={
                     val existing=records.firstOrNull{it.provider==r.provider&&it.clipId==r.clipId&&PreviewPolicy.compatibleMime(it.mime)}
                     if(existing!=null) openPreview(PreviewRequest(existing.asFootage(),localFile=store.video(existing)))
@@ -134,8 +134,8 @@ fun LibraryScreen(openPreview:(PreviewRequest)->Unit,openEditor:(TransferRecord)
                     }
                 }){Text("Playable copy")}
                 else Text("Archive format",style=MaterialTheme.typography.bodySmall)
-                OutlinedButton(onClick={credits=r.id}){Text("Credits")}
-                if(playable) TextButton(onClick={openEditor(r)},contentPadding=PaddingValues(4.dp)){Text("Edit")}
+                OutlinedButton(onClick={credits=r.id},modifier=if(playable)Modifier.weight(1f) else Modifier,contentPadding=PaddingValues(horizontal=4.dp,vertical=8.dp)){Text("Credits",maxLines=1,style=MaterialTheme.typography.labelMedium)}
+                if(playable) TextButton(onClick={openEditor(r)},modifier=Modifier.weight(0.7f),contentPadding=PaddingValues(4.dp)){Text("Edit",maxLines=1)}
             }
         }
     }
