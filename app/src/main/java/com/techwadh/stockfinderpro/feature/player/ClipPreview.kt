@@ -48,7 +48,7 @@ fun ClipPreview(clip:Footage,localFile:File?=null,onDownload:(()->Unit)?=null,on
             text={Text("No supported MP4 or WebM rendition was provided. Open the source page to view this video.")},
             confirmButton={TextButton(onClick={
                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(clip.sourceUrl))) }
-            }){Text("Open source")}},dismissButton={TextButton(onClick=onClose,colors=controls){Text("Close")}})
+            }){Text("Open source")}},dismissButton={TextButton(onClick=onClose){Text("Close")}})
         return
     }
     var selectedUrl by rememberSaveable(clip.key) { mutableStateOf(requireNotNull(PreviewPolicy.initial(options)).url) }
@@ -119,7 +119,7 @@ fun ClipPreview(clip:Footage,localFile:File?=null,onDownload:(()->Unit)?=null,on
             Column((if(expanded) Modifier.fillMaxSize() else Modifier.fillMaxWidth()).safeDrawingPadding().padding(if(expanded) 6.dp else 12.dp)) {
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                     Text(if(expanded) "Fullscreen preview" else "Video preview",style=MaterialTheme.typography.titleMedium)
-                    TextButton(onClick=onClose){Text("Close")}
+                    TextButton(onClick=onClose,colors=controls){Text("Close")}
                 }
                 if(!expanded) Text(clip.title,style=MaterialTheme.typography.bodyMedium,maxLines=2)
                 AndroidView(factory={ctx -> PlayerView(ctx).apply {
@@ -134,7 +134,7 @@ fun ClipPreview(clip:Footage,localFile:File?=null,onDownload:(()->Unit)?=null,on
                 if(state==Player.STATE_BUFFERING && error==null) LinearProgressIndicator(Modifier.fillMaxWidth())
                 error?.let { message ->
                     Text(message,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
-                    TextButton(onClick={prepare(player.currentPosition)}){Text("Retry")}
+                    TextButton(onClick={prepare(player.currentPosition)},colors=controls){Text("Retry")}
                 }
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                     Box {

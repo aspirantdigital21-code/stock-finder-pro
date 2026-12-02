@@ -71,7 +71,7 @@ internal object SnapshotCodec {
 internal class SnapshotStore(context:Context) {
     private val file=AtomicFile(File(context.applicationContext.filesDir,"last_search_v1.json"))
     fun read():SearchSnapshot?=runCatching {
-        if(!file.baseFile.exists()) return null
+        if(!file.baseFile.exists()) return@runCatching null
         check(file.baseFile.length()<=MAX_BYTES)
         SnapshotCodec.decode(file.readFully().toString(Charsets.UTF_8))
     }.getOrNull()
