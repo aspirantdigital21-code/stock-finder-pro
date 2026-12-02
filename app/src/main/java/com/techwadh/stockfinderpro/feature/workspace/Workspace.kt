@@ -2,6 +2,12 @@ package com.techwadh.stockfinderpro.feature.workspace
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import com.techwadh.stockfinderpro.feature.settings.ApiSettings
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -34,18 +40,28 @@ fun StockFinderWorkspace(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
             }
         },
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
-                Destination.entries.forEach { destination ->
-                    val active = selected == destination
-                    NavigationBarItem(
-                        selected = active,
-                        onClick = { selectedName = destination.name },
-                        icon = { DestinationGlyph(destination, if (active) MaterialTheme.colorScheme.onPrimaryContainer
-                            else MaterialTheme.colorScheme.onSurfaceVariant) },
-                        label = { Text(destination.label, maxLines = 1) },
-                        alwaysShowLabel = true,
-                        colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer)
-                    )
+            Surface(color = MaterialTheme.colorScheme.surface) {
+                Row(Modifier.fillMaxWidth().navigationBarsPadding()
+                    .padding(horizontal = 4.dp, vertical = 4.dp).selectableGroup(),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Destination.entries.forEach { destination ->
+                        val active = selected == destination
+                        Column(Modifier.weight(1f).heightIn(min = 60.dp)
+                            .selectable(selected = active, role = Role.Tab, onClick = { selectedName = destination.name }),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center) {
+                            Surface(shape = RoundedCornerShape(20.dp),
+                                color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface) {
+                                Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+                                    DestinationGlyph(destination, if (active) MaterialTheme.colorScheme.onPrimaryContainer
+                                        else MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                            Text(destination.label, style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                 }
             }
         }
@@ -73,17 +89,17 @@ private fun ExploreScreen(openStudio: () -> Unit) {
         Text("CREATIVE WORKSPACE", color = MaterialTheme.colorScheme.primary,
             style = MaterialTheme.typography.labelMedium)
         Text("Find your next visual.", style = MaterialTheme.typography.headlineMedium)
-        Text("Three footage providers. One creative workflow. Search will be enabled after the API engine is integrated.",
+        Text("Three footage providers. One creative workflow. Test provider connections in Settings. Search arrives in the next phase.",
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Button(onClick = openStudio) { Text("Explore Studio") }
     }
     Text("Footage sources", style = MaterialTheme.typography.titleMedium)
     WorkspaceCard {
-        PlannedRow("Wikimedia Commons", "Open-license media · integration pending")
+        PlannedRow("Wikimedia Commons", "Open-license media · connection test available")
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        PlannedRow("Pixabay", "Video API · integration pending")
+        PlannedRow("Pixabay", "Video API · connection test available")
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        PlannedRow("Pexels", "Permitted creative scenes · integration pending")
+        PlannedRow("Pexels", "Permitted creative scenes · connection test available")
     }
     EmptyWorkspace(Destination.EXPLORE, "Your gallery starts here", "No sample footage is shown. Live search and filters arrive with the search engine.")
 }
@@ -125,24 +141,25 @@ private fun TransferScreen() {
 private fun SettingsScreen(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
     Text("Appearance", style = MaterialTheme.typography.titleMedium)
     WorkspaceCard {
-        ThemeMode.entries.forEach { option ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(selected = mode == option, onClick = { onThemeChange(option) })
-                Text(option.label, style = MaterialTheme.typography.bodyLarge)
+        var expanded by remember { mutableStateOf(false) }
+        Box {
+            OutlinedButton(onClick = { expanded = true }) { Text("Theme: " + mode.label) }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                ThemeMode.entries.forEach { option ->
+                    DropdownMenuItem(text = { Text(option.label) }, onClick = {
+                        onThemeChange(option); expanded = false
+                    })
+                }
             }
         }
         Text("Theme is saved on this device.", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    Text("Connections", style = MaterialTheme.typography.titleMedium)
-    WorkspaceCard {
-        PlannedRow("API settings", "Secure credentials and connection diagnostics arrive in the next phase.")
-        PlannedRow("Storage", "No storage access is requested by the UI foundation.")
-    }
+    ApiSettings()
     WorkspaceCard {
         Text("StockFinder Pro", style = MaterialTheme.typography.titleMedium)
         Text("Version ${BuildConfig.VERSION_NAME} · Build ${BuildConfig.VERSION_CODE}")
-        Text("Native UI foundation · Development preview",
+        Text("API diagnostics · Development preview",
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }
 }

@@ -1,7 +1,7 @@
 # StockFinder Pro
 TechWadh Media Tools — Native Android Creative Media Studio.
 
-**Status: Phase 2 UI foundation, 0.2.0 (build 2).** This is not a working stock-footage client yet. Five tabs and persistent theme selection are implemented; media engines remain pending. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
+**Status: Phase 3A API diagnostics, 0.3.0 (build 3).** This is not a working stock-footage client yet. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; search and media engines remain pending. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
 
 ## Build
 JDK 17, Android SDK 35, build tools 35.0.0, Gradle 8.9. Run:
