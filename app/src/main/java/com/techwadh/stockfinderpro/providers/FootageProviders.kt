@@ -108,7 +108,7 @@ class FootageProviders(private val http:SecureHttp,private val cache:PixabayCach
                 if(it.optJSONArray("hits")==null || !it.has("totalHits")) throw ProviderFailure("Unexpected response format")
             }
         }
-        } catch(_:PixabayCacheFullException) { throw ProviderFailure("24-hour cache capacity reached; retry after cached entries expire") }
+        } catch(_:PixabayCacheFullException) { throw ProviderFailure("Not enough free device storage for a new cached response. Free at least 17 MiB and retry. Existing cached searches still work.") }
         val hits=body.optJSONArray("hits") ?: throw ProviderFailure("Unexpected response format")
         val results=buildList {
             for(i in 0 until hits.length()) {

@@ -38,7 +38,7 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 
 @Composable
-fun LibraryScreen(catalog:MediaCatalog,modifier:Modifier=Modifier,openPreview:(PreviewRequest)->Unit,openEditor:(TransferRecord)->Unit,openTransfers:()->Unit) {
+fun LibraryScreen(catalog:MediaCatalog,modifier:Modifier=Modifier,openPreview:(PreviewRequest)->Unit,openEditor:(TransferRecord)->Unit,openMerge:(List<TransferRecord>)->Unit,openTransfers:()->Unit) {
     val context=LocalContext.current.applicationContext
     val store=catalog.store
     val snapshot=catalog.snapshot
@@ -71,6 +71,7 @@ fun LibraryScreen(catalog:MediaCatalog,modifier:Modifier=Modifier,openPreview:(P
     LazyColumn(modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=20.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         item("library-header") { Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
     Text("Saved footage",style=MaterialTheme.typography.titleLarge)
+    OutlinedButton(enabled=records.count{PreviewPolicy.compatibleMime(it.mime)}>=2,onClick={openMerge(records.filter{PreviewPolicy.compatibleMime(it.mime)})},modifier=Modifier.fillMaxWidth()){Text("Merge clips / audio")}
     Text("${records.size} clips · "+String.format(Locale.US,"%.1f MiB",bytes/1048576.0),style=MaterialTheme.typography.bodySmall)
     OutlinedTextField(value=query,onValueChange={query=it.take(100)},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Find downloaded clips")})
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {

@@ -10,8 +10,7 @@ import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 
-// Successful identical requests remain cached for 24 hours; refuse new requests
-// when the bounded cache is full instead of evicting still-fresh responses.
+// Retain fresh API responses; only actual available disk space limits new requests.
 class PixabayCacheFullException:Exception()
 
 class PixabayCache(context:Context) {
@@ -22,14 +21,19 @@ class PixabayCache(context:Context) {
         val cached=withContext(Dispatchers.IO) {
             check(dir.isDirectory || dir.mkdirs())
             val now=System.currentTimeMillis()
-            val files=dir.listFiles()?.filter { it.name.endsWith(".json") }.orEmpty()
-            files.filter { now-it.lastModified() >= TTL }.forEach { it.delete() }
+            // Throttle expiry sweeps; never evict a still-fresh response.
+            if(now-lastSweep>=60_000L || now<lastSweep) {
+                dir.listFiles()?.filter { it.name.endsWith(".json") && now-it.lastModified()>=TTL }?.forEach { it.delete() }
+                lastSweep=now
+            }
             if(file.isFile && now-file.lastModified() < TTL) {
                 check(file.length() <= MAX_BYTES)
                 JSONObject(AtomicFile(file).readFully().toString(Charsets.UTF_8))
             } else {
-                val retained=files.filter { it.exists() }
-                if(!PixabayCachePolicy.canStore(retained.size,retained.sumOf { it.length() },dir.usableSpace)) throw PixabayCacheFullException()
+                if(!PixabayCachePolicy.canStore(dir.usableSpace)) {
+                    dir.listFiles()?.filter { it.name.endsWith(".json") && now-it.lastModified()>=TTL }?.forEach { it.delete() }
+                    if(!PixabayCachePolicy.canStore(dir.usableSpace)) throw PixabayCacheFullException()
+                }
                 null
             }
         }
@@ -47,8 +51,8 @@ class PixabayCache(context:Context) {
     }
     companion object {
         const val TTL=24L*60*60*1000
-        const val MAX_ENTRIES=PixabayCachePolicy.MAX_ENTRIES
         const val MAX_BYTES=1024L*1024
         private val lock=Mutex()
+        private var lastSweep=0L
     }
 }

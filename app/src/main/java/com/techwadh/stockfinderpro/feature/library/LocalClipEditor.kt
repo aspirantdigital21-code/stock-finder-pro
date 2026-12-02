@@ -39,6 +39,11 @@ internal fun LocalClipEditor(record: TransferRecord, onClose: () -> Unit) {
     var ratio by remember { mutableStateOf("16:9") }
     var edge by remember { mutableIntStateOf(720) }
     var fill by remember { mutableStateOf(false) }
+    var rotation by remember { mutableIntStateOf(0) }
+    var mirror by remember { mutableStateOf(false) }
+    var customSize by remember { mutableStateOf(false) }
+    var customWidth by remember { mutableStateOf("1280") }
+    var customHeight by remember { mutableStateOf("720") }
     var mute by remember { mutableStateOf(true) }
     var quality by remember { mutableStateOf(CompressionPolicy.Mode.AUTO) }
     var customKbps by remember { mutableStateOf("2500") }
@@ -85,7 +90,9 @@ internal fun LocalClipEditor(record: TransferRecord, onClose: () -> Unit) {
     val valid = LocalEditPolicy.valid(begin, finish, input?.durationMs ?: 0L)
     val busy = checking || running || saving
     val editable = !busy && result == null
-    val dimensions = RenderGeometry.size(edge, ratio)
+    val custom=AdvancedEditPolicy.dimensions(customWidth,customHeight)
+    val geometryValid=!customSize||custom!=null
+    val dimensions=if(customSize&&custom!=null)custom else RenderGeometry.size(edge,ratio)
     val bitrate = CompressionPolicy.bitrate(quality, edge, customKbps)
     val qualityValid = quality == CompressionPolicy.Mode.AUTO || bitrate != null
     val duration = if(valid) requireNotNull(finish)-requireNotNull(begin) else 0L
@@ -124,7 +131,7 @@ internal fun LocalClipEditor(record: TransferRecord, onClose: () -> Unit) {
                         "Creator: "+record.creator,"Source: "+record.source,"License: "+record.license+" "+record.licenseUrl,
                         "Credit: "+record.credit,"Restrictions: "+record.restrictions,
                         "Changes: trim "+start+"–"+end+"s; "+ratio+"; "+dimensions.first+"x"+dimensions.second+
-                            "; "+(if(fill)"center crop" else "fit")+"; "+(if(mute)"muted" else "audio retained"),
+                            "; "+(if(fill)"center crop" else "fit")+"; "+(if(mute)"muted" else "audio retained")+"; rotation "+rotation+" CCW; mirror "+mirror,
                         "Requested video bitrate: "+(bitrate?.let{bitrateLabel(it.toLong())}?:"Automatic"),
                         "Output bytes: "+resultBytes,
                         "Actual total average bitrate: "+bitrateLabel(CompressionPolicy.averageBitrate(resultBytes,result?.durationMs?:0L))).joinToString("\n")
@@ -141,7 +148,7 @@ internal fun LocalClipEditor(record: TransferRecord, onClose: () -> Unit) {
     fun render() {
         val from = begin ?: return
         val to = finish ?: return
-        if (!editable || !approved || !valid || !qualityValid) return
+        if (!editable || !approved || !valid || !qualityValid || !geometryValid) return
         running = true
         progress = null
         message = ""
@@ -156,7 +163,7 @@ internal fun LocalClipEditor(record: TransferRecord, onClose: () -> Unit) {
                 }
                 check(LocalEditPolicy.valid(from,to,actual.durationMs)) { "Source range changed" }
                 renderMovie(context,listOf(RenderInputs.Segment(source,record,from,to,actual)),output,
-                    dimensions.first,dimensions.second,fill,mute,videoBitrate=bitrate){ progress = it }
+                    dimensions.first,dimensions.second,fill,mute,videoBitrate=bitrate,rotation=rotation,mirror=mirror){ progress = it }
                 val (probe,bytes) = withContext(Dispatchers.IO) { RenderInputs.probe(output) to output.length() }
                 resultBytes = bytes
                 result = probe
@@ -196,7 +203,23 @@ internal fun LocalClipEditor(record: TransferRecord, onClose: () -> Unit) {
                 FilterChip(fill,{fill=true},{Text("Crop")},enabled=editable)
                 FilterChip(mute,{mute=!mute},{Text("Mute")},enabled=editable)
             }
-            Text("${dimensions.first}×${dimensions.second} · "+(if(mute)"No audio" else "Keep source audio if present"),style=MaterialTheme.typography.labelMedium)
+            Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                FilterChip(customSize,{customSize=!customSize},{Text("Custom size")},enabled=editable)
+                FilterChip(mirror,{mirror=!mirror},{Text("Mirror")},enabled=editable)
+            }
+            if(customSize) {
+                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(customWidth,{customWidth=it.take(4)},Modifier.weight(1f),enabled=editable,singleLine=true,label={Text("Width")},isError=!geometryValid)
+                    OutlinedTextField(customHeight,{customHeight=it.take(4)},Modifier.weight(1f),enabled=editable,singleLine=true,label={Text("Height")},isError=!geometryValid)
+                }
+                Text("Even 240–1920 px; maximum 2,073,600 pixels. Bitrate presets still use selected quality tier.",style=MaterialTheme.typography.labelSmall)
+            }
+            Text("Rotate counterclockwise",style=MaterialTheme.typography.labelMedium)
+            Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                listOf(0,90,180,270).forEach { v -> FilterChip(rotation==v,{rotation=v},{Text(v.toString()+"°")},enabled=editable) }
+            }
+            Text(if(geometryValid)"${dimensions.first}×${dimensions.second} · "+(if(mute)"No audio" else "Keep source audio if present") else "Invalid output dimensions",style=MaterialTheme.typography.labelMedium)
+            Text("MP4/H.264 output only; unsupported codecs may fail on this device. Preview rendered result before saving.",style=MaterialTheme.typography.labelSmall)
             HorizontalDivider()
             Text("Compression · video bitrate",style=MaterialTheme.typography.titleMedium)
             listOf(listOf(CompressionPolicy.Mode.AUTO,CompressionPolicy.Mode.SMALL,CompressionPolicy.Mode.BALANCED),listOf(CompressionPolicy.Mode.HIGH,CompressionPolicy.Mode.CUSTOM)).forEach { modes ->
@@ -237,7 +260,7 @@ internal fun LocalClipEditor(record: TransferRecord, onClose: () -> Unit) {
                 OutlinedButton(enabled=!busy,onClick={saveCredits.launch("StockFinder_edit_credits.txt")},modifier=Modifier.weight(1f)){Text("Save credits")}
                 Button(enabled=!busy,onClick={saveVideo.launch("StockFinder_edit.mp4")},modifier=Modifier.weight(1f)){Text("Save MP4")}
             }
-            else -> Button(enabled=editable&&approved&&valid&&qualityValid,onClick={render()},modifier=Modifier.fillMaxWidth()){Text("Render MP4")}
+            else -> Button(enabled=editable&&approved&&valid&&qualityValid&&geometryValid,onClick={render()},modifier=Modifier.fillMaxWidth()){Text("Render MP4")}
         }
     }
     if(preview){

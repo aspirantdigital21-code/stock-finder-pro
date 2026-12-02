@@ -1,0 +1,7 @@
+# B024 local creative editing and cache follow-up
+
+B023 CI passed but tester reported the previous cache message again; screenshot also resembles B022 gallery footer. Installed version was not confirmed. Display version in workspace header. No artificial entry/aggregate byte cap; retain existing response files and 24-hour expiry. New requests require actual free space (17 MiB) and retain 1 MiB response bound. Expired files cleaned periodically; no fresh-cache eviction or provider policy bypass.
+
+Library > Edit: horizontal mirror then counterclockwise rotation then presentation; even custom dimensions 240–1920 each, at most 1920x1080 pixels; default geometry and Studio calls unchanged. MP4 H.264/AAC only; no claim of arbitrary codecs or live transformed preview.
+
+Library > Merge clips / audio: 2–12 verified local MP4/WebM clips, ordered ranges, 1–600 seconds per clip, max 600 seconds total. Fit/crop and 480/720/1080 short edge, muted originals by default. Optional user-selected audio-only document replaces originals and loops/trims to video length. Mixed original audio presence requires mute. No simultaneous mixing, transitions or multi-track timeline. Temporary output validated for dimensions/duration/audio, then preview and export with separate credits; no original mutation. No new permissions. Test audio loop/trim, rotated files, cancellation, storage, original preservation, existing B022/B023 and Studio behavior on device. CI and device acceptance pending.
