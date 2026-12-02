@@ -2,6 +2,8 @@ package com.techwadh.stockfinderpro.core.transfer
 
 import android.content.Context
 import android.os.SystemClock
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
@@ -49,6 +51,7 @@ class DownloadWorker(context:Context,params:WorkerParameters):Worker(context,par
     }
 
     private fun download(r:TransferRecord,folder:File):Result {
+        val exact=TransferPolicy.requiresExactMetadataSize(r.provider)
         val part=File(folder,"video.part")
         val etagFile=File(folder,"etag.txt")
         // Recover a complete staging file after a previous interrupted commit.
@@ -60,7 +63,7 @@ class DownloadWorker(context:Context,params:WorkerParameters):Worker(context,par
         marker.delete()
         var offset=part.takeIf { it.isFile }?.length() ?: 0L
         var etag=if(offset>0 && etagFile.isFile && etagFile.length()<=512) TransferPolicy.strongEtag(etagFile.readText()) else null
-        if(offset>TransferPolicy.MAX_BYTES || etag==null || (r.bytes>0 && offset>=r.bytes)) {
+        if(offset>TransferPolicy.MAX_BYTES || etag==null || (exact && r.bytes>0 && offset>=r.bytes)) {
             if(part.exists() && !part.delete()) throw IOException("Cannot reset partial")
             etagFile.delete();offset=0;etag=null
         }
@@ -97,9 +100,9 @@ class DownloadWorker(context:Context,params:WorkerParameters):Worker(context,par
                 if(part.exists() && !part.delete()) throw IOException("Cannot replace partial")
                 etagFile.delete()
             }
-            if(total>TransferPolicy.MAX_BYTES || (total>0 && r.bytes>0 && total!=r.bytes))
-                throw Invalid("File size differs from source metadata or limit")
-            if(total==0L) total=r.bytes.coerceAtLeast(0)
+            if(total>TransferPolicy.MAX_BYTES) throw Invalid("Server file exceeds download limit")
+            if(exact && total>0 && r.bytes>0 && total!=r.bytes) throw Invalid("Source byte count mismatch")
+            if(total==0L && exact) total=r.bytes.coerceAtLeast(0)
             if(incoming!=null) store.write(etagFile,incoming.toByteArray(Charsets.UTF_8))
             else etagFile.delete()
             val contentType=response.header("Content-Type").orEmpty().lowercase()
@@ -131,12 +134,14 @@ class DownloadWorker(context:Context,params:WorkerParameters):Worker(context,par
                 file.fd.sync()
             }
             if(total>0 && done!=total) throw IOException("Incomplete transfer")
-            if(r.bytes>0 && done!=r.bytes) throw Invalid("Source byte count mismatch")
+            if(!TransferPolicy.sizeAccepted(r.provider,r.bytes,done)) throw Invalid("Source byte count mismatch or file limit")
+            if(r.provider==Provider.PIXABAY && total<=0) throw Invalid("Missing authoritative server file length")
         }
         if(isStopped) throw IOException("Cancelled")
         val head=ByteArray(12)
         val count=FileInputStream(part).use { it.read(head) }
         if(count<4 || !TransferPolicy.signature(head.copyOf(count),r.extension)) throw Invalid("Video signature mismatch")
+        if(r.provider==Provider.PIXABAY && !validVideoTrack(part,r)) throw Invalid("Downloaded MP4 video track or dimensions invalid")
         val digest=MessageDigest.getInstance("SHA-1")
         FileInputStream(part).use { input ->
             val buffer=ByteArray(64*1024)
@@ -150,24 +155,39 @@ class DownloadWorker(context:Context,params:WorkerParameters):Worker(context,par
         val sha=TransferPolicy.hex(digest.digest())
         if(!TransferPolicy.validHash(r.sha1,sha)) throw Invalid("SHA-1 mismatch")
         val size=part.length()
-        val integrity=if(r.sha1.isNullOrBlank()) "Container signature and byte count (when known); locally computed SHA-1" else "Provider SHA-1 matched"
+        val integrity=if(r.provider==Provider.PIXABAY) "HTTP length and MP4 video track checked; local SHA-1 (no provider hash)" else if(r.sha1.isNullOrBlank()) "Container signature and byte count (when known); locally computed SHA-1" else "Provider SHA-1 matched"
         val credits=buildString {
             appendLine(r.title);appendLine("Creator: "+r.creator);appendLine("Provider: "+r.provider.label)
             appendLine("Source: "+r.source);appendLine("License: "+r.license);appendLine("License URL: "+r.licenseUrl)
             appendLine("Credit: "+r.credit);appendLine("Restrictions: "+r.restrictions)
             appendLine("Rendition: ${r.width}×${r.height}");appendLine("SHA-1: $sha")
-            appendLine("Integrity: $integrity");appendLine("Review the source license and rights before reuse.")
+            appendLine("Integrity: $integrity");appendLine("API estimated bytes: ${r.bytes}; saved bytes: $size");appendLine("Review the source license and rights before reuse.")
         }
         store.write(store.credits(r),credits.toByteArray(Charsets.UTF_8))
         store.write(File(folder,"license.json"),JSONObject().put("title",r.title).put("creator",r.creator)
             .put("provider",r.provider.name).put("source",r.source).put("license",r.license)
             .put("licenseUrl",r.licenseUrl).put("credit",r.credit).put("restrictions",r.restrictions)
-            .put("sha1",sha).put("integrity",integrity).put("bytes",size).toString().toByteArray(Charsets.UTF_8))
+            .put("sha1",sha).put("integrity",integrity).put("reportedBytes",r.bytes).put("bytes",size).toString().toByteArray(Charsets.UTF_8))
         if(isStopped) throw IOException("Cancelled")
         if(!part.renameTo(final)) throw IOException("Cannot publish verified file")
         store.write(marker,JSONObject().put("sha1",sha).put("bytes",size).put("integrity",integrity)
             .toString().toByteArray(Charsets.UTF_8))
         etagFile.delete()
         return Result.success(workDataOf("message" to integrity,"done" to size))
+    }
+    private fun validVideoTrack(file:File,r:TransferRecord):Boolean {
+        val extractor=MediaExtractor()
+        return try {
+            extractor.setDataSource(file.absolutePath)
+            (0 until extractor.trackCount).any { i ->
+                val f=extractor.getTrackFormat(i)
+                if(f.getString(MediaFormat.KEY_MIME)?.startsWith("video/")!=true) false
+                else {
+                    val width=f.getInteger(MediaFormat.KEY_WIDTH)
+                    val height=f.getInteger(MediaFormat.KEY_HEIGHT)
+                    (r.width<=0||r.height<=0) || (width==r.width&&height==r.height) || (width==r.height&&height==r.width)
+                }
+            }
+        } catch(_:Exception){false} finally {extractor.release()}
     }
 }

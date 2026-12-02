@@ -21,6 +21,9 @@ object TransferPolicy {
         clip.provider!=Provider.PEXELS && SearchPolicy.mediaUrl(it.url,clip.provider)!=null &&
             extension(it.mime)!=null && it.bytes<=MAX_BYTES
     }.distinctBy { it.url }.sortedBy { it.width.toLong()*it.height }
+    fun requiresExactMetadataSize(provider:Provider)=provider!=Provider.PIXABAY
+    fun sizeAccepted(provider:Provider,reported:Long,received:Long):Boolean =
+        received in 1..MAX_BYTES && (!requiresExactMetadataSize(provider)||reported<=0||reported==received)
     fun strongEtag(value:String?)=value?.takeIf { it.length in 2..512 && it.startsWith('"') && it.endsWith('"') &&
         it.none { c -> c.isISOControl() } }
     data class Range(val start:Long,val end:Long,val total:Long)

@@ -8,6 +8,9 @@ import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,11 +44,17 @@ fun Explore(session:SearchSession,modifier:Modifier=Modifier,openTransfers:()->U
             .build()
     }
     DisposableEffect(loader) { onDispose { loader.shutdown() } }
-    var filtersOpen by remember { mutableStateOf(false) }
-    var detail by remember { mutableStateOf<Footage?>(null) }
-    var preview by remember { mutableStateOf<Footage?>(null) }
-    var download by remember { mutableStateOf<Footage?>(null) }
-    var compact by remember { mutableStateOf(true) }
+    var filtersOpen by rememberSaveable { mutableStateOf(false) }
+    var detailKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var previewKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var downloadKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var compact by rememberSaveable { mutableStateOf(true) }
+    val focus=LocalFocusManager.current
+    val keyboard=LocalSoftwareKeyboardController.current
+    if(!session.ready) {
+        Box(modifier.fillMaxSize(),contentAlignment=Alignment.Center){CircularProgressIndicator()}
+        return
+    }
     val gridState=rememberLazyGridState()
     LazyVerticalGrid(columns=GridCells.Adaptive(if(compact) 150.dp else 300.dp),state=gridState,
         modifier=modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=16.dp,vertical=12.dp),
@@ -55,7 +64,7 @@ fun Explore(session:SearchSession,modifier:Modifier=Modifier,openTransfers:()->U
                 OutlinedTextField(value=session.query,onValueChange=session::changeQuery,enabled=!session.busy,
                     singleLine=true,modifier=Modifier.fillMaxWidth(),label={Text("Search footage")})
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Button(onClick=session::start,enabled=!session.busy && session.query.isNotBlank(),modifier=Modifier.weight(1f)) { Text("Search") }
+                    Button(onClick={focus.clearFocus();keyboard?.hide();filtersOpen=false;session.start()},enabled=!session.busy && session.query.isNotBlank(),modifier=Modifier.weight(1f)) { Text("Search") }
                     if(session.busy) OutlinedButton(onClick=session::cancel) { Text("Cancel") }
                     else OutlinedButton(onClick={filtersOpen=!filtersOpen}) { Text("Filters") }
                 }
@@ -75,6 +84,7 @@ fun Explore(session:SearchSession,modifier:Modifier=Modifier,openTransfers:()->U
                 }
                 if(session.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text(session.status,style=MaterialTheme.typography.titleSmall)
+                if(session.persistenceWarning) Text("Could not save search snapshot.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
                 session.notices.distinct().forEach { Text(it,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant) }
                 if(!session.started) Text("Pexels is reserved for the creative scene workflow. Configure keys in Settings.",style=MaterialTheme.typography.bodySmall)
                 if(!session.started || session.notices.any { it.contains("API key") }) TextButton(onClick=openSettings) {Text("API settings")}
@@ -87,7 +97,7 @@ fun Explore(session:SearchSession,modifier:Modifier=Modifier,openTransfers:()->U
             }
         }
         items(session.results,key={it.key}) { clip ->
-            Card(onClick={detail=clip},shape=RoundedCornerShape(16.dp),
+            Card(onClick={detailKey=clip.key},shape=RoundedCornerShape(16.dp),
                 colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainer)) {
                 Box(Modifier.fillMaxWidth().aspectRatio(16f/9).background(MaterialTheme.colorScheme.surfaceVariant),contentAlignment=Alignment.Center) {
                     var thumbState by remember(clip.thumbnail) { mutableStateOf("Loading preview…") }
@@ -116,8 +126,8 @@ fun Explore(session:SearchSession,modifier:Modifier=Modifier,openTransfers:()->U
             else Text("Search limit reached or no more pages.",style=MaterialTheme.typography.bodySmall)
         }
     }
-    detail?.let { clip ->
-        AlertDialog(onDismissRequest={detail=null},title={Text(clip.title,maxLines=3,overflow=TextOverflow.Ellipsis)},
+    session.results.firstOrNull{it.key==detailKey}?.let { clip ->
+        AlertDialog(onDismissRequest={detailKey=null},title={Text(clip.title,maxLines=3,overflow=TextOverflow.Ellipsis)},
             text={
                 Column(Modifier.heightIn(max=350.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text(clip.provider.label+" · "+clip.creator)
@@ -126,15 +136,15 @@ fun Explore(session:SearchSession,modifier:Modifier=Modifier,openTransfers:()->U
                     if(clip.restrictions.isNotBlank()) Text("Restrictions: "+clip.restrictions,maxLines=3,overflow=TextOverflow.Ellipsis)
                     Text("Available renditions: "+clip.renditions.joinToString { "${it.width}×${it.height}" }.take(250))
                     TextButton(onClick={runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(clip.sourceUrl))) }}) {Text("Open source")}
-                    Button(onClick={detail=null;download=clip}) {Text("Download")}
+                    Button(onClick={detailKey=null;downloadKey=clip.key}) {Text("Download")}
                     Text("Review the source license before reuse.",style=MaterialTheme.typography.bodySmall)
                 }
             },
-            confirmButton={TextButton(onClick={detail=null; preview=clip}) {Text("Preview")}},
-            dismissButton={TextButton(onClick={detail=null}) {Text("Close")}})
+            confirmButton={TextButton(onClick={detailKey=null; previewKey=clip.key}) {Text("Preview")}},
+            dismissButton={TextButton(onClick={detailKey=null}) {Text("Close")}})
     }
-    preview?.let { ClipPreview(it) { preview=null } }
-    download?.let { DownloadChoice(it,onClose={download=null},onQueued={download=null;openTransfers()}) }
+    session.results.firstOrNull{it.key==previewKey}?.let { clip -> ClipPreview(clip,onDownload={previewKey=null;downloadKey=clip.key}) { previewKey=null } }
+    session.results.firstOrNull{it.key==downloadKey}?.let { DownloadChoice(it,onClose={downloadKey=null},onQueued={downloadKey=null;openTransfers()}) }
 }
 
 @Composable

@@ -17,6 +17,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.platform.LocalConfiguration
+import com.techwadh.stockfinderpro.feature.library.LibraryScreen
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -24,36 +27,35 @@ import com.techwadh.stockfinderpro.BuildConfig
 import com.techwadh.stockfinderpro.core.designsystem.*
 
 @Composable
-fun StockFinderWorkspace(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
+fun StockFinderWorkspace(search: SearchSession, mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
     var selectedName by rememberSaveable { mutableStateOf(Destination.EXPLORE.name) }
     val selected = Destination.restore(selectedName)
-    val searchScope = rememberCoroutineScope()
-    val context = LocalContext.current.applicationContext
-    val search = remember(context) { SearchSession(context,searchScope) }
+    val holder=rememberSaveableStateHolder()
+    val landscape=LocalConfiguration.current.screenWidthDp>LocalConfiguration.current.screenHeightDp
     BackHandler(enabled = selected != Destination.EXPLORE) { selectedName = Destination.EXPLORE.name }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             Surface(color = MaterialTheme.colorScheme.background) {
-                Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp)) {
-                    Text("TECHWADH / MEDIA", style = MaterialTheme.typography.labelSmall,
+                Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(horizontal = 20.dp, vertical = if(landscape) 4.dp else 12.dp)) {
+                    if(!landscape) Text("TECHWADH / MEDIA", style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary)
                     Text(if (selected == Destination.EXPLORE) "StockFinder Pro" else selected.label,
                         style = MaterialTheme.typography.headlineSmall)
-                    Text(selected.subtitle, style = MaterialTheme.typography.bodySmall,
+                    if(!landscape) Text(selected.subtitle, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         },
         bottomBar = {
             Surface(color = MaterialTheme.colorScheme.surface) {
-                Row(Modifier.fillMaxWidth().navigationBarsPadding()
+                Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
                     .padding(horizontal = 4.dp, vertical = 4.dp).selectableGroup(),
                     verticalAlignment = Alignment.CenterVertically) {
                     Destination.entries.forEach { destination ->
                         val active = selected == destination
-                        Column(Modifier.weight(1f).heightIn(min = 60.dp)
+                        Column(Modifier.weight(1f).heightIn(min = if(landscape) 48.dp else 60.dp)
                             .selectable(selected = active, role = Role.Tab, onClick = { selectedName = destination.name }),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center) {
@@ -74,7 +76,9 @@ fun StockFinderWorkspace(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
         }
     ) { padding ->
         if (selected == Destination.EXPLORE) {
-            Explore(search,Modifier.padding(padding).consumeWindowInsets(padding),openTransfers={selectedName=Destination.TRANSFERS.name}) { selectedName = Destination.SETTINGS.name }
+            holder.SaveableStateProvider("explore") {
+                Explore(search,Modifier.padding(padding).consumeWindowInsets(padding),openTransfers={selectedName=Destination.TRANSFERS.name}) { selectedName = Destination.SETTINGS.name }
+            }
         } else key(selected) {
             Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
                 .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
@@ -82,7 +86,7 @@ fun StockFinderWorkspace(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
                 when (selected) {
                     Destination.EXPLORE -> Unit
                     Destination.STUDIO -> StudioScreen()
-                    Destination.LIBRARY -> LibraryScreen()
+                    Destination.LIBRARY -> LibraryScreen { selectedName=Destination.TRANSFERS.name }
                     Destination.TRANSFERS -> TransferScreen()
                     Destination.SETTINGS -> SettingsScreen(mode, onThemeChange)
                 }
@@ -102,16 +106,6 @@ private fun StudioScreen() {
         PlannedRow("03  Create", "Approve clips, organize timing and export credits.")
         Text("Project creation is not enabled in this build.", color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall)
-    }
-}
-
-@Composable
-private fun LibraryScreen() {
-    EmptyWorkspace(Destination.LIBRARY, "Media library", "No files are imported in this build. Your existing AutoJs6 files are untouched.")
-    WorkspaceCard {
-        PlannedRow("Collections & favourites", "Organize downloaded assets.")
-        PlannedRow("License records", "Keep source and creator credits with each clip.")
-        PlannedRow("Legacy import", "User-approved storage migration is a future phase.")
     }
 }
 
