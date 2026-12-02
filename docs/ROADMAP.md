@@ -19,3 +19,18 @@ Pexels is separately policy-gated, only for permitted creative workflows; no com
 B023 design: keep existing B022 compression path and shared Studio renderer defaults. Add independent local editing transforms only after verifying Media3 1.5.1 effect APIs and ordering; test output dimensions and rotated source metadata. Default all new options to no change. Do not claim arbitrary codec conversion or frame-exact editing. Device testing is required before integration of the next numbered build.
 
 CI artifacts derive version and build number from the signed APK rather than hardcoded historical values.
+
+## Phase 2 — Advanced Creative Studio (approved order)
+
+| Build | Scope | Acceptance gate |
+|---|---|---|
+| B033 | Voiceover & narration | Import/record, preview, zero-start sync, no loop, duration and output validation, permission/lifecycle tests |
+| B034 | Advanced audio mixer | Independent source/voice/music levels, fade and mixing tests |
+| B035 | Visual timeline editor | Thumbnail timeline, reorder, trim, playback and responsiveness |
+| B036 | Transitions & effects | Fade/dissolve, zoom, color effects and timing tests |
+| B037 | Text & subtitles | Script-derived captions, text styling, placement and rendered validation |
+| B038 | Intelligent footage matching | Context ranking, duplicate avoidance and honest evidence |
+| B039 | Professional export engine | Supported codec, fps, bitrate, 4K capability and output validation |
+| B040 | Production release | Full device regression, profiling, policy approval and explicit release authorization |
+
+Premium adaptive UI, official version-matched API references, tests, documentation and signed CI required at every stage. B031/B032 were targeted post-B030 corrections. B032 CI passed; full device regression still outstanding. Phase 2 source work does not waive release gates.

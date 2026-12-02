@@ -81,10 +81,12 @@ internal fun editEffects(width:Int,height:Int,fill:Boolean,rotation:Int,mirror:B
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal suspend fun renderMovie(context:Context,segments:List<RenderInputs.Segment>,output:File,
-    width:Int,height:Int,fill:Boolean,mute:Boolean,videoBitrate:Int?=null,rotation:Int=0,mirror:Boolean=false,backgroundAudio:Uri?=null,progress:(Int?)->Unit) = withContext(Dispatchers.Main.immediate) {
+    width:Int,height:Int,fill:Boolean,mute:Boolean,videoBitrate:Int?=null,rotation:Int=0,mirror:Boolean=false,backgroundAudio:Uri?=null,narration:NarrationAsset?=null,progress:(Int?)->Unit) = withContext(Dispatchers.Main.immediate) {
     require(segments.isNotEmpty())
     require(rotation in listOf(0,90,180,270))
-    require(backgroundAudio==null||mute){"Mute source audio to use replacement audio"}
+    require((backgroundAudio==null&&narration==null)||mute){"Mute source audio to use replacement audio"}
+    require(backgroundAudio==null||narration==null){"Choose one replacement audio track"}
+    val expected=segments.sumOf{it.endMs-it.startMs}
     require(mute||segments.all{it.probe.audio}||segments.none{it.probe.audio}){"Mixed audio sources: use Mute"}
     check(segments.all{it.file.isFile})
     val items=segments.map{s->
@@ -97,6 +99,13 @@ internal suspend fun renderMovie(context:Context,segments:List<RenderInputs.Segm
     val videoSequence=EditedMediaItemSequence.Builder(items).build()
     val sequences=buildList {
         add(videoSequence)
+        if(narration!=null){
+            val end=NarrationPolicy.endMs(narration.durationMs,expected)
+            val media=MediaItem.Builder().setUri(Uri.fromFile(narration.file)).setClippingConfiguration(
+                MediaItem.ClippingConfiguration.Builder().setEndPositionMs(end).build()).build()
+            val audio=EditedMediaItem.Builder(media).setRemoveVideo(true).build()
+            add(EditedMediaItemSequence.Builder(listOf(audio)).setIsLooping(false).build())
+        }
         if(backgroundAudio!=null) {
             val audio=EditedMediaItem.Builder(MediaItem.fromUri(backgroundAudio)).setRemoveVideo(true).build()
             add(EditedMediaItemSequence.Builder(listOf(audio)).setIsLooping(true).build())
@@ -126,10 +135,9 @@ internal suspend fun renderMovie(context:Context,segments:List<RenderInputs.Segm
             complete.await()
         }
         val actual=withContext(Dispatchers.IO){RenderInputs.probe(output)}
-        val expected=segments.sumOf{it.endMs-it.startMs}
         check(RenderGeometry.durationValid(actual.durationMs,expected,segments.size)){"Output duration validation failed"}
         check(actual.width==width&&actual.height==height){"Output dimensions differ from request"}
-        check(if(backgroundAudio!=null)actual.audio else !mute||!actual.audio){"Output audio validation failed"}
+        check(if(backgroundAudio!=null||narration!=null)actual.audio else !mute||!actual.audio){"Output audio validation failed"}
         success=true
     }finally{
         if(!success){runCatching{transformer.cancel()};output.delete()}

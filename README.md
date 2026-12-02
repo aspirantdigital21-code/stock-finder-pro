@@ -1,7 +1,7 @@
 # StockFinder Pro
 TechWadh Media Tools — Native Android Creative Media Studio.
 
-**Status: B032 Studio segment timing hotfix, 0.30.2 (build 32).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection management, legacy migration and creative engines remain pending. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
+**Status: B033 Studio voiceover and narration, 0.33.0 (build 33).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection management, legacy migration and creative engines remain pending. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
 
 ## Build
 JDK 17, Android SDK 35, build tools 35.0.0, Gradle 8.9. Run:
@@ -68,3 +68,6 @@ Correct Pexels video-by-ID endpoint to `/v1/videos/videos/{id}`; regression test
 
 ## B032
 Accept bounded encoder timestamp variance (200 ms for ranges >=3 s, otherwise 150 ms). Report accepted timing difference and final actual vs planned duration. Retain final timeline validation. See docs/B032_SEGMENT_TIMING.md.
+
+## B033 — Phase 2
+Foreground microphone recording, local audio import, listen/remove/replace, timeline duration comparison and non-looping narration in Studio export. See docs/B033_NARRATION.md and docs/ROADMAP.md. Device acceptance pending.
