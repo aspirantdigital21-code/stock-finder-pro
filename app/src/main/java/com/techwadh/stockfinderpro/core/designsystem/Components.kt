@@ -65,9 +65,10 @@ fun WorkspaceCard(
     compact: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Card(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-        Column(Modifier.padding(if(compact) 10.dp else 18.dp), verticalArrangement = Arrangement.spacedBy(if(compact) 4.dp else 10.dp), content = content)
+    Card(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        border = androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=0.55f))) {
+        Column(Modifier.padding(if(compact) 10.dp else 14.dp), verticalArrangement = Arrangement.spacedBy(if(compact) 4.dp else 8.dp), content = content)
     }
 }
 

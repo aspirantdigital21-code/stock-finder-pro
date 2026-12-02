@@ -9,7 +9,7 @@ Integration: develop. Production: main only after explicit release approval. All
 | B024 | Deferred advanced single-clip editing + multi-clip/local audio + cache follow-up | Rotation/mirror/custom geometry, ordered trim/merge, loop/trim replacement audio, cancellation, credit retention, verify installed version and repeat searches |
 | B025 | Compact local editor + visual-intent matching improvements | Section navigation, result-only export, required subject/action/context evidence, duration and weak-match review, no external AI API |
 | B026 | Live editor preview + storage and project hardening | Responsive inline playback, validated metadata backup/import copies, storage overview, safe references and expired-cache cleanup; media-byte backup/legacy migration separate |
-| B027 | Premium responsive UI | Compact adaptive panels, portrait/reverse-landscape, navigation, accessibility and no feature regression |
+| B027 | Premium responsive UI / Settings | Sectioned settings, compact providers, theme tiles, storage dashboard, adaptive navigation and wide layouts, large text and device regression |
 | B028 | Performance and resilience | Bounded caches and retries, cancellation, lifecycle, memory/storage/network profiling |
 | B029 | Regression and release readiness | CI plus real-device test matrix, media integrity, migration, update without uninstall |
 | B030 | Release candidate | Explicit approval, signing/checksums, known limitations and device acceptance |

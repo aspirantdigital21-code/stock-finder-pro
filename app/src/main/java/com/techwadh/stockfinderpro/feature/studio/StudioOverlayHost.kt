@@ -27,7 +27,7 @@ internal fun StudioPanel(title:String,backLabel:String,onBack:()->Unit,canClose:
                 Column(Modifier.fillMaxSize().padding(horizontal=12.dp,vertical=6.dp),
                     verticalArrangement=Arrangement.spacedBy(4.dp)){
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                        Text(title,Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
+                        Text(title,Modifier.weight(1f),style=MaterialTheme.typography.titleLarge,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         TextButton(enabled=canClose,onClick=onBack){Text(backLabel)}
                     }
                     HorizontalDivider()

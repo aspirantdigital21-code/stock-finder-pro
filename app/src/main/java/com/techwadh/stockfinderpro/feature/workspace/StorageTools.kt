@@ -24,13 +24,13 @@ internal fun StorageTools(studio:StudioWorkspace,catalog:MediaCatalog){
     var busy by remember{mutableStateOf(false)}
     var message by remember{mutableStateOf("")}
     var refresh by remember{mutableIntStateOf(0)}
-    var sizes by remember{mutableStateOf(listOf(0L,0L))}
+    var sizes by remember{mutableStateOf<List<Long>?>(null)}
     var staged by remember{mutableStateOf<List<StudioProject>?>(null)}
-    fun mib(n:Long)=String.format(Locale.US,"%.1f MiB",n/1048576.0)
+    fun mib(n:Long)=if(n>=1073741824L)String.format(Locale.US,"%.1f GiB",n/1073741824.0) else String.format(Locale.US,"%.1f MiB",n/1048576.0)
     LaunchedEffect(refresh){
         sizes=withContext(Dispatchers.IO){
             val cache=File(context.filesDir,"pixabay_search_v1")
-            listOf(context.filesDir.usableSpace,cache.listFiles()?.filter{it.isFile}?.sumOf{it.length()}?:0L)
+            listOf(context.filesDir.usableSpace,cache.listFiles()?.filter{it.isFile}?.sumOf{it.length()}?:0L,context.filesDir.totalSpace)
         }
     }
     val export=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri->
@@ -69,10 +69,21 @@ internal fun StorageTools(studio:StudioWorkspace,catalog:MediaCatalog){
             }
         }
     }
-    WorkspaceCard {
-        Text("Storage & project backup",style=MaterialTheme.typography.titleMedium)
-        Text("Free storage: "+mib(sizes[0])+" · Saved footage: "+mib(catalog.snapshot.bytes))
-        Text("Pixabay responses: "+mib(sizes[1]),style=MaterialTheme.typography.bodySmall)
+    Text("Storage & backup",style=MaterialTheme.typography.titleLarge)
+    WorkspaceCard(compact=true) {
+        Text("Device storage",style=MaterialTheme.typography.titleMedium)
+        val data=sizes
+        if(data==null) LinearProgressIndicator(Modifier.fillMaxWidth()) else {
+            Text(mib(data[0])+" free",style=MaterialTheme.typography.headlineSmall)
+            if(data[2]>0) {
+                LinearProgressIndicator(progress={(1f-data[0].toFloat()/data[2]).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())
+                Text("Total volume: "+mib(data[2]),style=MaterialTheme.typography.labelSmall)
+            }
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f)){Text("Saved footage",style=MaterialTheme.typography.labelSmall);Text(mib(catalog.snapshot.bytes),style=MaterialTheme.typography.titleMedium)}
+                Column(Modifier.weight(1f)){Text("Pixabay cache",style=MaterialTheme.typography.labelSmall);Text(mib(data[1]),style=MaterialTheme.typography.titleMedium)}
+            }
+        }
         Text("Only expired provider responses can be cleaned. Fresh 24-hour cache and downloaded originals are preserved.",style=MaterialTheme.typography.bodySmall)
         OutlinedButton(enabled=!busy,onClick={
             busy=true;scope.launch{
@@ -80,7 +91,11 @@ internal fun StorageTools(studio:StudioWorkspace,catalog:MediaCatalog){
                 catch(e:CancellationException){throw e}catch(_:Exception){message="Cleanup failed"}finally{busy=false}
             }
         }){Text("Clean expired cache")}
+    }
+    WorkspaceCard(compact=true) {
+        Text("Project backup",style=MaterialTheme.typography.titleMedium)
         Text("Saved projects: "+studio.saved.size+"/50",style=MaterialTheme.typography.labelMedium)
+        LinearProgressIndicator(progress={studio.saved.size.coerceIn(0,50)/50f},modifier=Modifier.fillMaxWidth())
         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
             OutlinedButton(enabled=!busy&&studio.backupProjects().isNotEmpty(),onClick={export.launch("StockFinder_projects.json")},modifier=Modifier.weight(1f)){Text("Backup")}
             OutlinedButton(enabled=!busy,onClick={import.launch(arrayOf("application/json","text/plain"))},modifier=Modifier.weight(1f)){Text("Import")}

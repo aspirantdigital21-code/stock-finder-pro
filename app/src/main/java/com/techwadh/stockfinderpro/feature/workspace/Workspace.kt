@@ -20,7 +20,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
-import com.techwadh.stockfinderpro.feature.settings.ApiSettings
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -52,7 +51,9 @@ fun StockFinderWorkspace(search: SearchSession, studio: com.techwadh.stockfinder
         .build()}
     DisposableEffect(loader){onDispose{loader.shutdown()}}
     val studioOverlay=remember{StudioOverlayHost()}
-    val landscape=LocalConfiguration.current.screenWidthDp>LocalConfiguration.current.screenHeightDp
+    val config=LocalConfiguration.current
+    val landscape=config.screenWidthDp>config.screenHeightDp
+    val useRail=config.screenWidthDp>=720&&config.screenHeightDp>=400
     BackHandler(enabled = selected != Destination.EXPLORE) { selectedName = Destination.EXPLORE.name }
     var preview by remember { mutableStateOf<PreviewRequest?>(null) }
     var editRecord by remember { mutableStateOf<TransferRecord?>(null) }
@@ -74,7 +75,7 @@ fun StockFinderWorkspace(search: SearchSession, studio: com.techwadh.stockfinder
             }
         },
         bottomBar = {
-            Surface(color = MaterialTheme.colorScheme.surface) {
+            if(!useRail) Surface(color = MaterialTheme.colorScheme.surface,tonalElevation=3.dp) {
                 Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
                     .padding(horizontal = 4.dp, vertical = 4.dp).selectableGroup(),
                     verticalAlignment = Alignment.CenterVertically) {
@@ -100,27 +101,40 @@ fun StockFinderWorkspace(search: SearchSession, studio: com.techwadh.stockfinder
             }
         }
     ) { padding ->
+        Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+            if(useRail) NavigationRail(containerColor=MaterialTheme.colorScheme.surface) {
+                Destination.entries.forEach { destination ->
+                    NavigationRailItem(selected=selected==destination,onClick={selectedName=destination.name},
+                        icon={DestinationGlyph(destination,if(selected==destination)MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)},
+                        label={Text(destination.label,maxLines=1,style=MaterialTheme.typography.labelSmall)})
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxHeight(),contentAlignment=Alignment.TopCenter) {
         if (selected == Destination.EXPLORE) {
             holder.SaveableStateProvider("explore") {
-                Explore(search,loader,Modifier.padding(padding).consumeWindowInsets(padding),openTransfers={selectedName=Destination.TRANSFERS.name},openPreview={preview=it}) { selectedName = Destination.SETTINGS.name }
+                Explore(search,loader,Modifier.fillMaxSize(),openTransfers={selectedName=Destination.TRANSFERS.name},openPreview={preview=it}) { selectedName = Destination.SETTINGS.name }
             }
         } else if(selected==Destination.LIBRARY||selected==Destination.TRANSFERS) {
             holder.SaveableStateProvider(selected.name) {
-                val modifier=Modifier.padding(padding).consumeWindowInsets(padding)
+                val modifier=Modifier.widthIn(max=1000.dp).fillMaxSize()
                 if(selected==Destination.LIBRARY) LibraryScreen(catalog,modifier,openPreview={preview=it},openEditor={editRecord=it},openMerge={mergeRecords=it}) { selectedName=Destination.TRANSFERS.name }
                 else TransferScreen(catalog,modifier)
             }
+        } else if(selected==Destination.SETTINGS) {
+            holder.SaveableStateProvider("settings") { PremiumSettings(mode,onThemeChange,studio,catalog,Modifier.fillMaxSize()) }
         } else key(selected) {
-            Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
+            Column(Modifier.widthIn(max=1000.dp).fillMaxSize()
                 .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(if(selected==Destination.LIBRARY||selected==Destination.TRANSFERS) 8.dp else 12.dp)) {
                 when (selected) {
                     Destination.EXPLORE -> Unit
                     Destination.STUDIO -> StudioScreen(workspace=studio,openPreview={preview=it},openTransfers={selectedName=Destination.TRANSFERS.name},overlayHost=studioOverlay)
                     Destination.LIBRARY, Destination.TRANSFERS -> Unit
-                    Destination.SETTINGS -> { SettingsScreen(mode, onThemeChange); StorageTools(studio,catalog) }
+                    Destination.SETTINGS -> Unit
                 }
                 Spacer(Modifier.height(8.dp))
+            }
+        }
             }
         }
     }
@@ -135,29 +149,3 @@ fun StockFinderWorkspace(search: SearchSession, studio: com.techwadh.stockfinder
     }
 }
 
-@Composable
-private fun SettingsScreen(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
-    Text("Appearance", style = MaterialTheme.typography.titleMedium)
-    WorkspaceCard {
-        var expanded by remember { mutableStateOf(false) }
-        Box {
-            OutlinedButton(onClick = { expanded = true }) { Text("Theme: " + mode.label) }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                ThemeMode.entries.forEach { option ->
-                    DropdownMenuItem(text = { Text(option.label) }, onClick = {
-                        onThemeChange(option); expanded = false
-                    })
-                }
-            }
-        }
-        Text("Theme is saved on this device.", style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    ApiSettings()
-    WorkspaceCard {
-        Text("StockFinder Pro", style = MaterialTheme.typography.titleMedium)
-        Text("Version ${BuildConfig.VERSION_NAME} · Build ${BuildConfig.VERSION_CODE}")
-        Text("Search, preview & transfers · Development preview",
-            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-    }
-}
