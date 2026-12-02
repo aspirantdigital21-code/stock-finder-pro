@@ -2,9 +2,6 @@ package com.techwadh.stockfinderpro.feature.studio
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -12,12 +9,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.ImageLoader
 
 @Composable
-fun StudioTimelineDialog(project:StudioProject,onClose:()->Unit,onMove:(Int,Int)->Unit,
+fun StudioTimelineDialog(project:StudioProject,loader:ImageLoader,onClose:()->Unit,onReorder:(Int,Int)->Unit,onOpenClip:(Int,Boolean)->Unit,
     onTiming:(Int,Long,Int)->Unit,onJson:()->Unit,onSrt:()->Unit,
     busy:Boolean,notice:String,onRefresh:()->Unit,onCancel:()->Unit,onRender:()->Unit) {
-    val entries=StudioTimeline.entries(project)
+    val entries=remember(project){StudioTimeline.entries(project)}
+    var selection by remember{mutableIntStateOf(0)}
+    var playback by remember{mutableIntStateOf(0)} // 0=edit, 1=full timeline, 2=selected scene
+    val selected=selection.coerceIn(0,entries.lastIndex.coerceAtLeast(0))
+    fun reorder(from:Int,to:Int){playback=0;selection=to;onReorder(from,to)}
     val ready=project.scenes.count{StudioTimeline.status(it)==StudioTimeline.Status.READY}
     var editIndex by remember{mutableStateOf<Int?>(null)}
     val index=editIndex
@@ -32,6 +34,7 @@ fun StudioTimelineDialog(project:StudioProject,onClose:()->Unit,onMove:(Int,Int)
             val valid=candidate!=null&&StudioTimeline.status(candidate)!=StudioTimeline.Status.SHORT
             StudioPanel("Scene "+(index+1)+" · timing","Cancel",{editIndex=null}){
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                    editing.clip?.let{TimelineThumbnail(it,loader,Modifier.fillMaxWidth().height(120.dp))}
                     Text(editing.text,style=MaterialTheme.typography.bodyMedium)
                     editing.clip?.let{Text(it.title,maxLines=2,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodySmall)}
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -50,7 +53,7 @@ fun StudioTimelineDialog(project:StudioProject,onClose:()->Unit,onMove:(Int,Int)
                         Text("IN "+StudioTimeline.seconds(parsedStart)+"s  ·  OUT "+StudioTimeline.seconds(parsedStart+parsedLength*1000L)+"s",style=MaterialTheme.typography.titleSmall)
                     }
                     Text(candidate?.let{StudioTimeline.status(it).label}?:"Enter valid seconds.",color=if(valid)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
-                    Text("Only this source range is needed for the storyboard.",style=MaterialTheme.typography.bodySmall)
+                    Text("Only this source range is needed for the storyboard. Scene length uses whole seconds; source IN supports milliseconds.",style=MaterialTheme.typography.bodySmall)
                 }
                 Button(enabled=valid,onClick={if(parsedStart!=null&&parsedLength!=null){onTiming(index,parsedStart,parsedLength);editIndex=null}},modifier=Modifier.fillMaxWidth()){Text("Apply timing")}
             }
@@ -63,35 +66,46 @@ fun StudioTimelineDialog(project:StudioProject,onClose:()->Unit,onMove:(Int,Int)
         }
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         if(notice.isNotBlank())Text(notice,maxLines=2,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelSmall)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp)){
-            entries.forEach{e->AssistChip(onClick={editIndex=e.index},label={Text((e.index+1).toString()+" · "+e.scene.seconds+"s")},enabled=!busy)}
-        }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(6.dp)){
-            items(entries){e->
+        TimelineFilmstrip(entries,selected,!busy,loader,onSelect={selection=it;playback=0},onReorder={from,to->reorder(from,to)})
+        if(entries.isNotEmpty()){
+            val e=entries[selected]
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                OutlinedButton(enabled=!busy,onClick={playback=if(playback==1)0 else 1},modifier=Modifier.weight(1f),contentPadding=PaddingValues(6.dp)){Text(if(playback==1)"Close preview" else "Play timeline",maxLines=1)}
+                OutlinedButton(enabled=!busy&&e.scene.clip!=null,onClick={playback=if(playback==2)0 else 2},modifier=Modifier.weight(1f),contentPadding=PaddingValues(6.dp)){Text(if(playback==2)"Close preview" else "Play scene",maxLines=1)}
+            }
+            if(playback!=0)key(playback,project,selected){
+                TimelinePlayback(project,selected,playback==2,Modifier.weight(1f).fillMaxWidth())
+            }else Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
                 val scene=e.scene
                 val status=StudioTimeline.status(scene)
-                Surface(shape=MaterialTheme.shapes.medium,color=MaterialTheme.colorScheme.surfaceVariant){
-                    Column(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=4.dp)){
-                        Row(verticalAlignment=Alignment.CenterVertically){
-                            Column(Modifier.weight(1f)){
-                                Text("Scene "+(e.index+1)+" · "+StudioTimeline.seconds(e.startMs)+"–"+StudioTimeline.seconds(e.endMs)+"s",style=MaterialTheme.typography.titleSmall)
-                                Text(scene.text,maxLines=2,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodySmall)
-                            }
-                            TextButton(enabled=!busy&&e.index>0,onClick={onMove(e.index,-1)},contentPadding=PaddingValues(4.dp)){Text("↑")}
-                            TextButton(enabled=!busy&&e.index<entries.lastIndex,onClick={onMove(e.index,1)},contentPadding=PaddingValues(4.dp)){Text("↓")}
-                        }
+                ElevatedCard(Modifier.fillMaxWidth()){
+                    Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                        Text("Scene "+(selected+1)+" · "+StudioTimeline.seconds(e.startMs)+"–"+StudioTimeline.seconds(e.endMs)+"s",style=MaterialTheme.typography.titleMedium)
+                        if(scene.clip!=null)TimelineThumbnail(scene.clip,loader,Modifier.fillMaxWidth().height(104.dp))
+                        Text(scene.text,maxLines=4,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodyMedium)
                         scene.clip?.let{c->
-                            Text(c.title,maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelSmall)
-                            Text("Source IN "+StudioTimeline.seconds(scene.sourceStartMs)+"s · OUT "+StudioTimeline.seconds(scene.sourceStartMs+scene.seconds*1000L)+"s",style=MaterialTheme.typography.bodySmall)
+                            Text(c.title,maxLines=2,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodySmall)
+                            Text(c.provider+" · Source "+StudioTimeline.seconds(scene.sourceStartMs)+"–"+StudioTimeline.seconds(scene.sourceStartMs+scene.seconds*1000L)+"s",style=MaterialTheme.typography.labelMedium)
                         }
-                        Row(verticalAlignment=Alignment.CenterVertically){
-                            Text(status.label,Modifier.weight(1f),style=MaterialTheme.typography.labelSmall,color=if(status==StudioTimeline.Status.READY)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
-                            TextButton(enabled=!busy,onClick={editIndex=e.index}){Text("Timing")}
+                        Text(status.label,style=MaterialTheme.typography.labelSmall,color=if(status==StudioTimeline.Status.READY)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                            Button(enabled=!busy,onClick={editIndex=selected},modifier=Modifier.weight(1f),contentPadding=PaddingValues(6.dp)){Text("Timing")}
+                            OutlinedButton(enabled=!busy&&scene.clip!=null,onClick={onOpenClip(selected,true)},modifier=Modifier.weight(1f),contentPadding=PaddingValues(6.dp)){Text("Visual trim")}
+                        }
+                        if(scene.clip!=null)TextButton(enabled=!busy,onClick={onOpenClip(selected,false)},modifier=Modifier.fillMaxWidth()){Text("Open clip · online preview")}
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                            OutlinedButton(enabled=!busy&&selected>0,onClick={reorder(selected,selected-1)},modifier=Modifier.weight(1f),contentPadding=PaddingValues(6.dp)){Text("← Move left")}
+                            OutlinedButton(enabled=!busy&&selected<entries.lastIndex,onClick={reorder(selected,selected+1)},modifier=Modifier.weight(1f),contentPadding=PaddingValues(6.dp)){Text("Move right →")}
                         }
                     }
                 }
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    TextButton(enabled=!busy&&selected>0,onClick={selection=selected-1}){Text("Previous")}
+                    Text((selected+1).toString()+" / "+entries.size,Modifier.weight(1f),style=MaterialTheme.typography.labelMedium)
+                    TextButton(enabled=!busy&&selected<entries.lastIndex,onClick={selection=selected+1}){Text("Next")}
+                }
             }
-        }
+        }else Spacer(Modifier.weight(1f))
         HorizontalDivider()
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
             OutlinedButton(enabled=!busy&&entries.isNotEmpty(),onClick=onJson,modifier=Modifier.weight(1f),contentPadding=PaddingValues(4.dp)){Text("JSON")}

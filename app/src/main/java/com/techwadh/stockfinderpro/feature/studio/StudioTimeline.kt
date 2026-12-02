@@ -32,8 +32,11 @@ object StudioTimeline {
         input.trim().toDoubleOrNull()?.takeIf{it.isFinite() && it>=0 && it<=MAX_START_MS/1000.0}?.let{(it*1000).roundToLong()}
     fun seconds(ms:Long):String = String.format(Locale.ROOT,"%.3f",ms/1000.0).trimEnd('0').trimEnd('.')
     fun move(p:StudioProject,index:Int,delta:Int):StudioProject {
-        val target=index+delta
-        if(index !in p.scenes.indices || target !in p.scenes.indices || delta !in listOf(-1,1))return p
+        if(delta !in listOf(-1,1))return p
+        return reorder(p,index,index+delta)
+    }
+    fun reorder(p:StudioProject,index:Int,target:Int):StudioProject {
+        if(index !in p.scenes.indices||target !in p.scenes.indices||index==target)return p
         val next=p.scenes.toMutableList()
         next.add(target,next.removeAt(index))
         return p.copy(scenes=next)

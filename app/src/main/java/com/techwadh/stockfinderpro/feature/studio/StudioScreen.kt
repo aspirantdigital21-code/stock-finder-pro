@@ -394,9 +394,10 @@ fun StudioScreen(workspace:StudioWorkspace,loader:ImageLoader,openPreview:(Previ
         }
     }
     val overlay: @Composable () -> Unit = {
-    if(timelineOpen && project.scenes.isNotEmpty())StudioTimelineDialog(project,onClose={if(!busy)timelineOpen=false},
+    if(timelineOpen && project.scenes.isNotEmpty())StudioTimelineDialog(project,loader,onClose={if(!busy)timelineOpen=false},
         busy=busy,notice=timingMessage,onRefresh={refreshTiming()},onCancel={task?.cancel()},
-        onMove={index,delta->save(StudioTimeline.move(workspace.project,index,delta));resetSearch();storyboard=true},
+        onReorder={index,target->save(StudioTimeline.reorder(workspace.project,index,target));resetSearch();storyboard=true},
+        onOpenClip={index,trim->timelineOpen=false;resolveSelected(index,false,trim)},
         onTiming={index,start,seconds->update(index){it.copy(sourceStartMs=start,seconds=seconds)}},
         onJson={if(workspace.project.scenes.isNotEmpty()){jsonText=StudioTimeline.json(workspace.project);jsonExport.launch("storyboard-timeline.json")}},
         onSrt={if(workspace.project.scenes.any{it.text.isNotBlank()}){subtitleText=StudioTimeline.srt(workspace.project);subtitleExport.launch("storyboard.srt")}},
