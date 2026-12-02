@@ -44,7 +44,11 @@ class StudioWorkspace(context:Context) {
         saved=listOf(SavedStudio(id,next))+saved.filterNot{it.id==id}
         message=""
     }
-    internal fun backupProjects():List<StudioProject> = saved.map{it.project}.let{if(activeId==null&&hasContent(project))it+project else it}
+    internal fun unsavedDraft():StudioProject? = project.takeIf{activeId==null&&hasContent(it)}
+    internal fun backupProjects():List<StudioProject> = saved.map{it.project}.let{items->
+        val draft=unsavedDraft()
+        if(draft!=null&&items.size<ProjectBackup.MAX_PROJECTS)items+draft else items
+    }
     internal fun importCopies(projects:List<StudioProject>):Int {
         require(projects.isNotEmpty()&&saved.size+projects.size<=ProjectBackup.MAX_PROJECTS){"Not enough project slots (50 maximum). Export or remove projects first."}
         val editor=prefs.edit()

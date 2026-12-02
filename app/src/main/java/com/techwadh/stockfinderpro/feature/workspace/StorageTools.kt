@@ -26,6 +26,7 @@ internal fun StorageTools(studio:StudioWorkspace,catalog:MediaCatalog){
     var refresh by remember{mutableIntStateOf(0)}
     var sizes by remember{mutableStateOf<List<Long>?>(null)}
     var staged by remember{mutableStateOf<List<StudioProject>?>(null)}
+    var draftOnly by remember{mutableStateOf(false)}
     fun mib(n:Long)=if(n>=1073741824L)String.format(Locale.US,"%.1f GiB",n/1073741824.0) else String.format(Locale.US,"%.1f MiB",n/1048576.0)
     LaunchedEffect(refresh){
         sizes=withContext(Dispatchers.IO){
@@ -35,7 +36,8 @@ internal fun StorageTools(studio:StudioWorkspace,catalog:MediaCatalog){
     }
     val export=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri->
         if(uri!=null&&!busy){
-            val projects=studio.backupProjects()
+            val projects=if(draftOnly)listOfNotNull(studio.unsavedDraft()) else studio.backupProjects()
+            draftOnly=false
             busy=true;scope.launch{
                 try{
                     withContext(Dispatchers.IO){
@@ -97,8 +99,12 @@ internal fun StorageTools(studio:StudioWorkspace,catalog:MediaCatalog){
         Text("Saved projects: "+studio.saved.size+"/50",style=MaterialTheme.typography.labelMedium)
         LinearProgressIndicator(progress={studio.saved.size.coerceIn(0,50)/50f},modifier=Modifier.fillMaxWidth())
         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-            OutlinedButton(enabled=!busy&&studio.backupProjects().isNotEmpty(),onClick={export.launch("StockFinder_projects.json")},modifier=Modifier.weight(1f)){Text("Backup")}
+            OutlinedButton(enabled=!busy&&studio.backupProjects().isNotEmpty(),onClick={draftOnly=false;export.launch("StockFinder_projects.json")},modifier=Modifier.weight(1f)){Text("Backup")}
             OutlinedButton(enabled=!busy,onClick={import.launch(arrayOf("application/json","text/plain"))},modifier=Modifier.weight(1f)){Text("Import")}
+        }
+        if(studio.saved.size>=ProjectBackup.MAX_PROJECTS&&studio.unsavedDraft()!=null){
+            Text("Project slots full. Back up the unsaved draft separately.",style=MaterialTheme.typography.bodySmall)
+            OutlinedButton(enabled=!busy,onClick={draftOnly=true;export.launch("StockFinder_draft.json")},modifier=Modifier.fillMaxWidth()){Text("Backup unsaved draft")}
         }
         Text("Backs up scripts, scenes, timings and source references. No media bytes or API keys. Imports create new copies; existing projects stay intact. Missing media must be downloaded again.",style=MaterialTheme.typography.bodySmall)
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())

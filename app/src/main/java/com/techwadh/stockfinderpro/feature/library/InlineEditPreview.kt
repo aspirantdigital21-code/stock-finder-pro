@@ -97,7 +97,7 @@ internal fun InlineEditPreview(file:File,start:Long,end:Long,width:Int,height:In
             if(error!=null)Text(error!!,color=Color.White,style=MaterialTheme.typography.bodySmall)
         }
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            TextButton(enabled=ready&&error==null&&end>start,onClick={
+            TextButton(enabled=(ready||player.playbackState==Player.STATE_ENDED)&&error==null&&end>start,onClick={
                 if(playing)player.pause() else {if(player.currentPosition<start||player.currentPosition>=end)player.seekTo(start);player.play()}
             }){Text(if(playing)"Pause" else "Play")}
             TextButton(enabled=ready&&error==null,onClick={player.seekTo(start)}){Text("Restart")}

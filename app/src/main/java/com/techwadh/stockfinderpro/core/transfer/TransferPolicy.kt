@@ -47,6 +47,9 @@ object TransferPolicy {
         "ogv" -> bytes.size>=4 && String(bytes,0,4,Charsets.US_ASCII)=="OggS"
         else -> false
     }
+    /** Fast integrity recheck: marker size and recorded digest syntax, not a full rehash. */
+    fun verifiedSize(actual:Long,recorded:Long,sha1:String):Boolean =
+        actual in 1..MAX_BYTES && actual==recorded && Regex("^[a-fA-F0-9]{40}$").matches(sha1)
     fun validHash(expected:String?,actual:String):Boolean = expected.isNullOrBlank() ||
         (Regex("^[a-fA-F0-9]{40}$").matches(expected) && expected.equals(actual,ignoreCase=true))
 }

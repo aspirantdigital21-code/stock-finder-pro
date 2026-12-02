@@ -11,7 +11,7 @@ Integration: develop. Production: main only after explicit release approval. All
 | B026 | Live editor preview + storage and project hardening | Responsive inline playback, validated metadata backup/import copies, storage overview, safe references and expired-cache cleanup; media-byte backup/legacy migration separate |
 | B027 | Premium responsive UI / Settings | Sectioned settings, compact providers, theme tiles, storage dashboard, adaptive navigation and wide layouts, large text and device regression |
 | B028 | Performance and resilience | Shared image/HTTP resources, lifecycle polling, bounded failed-thumbnail retries, download I/O, repeated-cursor handling; real-device memory/storage/network profiling pending |
-| B029 | Regression and release readiness | CI plus real-device test matrix, media integrity, migration, update without uninstall |
+| B029 | Regression and release readiness | Automated media/backup regression, artifact identity/signing checks, real-device test matrix, migration and update without uninstall; device results pending |
 | B030 | Release candidate | Explicit approval, signing/checksums, known limitations and device acceptance |
 
 Pexels is separately policy-gated, only for permitted creative workflows; no competing stock service or automatic bulk collection. Wikimedia/Pixabay rules and credit retention remain mandatory. No external AI integration. Preserve existing API keys, downloads, projects, app ID and signing.

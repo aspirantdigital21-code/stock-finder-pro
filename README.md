@@ -1,7 +1,7 @@
 # StockFinder Pro
 TechWadh Media Tools — Native Android Creative Media Studio.
 
-**Status: B028 performance and resilience, 0.28.0 (build 28).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection management, legacy migration and creative engines remain pending. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
+**Status: B029 regression and release readiness, 0.29.0 (build 29).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection management, legacy migration and creative engines remain pending. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
 
 ## Build
 JDK 17, Android SDK 35, build tools 35.0.0, Gradle 8.9. Run:
@@ -56,3 +56,6 @@ Sectioned Settings, theme preview tiles, compact provider actions, storage dashb
 
 ## B028
 Shared Studio/Explore thumbnail loader and HTTP connection pools, lifecycle-aware playback polling, bounded failed-thumbnail retries, off-main batch ranking, atomic response-cache completion and less frequent download storage checks. See docs/B028_PERFORMANCE.md. Device profiling pending.
+
+## B029
+Media marker size validation, full-project-slot draft backup, preview end-state recovery, regression tests and signed artifact release gates. See docs/B029_REGRESSION.md. Real-device acceptance remains pending; not a production release.

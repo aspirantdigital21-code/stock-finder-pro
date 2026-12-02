@@ -45,7 +45,14 @@ class TransferStore(context:Context) {
     fun records():List<TransferRecord> = root.listFiles()?.mapNotNull { record(it.name) }?.sortedByDescending { it.created }.orEmpty()
     fun video(r:TransferRecord)=File(dir(r.id),r.filename)
     fun credits(r:TransferRecord)=File(dir(r.id),"credits.txt")
-    fun verified(r:TransferRecord):Boolean=video(r).isFile && credits(r).isFile && File(dir(r.id),"verified.json").isFile
+    fun verified(r:TransferRecord):Boolean=runCatching {
+        val media=video(r)
+        val marker=File(dir(r.id),"verified.json")
+        if(!media.isFile||!credits(r).isFile||!marker.isFile||marker.length() !in 1L..16384L) return@runCatching false
+        val o=JSONObject(AtomicFile(marker).readFully().toString(Charsets.UTF_8))
+        val hash=o.getString("sha1")
+        TransferPolicy.verifiedSize(media.length(),o.getLong("bytes"),hash)&&TransferPolicy.validHash(r.sha1,hash)
+    }.getOrDefault(false)
     fun write(file:File,bytes:ByteArray) {
         val atomic=AtomicFile(file)
         val stream=atomic.startWrite()

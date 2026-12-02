@@ -90,6 +90,15 @@ jobs:
           version_code="$(printf '%s\n' "$badging" | awk -F"'" '/^package: / {for(i=1;i<NF;i++) if($i ~ /versionCode=$/) print $(i+1)}')"
           test -n "$version_name"
           [[ "$version_code" =~ ^[0-9]+$ ]]
+          package_name="$(printf '%s\n' "$badging" | awk -F"'" '/^package: / {print $2}')"
+          test "$package_name" = com.techwadh.stockfinderpro
+          printf '%s\n' "$badging" | grep -Fx "sdkVersion:'26'"
+          printf '%s\n' "$badging" | grep -Fx "targetSdkVersion:'35'"
+          expected_code="$(sed -nE 's/^[[:space:]]*versionCode = ([0-9]+)$/\1/p' app/build.gradle.kts)"
+          expected_name="$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)"$/\1/p' app/build.gradle.kts)"
+          test "$version_code" = "$expected_code"
+          test "$version_name" = "$expected_name"
+          test -n "$(find app/build/test-results/testDebugUnitTest -name 'TEST-*.xml' -print -quit)"
           {
             echo "Version: $version_name"
             echo "Build: $version_code"
@@ -103,7 +112,7 @@ jobs:
             git log -1 --format=%s
             printf '\nSee repository docs for feature notes and device acceptance criteria.\n'
           } > dist/CHANGELOG.md
-          printf '%s\n' 'CI Gradle unit tests, lint and assembleDebug succeeded; APK signature verified.' 'Device and live provider tests not run.' > dist/TEST_REPORT.txt
+          printf '%s\n' 'CI Gradle unit tests, lint and assembleDebug succeeded; APK package, SDK, version and pinned signature verified.' 'Device and live provider tests not run.' > dist/TEST_REPORT.txt
           (cd dist && sha256sum StockFinderPro.apk BUILD_INFO.txt CHANGELOG.md TEST_REPORT.txt SIGNATURE.txt > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'pull_request'
