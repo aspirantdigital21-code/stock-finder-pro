@@ -1,7 +1,7 @@
 # StockFinder Pro
 TechWadh Media Tools — Native Android Creative Media Studio.
 
-**Status: B024 local creative editing and Pixabay cache follow-up, 0.24.0 (build 24).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection management, legacy migration and creative engines remain pending. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
+**Status: B025 compact creative editor and metadata matching, 0.25.0 (build 25).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection management, legacy migration and creative engines remain pending. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
 
 ## Build
 JDK 17, Android SDK 35, build tools 35.0.0, Gradle 8.9. Run:
@@ -44,3 +44,6 @@ Larger bounded Pixabay response cache; shared transfer/library snapshot, lazy li
 
 ## B024
 Local rotate/mirror, bounded custom geometry, ordered multi-clip merge and optional user-selected replacement audio; no fixed Pixabay entry/aggregate capacity. Version shown in portrait workspace headers. Device acceptance outstanding; see docs/B024_LOCAL_MERGE.md.
+
+## B025
+Compact sectioned local editors, dedicated result/export screen, stricter scene evidence and duration gating; no external AI. See docs/B025_EDITOR_MATCHING.md. Device verification required.

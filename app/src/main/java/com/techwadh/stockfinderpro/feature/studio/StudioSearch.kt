@@ -4,6 +4,8 @@ import com.techwadh.stockfinderpro.core.search.*
 import com.techwadh.stockfinderpro.providers.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
 
 data class SceneLane(val provider:Provider,val query:String,val cursor:Map<String,String> = emptyMap(),val done:Boolean=false)
@@ -32,15 +34,17 @@ class StudioSearchEngine(private val providers:FootageProviders) {
             val lane=current.lanes[index]
             if(lane.done||current.items.size>=SceneSearch.MAX_ITEMS)continue
             try {
-                val page=when(lane.provider) {
+                val page=withContext(Dispatchers.IO) { when(lane.provider) {
                     Provider.WIKIMEDIA->providers.wikimedia(lane.query,lane.cursor)
                     Provider.PIXABAY->providers.pixabay(lane.query,key ?: error("Missing key"),lane.cursor["page"]?.toIntOrNull()?:1,filters)
                     else->error("Provider not enabled")
                 }
+                }
                 val next=page.next
                 val updated=if(next==null||next==lane.cursor)lane.copy(done=true) else lane.copy(cursor=next)
                 if(next!=null&&next==lane.cursor)notes.add(lane.provider.label+": repeated cursor")
-                val items=SearchPolicy.appendUnique(current.items,page.items,filters).take(SceneSearch.MAX_ITEMS)
+                val previous=current.items
+                val items=withContext(Dispatchers.Default){SearchPolicy.appendUnique(previous,page.items,filters).take(SceneSearch.MAX_ITEMS)}
                 current=current.copy(items=items,lanes=current.lanes.mapIndexed{i,l->if(i==index)updated else l},notices=notes.toList())
                 onProgress(current)
             } catch(e:CancellationException){throw e}

@@ -39,6 +39,7 @@ internal fun LocalClipEditor(record: TransferRecord, onClose: () -> Unit) {
     var ratio by remember { mutableStateOf("16:9") }
     var edge by remember { mutableIntStateOf(720) }
     var fill by remember { mutableStateOf(false) }
+    var section by remember { mutableIntStateOf(0) }
     var rotation by remember { mutableIntStateOf(0) }
     var mirror by remember { mutableStateOf(false) }
     var customSize by remember { mutableStateOf(false) }
@@ -177,7 +178,11 @@ internal fun LocalClipEditor(record: TransferRecord, onClose: () -> Unit) {
     StudioPanel("Creative editor",if(result!=null)"Discard / back" else "Back",onClose,!busy) {
         Text(record.title,style=MaterialTheme.typography.titleSmall,maxLines=2,overflow=TextOverflow.Ellipsis)
         input?.let { Text("${it.width}×${it.height} · "+LocalEditPolicy.seconds(it.durationMs)+"s · "+sizeLabel(sourceBytes),style=MaterialTheme.typography.labelMedium) }
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+        if(result==null) {
+        EditorSections(listOf("Trim","Size","Rotate","Quality","Review"),section,!busy){section=it}
+        key(section) { Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+            when(section) {
+            0 -> {
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                 Text("Source range",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
                 TextButton(enabled=editable&&input!=null,onClick={preview=true}){Text("Preview")}
@@ -190,7 +195,8 @@ internal fun LocalClipEditor(record: TransferRecord, onClose: () -> Unit) {
             Text(if(valid) "Length: "+LocalEditPolicy.seconds(requireNotNull(finish)-requireNotNull(begin))+"s" else "Range must be within source, 1–600 seconds.",
                 style=MaterialTheme.typography.bodySmall,color=if(valid)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
             TextButton(enabled=editable&&input!=null,onClick={start="0";end=LocalEditPolicy.seconds(minOf(input!!.durationMs,LocalEditPolicy.MAX_LENGTH_MS))}){Text("Reset range")}
-            HorizontalDivider()
+            }
+            1 -> {
             Text("Output format · H.264 MP4",style=MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
                 listOf("16:9","9:16","1:1").forEach{v->FilterChip(ratio==v,{ratio=v},{Text(v)},enabled=editable)}
@@ -205,7 +211,6 @@ internal fun LocalClipEditor(record: TransferRecord, onClose: () -> Unit) {
             }
             Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                 FilterChip(customSize,{customSize=!customSize},{Text("Custom size")},enabled=editable)
-                FilterChip(mirror,{mirror=!mirror},{Text("Mirror")},enabled=editable)
             }
             if(customSize) {
                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
@@ -214,13 +219,18 @@ internal fun LocalClipEditor(record: TransferRecord, onClose: () -> Unit) {
                 }
                 Text("Even 240–1920 px; maximum 2,073,600 pixels. Bitrate presets still use selected quality tier.",style=MaterialTheme.typography.labelSmall)
             }
+            Text(if(geometryValid)"Output: ${dimensions.first}×${dimensions.second}" else "Invalid output dimensions",style=MaterialTheme.typography.labelMedium)
+            }
+            2 -> {
+            FilterChip(mirror,{mirror=!mirror},{Text("Mirror horizontally")},enabled=editable)
             Text("Rotate counterclockwise",style=MaterialTheme.typography.labelMedium)
             Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                 listOf(0,90,180,270).forEach { v -> FilterChip(rotation==v,{rotation=v},{Text(v.toString()+"°")},enabled=editable) }
             }
             Text(if(geometryValid)"${dimensions.first}×${dimensions.second} · "+(if(mute)"No audio" else "Keep source audio if present") else "Invalid output dimensions",style=MaterialTheme.typography.labelMedium)
             Text("MP4/H.264 output only; unsupported codecs may fail on this device. Preview rendered result before saving.",style=MaterialTheme.typography.labelSmall)
-            HorizontalDivider()
+            }
+            3 -> {
             Text("Compression · video bitrate",style=MaterialTheme.typography.titleMedium)
             listOf(listOf(CompressionPolicy.Mode.AUTO,CompressionPolicy.Mode.SMALL,CompressionPolicy.Mode.BALANCED),listOf(CompressionPolicy.Mode.HIGH,CompressionPolicy.Mode.CUSTOM)).forEach { modes ->
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
@@ -230,18 +240,28 @@ internal fun LocalClipEditor(record: TransferRecord, onClose: () -> Unit) {
             if(quality==CompressionPolicy.Mode.CUSTOM) OutlinedTextField(customKbps,{customKbps=it.take(5)},Modifier.fillMaxWidth(),enabled=editable,singleLine=true,label={Text("Video bitrate (kbps)")},isError=!qualityValid,keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Number))
             Text(when { !qualityValid -> "Enter 250–20000 kbps."; bitrate==null -> "Automatic encoder quality (original B021 behavior)."; else -> "Target video bitrate: "+bitrateLabel(bitrate.toLong()) },style=MaterialTheme.typography.bodySmall,color=if(qualityValid)MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
             if(estimate!=null&&valid) Text("Estimated output: ~"+sizeLabel(estimate)+" · actual size varies by encoder and audio.",style=MaterialTheme.typography.labelMedium)
+            }
+            else -> {
+            Text("Review export",style=MaterialTheme.typography.titleMedium)
+            Text("Range: "+start+"–"+end+"s · "+(if(geometryValid)"${dimensions.first}×${dimensions.second}" else "Invalid size"),style=MaterialTheme.typography.bodyMedium)
+            Text("Rotation: "+rotation+"° · "+(if(mirror)"Mirror on" else "Mirror off")+" · "+(if(mute)"Muted" else "Keep audio"),style=MaterialTheme.typography.bodySmall)
+            Text("Compression: "+quality.label,style=MaterialTheme.typography.bodySmall)
             Text(record.provider.label+" · "+record.license,style=MaterialTheme.typography.bodySmall)
             Row(verticalAlignment=Alignment.CenterVertically){
                 Checkbox(approved,{approved=it},enabled=editable)
                 Text("I reviewed the source license and will export only permitted edits.",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
             }
             Text("Local processing only. Original video stays unchanged. Visual trim uses whole-second lengths; numeric fields accept milliseconds. Keep editor open during export.",style=MaterialTheme.typography.labelSmall)
-        }
+            }
+            }
+        } }
+        } else Spacer(Modifier.weight(1f))
         if(busy){
             val p=progress
             if(p==null) LinearProgressIndicator(Modifier.fillMaxWidth()) else LinearProgressIndicator(progress={p/100f},modifier=Modifier.fillMaxWidth())
         }
         result?.let { p ->
+            Text("Export ready",style=MaterialTheme.typography.headlineSmall)
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                 Column(Modifier.weight(1f)) {
                     Text("${p.width}×${p.height} · "+LocalEditPolicy.seconds(p.durationMs)+"s",style=MaterialTheme.typography.labelMedium)
@@ -260,7 +280,7 @@ internal fun LocalClipEditor(record: TransferRecord, onClose: () -> Unit) {
                 OutlinedButton(enabled=!busy,onClick={saveCredits.launch("StockFinder_edit_credits.txt")},modifier=Modifier.weight(1f)){Text("Save credits")}
                 Button(enabled=!busy,onClick={saveVideo.launch("StockFinder_edit.mp4")},modifier=Modifier.weight(1f)){Text("Save MP4")}
             }
-            else -> Button(enabled=editable&&approved&&valid&&qualityValid&&geometryValid,onClick={render()},modifier=Modifier.fillMaxWidth()){Text("Render MP4")}
+            else -> Button(enabled=editable,onClick={if(!valid)section=0 else if(!geometryValid)section=1 else if(!qualityValid)section=3 else if(!approved)section=4 else render()},modifier=Modifier.fillMaxWidth()){Text(if(!valid)"Check trim" else if(!geometryValid)"Check size" else if(!qualityValid)"Check quality" else if(!approved)"Review & render" else "Render MP4")}
         }
     }
     if(preview){

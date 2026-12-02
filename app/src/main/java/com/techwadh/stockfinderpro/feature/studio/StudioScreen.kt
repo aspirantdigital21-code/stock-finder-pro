@@ -463,6 +463,8 @@ private fun StudioCandidate(candidate:MatchCandidate,loader:ImageLoader,context:
             Text(clip.title,style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis)
             Text(clip.provider.label+" · "+clip.duration.toInt()+"s",style=MaterialTheme.typography.labelSmall)
             Text(candidate.label,style=MaterialTheme.typography.labelSmall,color=if(candidate.strong)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            if(candidate.missingEvidence.isNotEmpty()) Text("Missing: "+candidate.missingEvidence.joinToString(", "),style=MaterialTheme.typography.labelSmall,maxLines=2)
+            if(candidate.tooShort) Text("Choose a longer clip or shorten scene",style=MaterialTheme.typography.labelSmall)
             Text(clip.license,style=MaterialTheme.typography.labelSmall,maxLines=2,overflow=TextOverflow.Ellipsis)
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(3.dp)){
                 TextButton(onClick=preview,modifier=Modifier.weight(1f),contentPadding=PaddingValues(2.dp)){Text("Preview",style=MaterialTheme.typography.labelSmall,maxLines=1)}

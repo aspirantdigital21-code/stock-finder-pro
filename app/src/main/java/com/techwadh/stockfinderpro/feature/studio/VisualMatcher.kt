@@ -4,10 +4,10 @@ import com.techwadh.stockfinderpro.core.search.Footage
 import java.util.Locale
 
 data class VisualIntent(val primary:String,val alternatives:List<String>,val concepts:List<Set<String>>)
-data class MatchCandidate(val footage:Footage,val score:Int,val matched:Int,val total:Int,val requiredMissing:Int=0,val conflicting:Boolean=false) {
-    val eligible get()=matched>0 && requiredMissing==0 && !conflicting
+data class MatchCandidate(val footage:Footage,val score:Int,val matched:Int,val total:Int,val requiredMissing:Int=0,val conflicting:Boolean=false,val tooShort:Boolean=false,val missingEvidence:List<String> = emptyList()) {
+    val eligible get()=matched>0 && requiredMissing==0 && !conflicting && !tooShort
     val strong get()=eligible && matched==total && score>=90
-    val label get()=when { strong -> "Strong metadata match"; eligible -> "Partial metadata match"; requiredMissing>0 || conflicting -> "Missing key scene evidence"; else -> "Unverified relevance" }
+    val label get()=when { strong -> "Strong metadata match"; eligible -> "Partial metadata match"; tooShort -> "Source shorter than scene"; conflicting -> "Conflicting metadata"; requiredMissing>0 -> "Missing key scene evidence"; else -> "Unverified relevance" }
 }
 
 /** Deterministic local language rules. Scores are evidence from titles/tags, not visual AI. */
@@ -57,7 +57,21 @@ object VisualMatcher {
         rule("earth","पृथ्वी|धरती|earth","earth|planet"),
         rule("waterfall","झरना|waterfall","waterfall|cascade"),
         rule("desert","रेगिस्तान|desert","desert|dunes"),
-        rule("walking","चल रहे|चल रही|walking|walk","walking|walk"),
+        rule("walking","चल रहे|चल रही|walking|walk","walking|walk|strolling"),
+        rule("woman","महिला|औरत|लड़की|लड़की|mahila|aurat|ladki|woman|women|girl","woman|women|girl|girls|female"),
+        rule("man","आदमी|पुरुष|aadmi|man|men","man|men|male"),
+        rule("dog","कुत्त|kutta|dog|dogs","dog|dogs|puppy|puppies"),
+        rule("cat","बिल्ली|billi|cat|cats","cat|cats|kitten|kittens"),
+        rule("beach","समुद्र तट|samundar kinara|beach|beaches","beach|beaches|shore|seashore"),
+        rule("cooking","खाना बना|khana bana|cooking|cook","cooking|cook|preparing food"),
+        rule("swimming","तैर|tair|swimming|swim","swimming|swim"),
+        rule("dancing","नाच|naach|dancing|dance","dancing|dance"),
+        rule("working","काम कर|kaam kar|working|work","working|work"),
+        rule("office","दफ्तर|ऑफिस|office","office|workplace"),
+        rule("kitchen","रसोई|rasoi|kitchen","kitchen"),
+        rule("hospital","अस्पताल|aspatal|hospital","hospital|clinic"),
+        rule("doctor","डॉक्टर|doctor","doctor|physician"),
+        rule("car","गाड़ी|गाड़ी|car|cars","car|cars|automobile"),
         rule("farming","खेती|किसान|farming|farmer","farming|farmer|agriculture"),
         rule("bridge","पुल|bridge","bridge"),
         rule("airplane","विमान|हवाई जहाज|airplane|plane","airplane|aircraft|plane"),
@@ -127,7 +141,8 @@ object VisualMatcher {
             (g.contains("meadow") && groups.any{it.contains("running")}) ||
             (g.contains("rocks") && groups.any{it.contains("waves")})
         }
-        val gates=(required+contextRequired).distinct().ifEmpty{groups.take(1)}
+        // Every explicit meaningful query concept is evidence, not just the first noun.
+        val gates=(required+contextRequired+groups).distinct()
         return items.map{f->
             val title=normalize(f.title.substringBeforeLast(".webm").substringBeforeLast(".ogv").substringBeforeLast(".mp4"))
             val matched=groups.count{g->g.any{contains(title,it)}}
@@ -139,11 +154,13 @@ object VisualMatcher {
             val actionGroups=groups.filter{g->g.any{it in setOf("running","flying","crashing","walking","burning")}}
             val actionMissing=actionGroups.count{g->g.none{contains(title,it)}}
             val conflict=if(actionMissing>0 && listOf("grazing","standing","eating","sleeping","stationary").any{contains(title,it)&&!contains(cleanQuery,it)})-22 else 0
-            val missing=gates.count{g->g.none{contains(title,it)}}
+            val missingGroups=gates.filter{g->g.none{contains(title,it)}}
+            val missing=missingGroups.size
+            val tooShort=f.duration>0&&f.duration<seconds
             val wrongContext=(groups.any{it.contains("birds")} && contains(title,"drone") && !contains(title,"bird") && !contains(title,"birds")) ||
                 (groups.any{it.contains("forest")} && groups.any{it.contains("fire")} && listOf("fireplace","campfire","bonfire").any{contains(title,it) && !contains(cleanQuery,it)}) ||
                 (actionMissing>0 && conflict<0)
-            MatchCandidate(f,coverage+exact+quality+duration+editorial-actionMissing*18+conflict-missing*30,matched,groups.size,missing,wrongContext)
+            MatchCandidate(f,coverage+exact+quality+duration+editorial-actionMissing*18+conflict-missing*30,matched,groups.size,missing,wrongContext,tooShort,missingGroups.map{it.first()})
         }.sortedWith(compareByDescending<MatchCandidate>{it.eligible}.thenByDescending{it.score}.thenBy{it.footage.key})
     }
 }

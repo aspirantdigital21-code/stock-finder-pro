@@ -7,7 +7,7 @@ Integration: develop. Production: main only after explicit release approval. All
 | B022 | Local compression, bitrate presets/custom target, actual output metrics | CI, same-source Auto/Small/High, custom limits, output probe/playback, source preservation, Studio regression |
 | B023 | Search and navigation reliability checkpoint (B022 device feedback); advanced single-clip editing deferred | Existing cache preserved, new search past 128 entries, smooth Library/Transfers switching and Explore scrolling, compression regression, device acceptance |
 | B024 | Deferred advanced single-clip editing + multi-clip/local audio + cache follow-up | Rotation/mirror/custom geometry, ordered trim/merge, loop/trim replacement audio, cancellation, credit retention, verify installed version and repeat searches |
-| B025 | Local visual-intent matching improvements | Required subject/action/context evidence, weak-match review, no external AI API |
+| B025 | Compact local editor + visual-intent matching improvements | Section navigation, result-only export, required subject/action/context evidence, duration and weak-match review, no external AI API |
 | B026 | Storage, project and library hardening | Validated backup/import, storage limits, safe project/media references; legacy migration separately validated |
 | B027 | Premium responsive UI | Compact adaptive panels, portrait/reverse-landscape, navigation, accessibility and no feature regression |
 | B028 | Performance and resilience | Bounded caches and retries, cancellation, lifecycle, memory/storage/network profiling |

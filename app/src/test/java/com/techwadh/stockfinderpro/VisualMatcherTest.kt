@@ -40,6 +40,14 @@ class VisualMatcherTest {
         assertTrue(VisualMatcher.rank(listOf(clip("5","heavy rain urban streets")),"heavy rain on city streets",4).single().eligible)
         assertTrue(VisualMatcher.rank(listOf(clip("6","birds flying forest")),"birds flying in forest",4).single().eligible)
     }
+    @Test fun explicitSubjectActionContextAndDurationAreRequired() {
+        assertFalse(VisualMatcher.rank(listOf(clip("1","woman walking city")),"woman walking beach",4).single().eligible)
+        assertTrue(VisualMatcher.rank(listOf(clip("2","women strolling beach")),"woman walking beach",4).single().eligible)
+        val short=VisualMatcher.rank(listOf(clip("3","woman walking beach")),"woman walking beach",20).single()
+        assertFalse(short.eligible)
+        assertTrue(short.tooShort)
+        assertTrue(VisualMatcher.rank(listOf(clip("4","woman walking city")),"woman walking beach",4).single().missingEvidence.contains("beach"))
+    }
     @Test fun boundedProviderLanes() {
         val s=SceneSearch.start("ocean waves",listOf("ocean waves","sea waves"),Source.ALL,true)
         assertEquals(4,s.lanes.size)

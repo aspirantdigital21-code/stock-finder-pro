@@ -36,6 +36,8 @@ internal fun LocalMergeEditor(records:List<TransferRecord>,onClose:()->Unit) {
     val folder=remember{File(context.cacheDir,"local_merge_"+java.util.UUID.randomUUID())}
     val output=remember(folder){File(folder,"merged.mp4")}
     var clips by remember{mutableStateOf(emptyList<MergeClip>())}
+    var section by remember{mutableIntStateOf(0)}
+    var clipIndex by remember{mutableIntStateOf(0)}
     var choosing by remember{mutableStateOf(false)}
     var busy by remember{mutableStateOf(false)}
     var rendering by remember{mutableStateOf(false)}
@@ -103,7 +105,14 @@ internal fun LocalMergeEditor(records:List<TransferRecord>,onClose:()->Unit) {
                         appendLine("StockFinder Pro — local merge")
                         appendLine("Geometry: "+dimensions.first+"x"+dimensions.second)
                         appendLine("Audio: "+(if(audio!=null)"User-selected: "+audioName+" (replacement, loop/trim)" else if(mute)"Muted" else "Source audio"))
-                        clips.forEachIndexed{i,c->
+                        if(clips.isNotEmpty()){
+                val i=clipIndex.coerceIn(0,clips.lastIndex)
+                val c=clips[i]
+                Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                    TextButton(enabled=i>0&&!busy,onClick={clipIndex=i-1}){Text("Previous")}
+                    Text("Clip "+(i+1)+"/"+clips.size,Modifier.weight(1f),style=MaterialTheme.typography.labelMedium)
+                    TextButton(enabled=i<clips.lastIndex&&!busy,onClick={clipIndex=i+1}){Text("Next")}
+                }
                             val r=c.record
                             appendLine("Clip "+(i+1)+": "+r.title+"; "+c.start+"–"+c.end+"s")
                             appendLine("Creator: "+r.creator+"; Source: "+r.source)
@@ -123,13 +132,13 @@ internal fun LocalMergeEditor(records:List<TransferRecord>,onClose:()->Unit) {
         job=scope.launch{
             try{
                 val p=withContext(Dispatchers.IO){check(store.verified(record));RenderInputs.probe(store.video(record))}
-                clips=clips+MergeClip(record,p);approved=false
+                clips=clips+MergeClip(record,p);clipIndex=clips.lastIndex;approved=false
             }catch(e:CancellationException){throw e}catch(_:Exception){message="Clip unavailable or unsupported"}
             finally{busy=false;job=null}
         }
     }
     fun update(i:Int,c:MergeClip){clips=clips.mapIndexed{index,old->if(index==i)c else old}}
-    fun move(i:Int,d:Int){val t=i+d;if(t in clips.indices){clips=clips.toMutableList().apply{add(t,removeAt(i))}}}
+    fun move(i:Int,d:Int){val t=i+d;if(t in clips.indices){clips=clips.toMutableList().apply{add(t,removeAt(i))};clipIndex=t}}
     fun render(){
         if(!editable||!valid||!approved)return
         busy=true;rendering=true;progress=null;message=""
@@ -155,7 +164,11 @@ internal fun LocalMergeEditor(records:List<TransferRecord>,onClose:()->Unit) {
         }
     }
     StudioPanel("Merge clips / audio",if(result!=null)"Discard / back" else "Back",onClose,!busy){
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
+        if(result==null){
+        EditorSections(listOf("Clips","Output","Audio","Review"),section,!busy){section=it}
+        key(section){Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)){
+            when(section){
+            0 -> {
             Text("Ordered local clips · "+clips.size+"/12 · "+LocalEditPolicy.seconds(total)+"s",style=MaterialTheme.typography.titleMedium)
             OutlinedButton(enabled=editable&&clips.size<12,onClick={choosing=true}){Text("Add clip")}
             clips.forEachIndexed{i,c->
@@ -168,10 +181,12 @@ internal fun LocalMergeEditor(records:List<TransferRecord>,onClose:()->Unit) {
                 Row{
                     TextButton(enabled=editable&&i>0,onClick={move(i,-1)}){Text("Up")}
                     TextButton(enabled=editable&&i<clips.lastIndex,onClick={move(i,1)}){Text("Down")}
-                    TextButton(enabled=editable,onClick={clips=clips.filterIndexed{index,_->index!=i}}){Text("Remove")}
+                    TextButton(enabled=editable,onClick={clips=clips.filterIndexed{index,_->index!=i};clipIndex=i.coerceAtMost(clips.lastIndex).coerceAtLeast(0)}){Text("Remove")}
                 }
                 HorizontalDivider()
             }
+            }
+            1 -> {
             Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf("16:9","9:16","1:1").forEach{v->FilterChip(ratio==v,{ratio=v},{Text(v)},enabled=editable)}}
             Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf(480,720,1080).forEach{v->FilterChip(edge==v,{edge=v},{Text(v.toString()+"p")},enabled=editable)}}
             Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
@@ -179,6 +194,8 @@ internal fun LocalMergeEditor(records:List<TransferRecord>,onClose:()->Unit) {
                 FilterChip(fill,{fill=true},{Text("Crop")},enabled=editable)
                 FilterChip(mute,{mute=!mute},{Text("Mute originals")},enabled=editable&&audio==null)
             }
+            }
+            2 -> {
             Text("Audio",style=MaterialTheme.typography.titleMedium)
             OutlinedButton(enabled=editable,onClick={chooseAudio.launch(arrayOf("audio/*"))}){Text("Choose local audio")}
             if(audio!=null){
@@ -186,9 +203,17 @@ internal fun LocalMergeEditor(records:List<TransferRecord>,onClose:()->Unit) {
                 TextButton(enabled=editable,onClick={audio=null;audioName=""}){Text("Remove audio")}
             }
             if(!audioValid)Text("Mixed source audio tracks: mute originals or use replacement audio.",color=MaterialTheme.colorScheme.error)
+            }
+            else -> {
+            Text("Review export",style=MaterialTheme.typography.titleMedium)
+            Text(clips.size.toString()+" clips · "+LocalEditPolicy.seconds(total)+"s · "+dimensions.first+"×"+dimensions.second)
+            if(!valid)Text("Check clip ranges, total duration and audio settings.",color=MaterialTheme.colorScheme.error)
             Text("2–12 clips, 1s minimum each, maximum total 10 minutes. H.264 MP4 / AAC; device codec support required.",style=MaterialTheme.typography.bodySmall)
             Row{Checkbox(approved,{approved=it},enabled=editable);Text("I have reviewed source licenses and have rights to the selected audio.",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)}
-        }
+            }
+            }
+        }}
+        }else Spacer(Modifier.weight(1f))
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         progress?.let{if(rendering)Text("Render: "+it+"%")}
         if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodySmall)
@@ -200,7 +225,7 @@ internal fun LocalMergeEditor(records:List<TransferRecord>,onClose:()->Unit) {
                 Button(enabled=!busy,onClick={saveVideo.launch("StockFinder_merge.mp4")},modifier=Modifier.weight(1f)){Text("Save MP4")}
             }
         }else if(rendering)OutlinedButton(onClick={job?.cancel()},modifier=Modifier.fillMaxWidth()){Text("Cancel render")}
-        else Button(enabled=editable&&valid&&approved,onClick={render()},modifier=Modifier.fillMaxWidth()){Text("Render merge")}
+        else Button(enabled=editable,onClick={if(!valid)section=if(!audioValid)2 else 0 else if(!approved)section=3 else render()},modifier=Modifier.fillMaxWidth()){Text(if(!valid)"Check settings" else if(!approved)"Review & render" else "Render merge")}
     }
     if(choosing)AlertDialog(onDismissRequest={choosing=false},title={Text("Add saved clip")},text={
         Column(Modifier.heightIn(max=300.dp).verticalScroll(rememberScrollState())){
