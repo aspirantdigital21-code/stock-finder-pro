@@ -41,7 +41,7 @@ internal fun NarrationPanel(session:NarrationSession,plannedMs:Long,script:Strin
             }
             if(session.recording){
                 LinearProgressIndicator(progress={(session.elapsed.toFloat()/NarrationPolicy.MAX_MS).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())
-                Button(onClick=session::stopRecording,modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error,onContainerColor=MaterialTheme.colorScheme.onError)){Text("Stop recording")}
+                Button(onClick=session::stopRecording,modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error,contentColor=MaterialTheme.colorScheme.onError)){Text("Stop recording")}
                 TextButton(onClick={session.abortRecording("Recording discarded")}){Text("Discard take")}
             }else{
                 if(asset!=null){
