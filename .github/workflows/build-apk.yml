@@ -42,6 +42,7 @@ jobs:
         shell: bash
         env:
           KEYSTORE_B64: ${{ secrets.SFP_KEYSTORE_B64 }}
+          SFP_CERT_SHA256: ${{ vars.SFP_CERT_SHA256 }}
           SFP_SIGNING_PASSWORD: ${{ secrets.SFP_SIGNING_PASSWORD }}
         run: |
           set -euo pipefail
@@ -49,9 +50,15 @@ jobs:
             echo "::error::Configure SFP_KEYSTORE_B64 and SFP_SIGNING_PASSWORD repository secrets first."
             exit 1
           fi
+          if [[ ! "$SFP_CERT_SHA256" =~ ^[a-f0-9]{64}$ ]]; then
+            echo "::error::Configure the fixed SFP_CERT_SHA256 repository variable first."
+            exit 1
+          fi
           umask 077
           printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/stockfinder-dev.p12"
           keytool -list -storetype PKCS12 -keystore "$RUNNER_TEMP/stockfinder-dev.p12" -alias stockfinderpro -storepass:env SFP_SIGNING_PASSWORD > /dev/null
+          keytool -exportcert -storetype PKCS12 -keystore "$RUNNER_TEMP/stockfinder-dev.p12" -alias stockfinderpro -storepass:env SFP_SIGNING_PASSWORD > "$RUNNER_TEMP/sfp-cert.der"
+          test "$(sha256sum "$RUNNER_TEMP/sfp-cert.der" | cut -d' ' -f1)" = "$SFP_CERT_SHA256" || { echo "::error::Keystore certificate differs from pinned certificate."; exit 1; }
           echo "SFP_SIGNING_FILE=$RUNNER_TEMP/stockfinder-dev.p12" >> "$GITHUB_ENV"
       - name: Unit tests, lint and signed debug APK
         if: github.event_name != 'pull_request'
@@ -64,6 +71,7 @@ jobs:
       - name: Prepare verified artifact
         if: github.event_name != 'pull_request'
         env:
+          SFP_CERT_SHA256: ${{ vars.SFP_CERT_SHA256 }}
           SFP_SIGNING_PASSWORD: ${{ secrets.SFP_SIGNING_PASSWORD }}
         shell: bash
         run: |
@@ -75,6 +83,7 @@ jobs:
           expected="$(sha256sum "$RUNNER_TEMP/sfp-cert.der" | cut -d' ' -f1)"
           actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/sfp-apk-signature.txt")"
           test "$expected" = "$actual"
+          test "$SFP_CERT_SHA256" = "$actual"
           {
             echo "Version: 0.1.0"
             echo "Build: 1"
