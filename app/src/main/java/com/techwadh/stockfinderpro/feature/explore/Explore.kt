@@ -1,0 +1,137 @@
+package com.techwadh.stockfinderpro.feature.explore
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil.ImageLoader
+import coil.compose.AsyncImage
+import coil.disk.DiskCache
+import coil.request.ImageRequest
+import com.techwadh.stockfinderpro.core.designsystem.WorkspaceCard
+import com.techwadh.stockfinderpro.core.search.*
+import com.techwadh.stockfinderpro.providers.Provider
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
+
+@Composable
+fun Explore(session:SearchSession,modifier:Modifier=Modifier,openSettings:()->Unit) {
+    val context=LocalContext.current
+    val loader=remember(context.applicationContext) {
+        ImageLoader.Builder(context.applicationContext)
+            .okHttpClient(OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+                .callTimeout(18,TimeUnit.SECONDS).build())
+            .diskCache { DiskCache.Builder().directory(context.cacheDir.resolve("footage_thumbs")).maxSizeBytes(32L*1024*1024).build() }
+            .build()
+    }
+    DisposableEffect(loader) { onDispose { loader.shutdown() } }
+    var filtersOpen by remember { mutableStateOf(false) }
+    var detail by remember { mutableStateOf<Footage?>(null) }
+    var compact by remember { mutableStateOf(true) }
+    val gridState=rememberLazyGridState()
+    LazyVerticalGrid(columns=GridCells.Adaptive(if(compact) 150.dp else 300.dp),state=gridState,
+        modifier=modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=16.dp,vertical=12.dp),
+        verticalArrangement=Arrangement.spacedBy(12.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+        item(span={ GridItemSpan(maxLineSpan) }) {
+            Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value=session.query,onValueChange=session::changeQuery,enabled=!session.busy,
+                    singleLine=true,modifier=Modifier.fillMaxWidth(),label={Text("Search footage")})
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Button(onClick=session::start,enabled=!session.busy && session.query.isNotBlank(),modifier=Modifier.weight(1f)) { Text("Search") }
+                    if(session.busy) OutlinedButton(onClick=session::cancel) { Text("Cancel") }
+                    else OutlinedButton(onClick={filtersOpen=!filtersOpen}) { Text("Filters") }
+                }
+                Text(session.filters.source.label+" · "+session.filters.quality.label+" · "+session.filters.orientation.label,
+                    color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodySmall)
+                if(filtersOpen) {
+                    WorkspaceCard {
+                        Choice("Source",Source.entries,session.filters.source,{it.label},!session.busy) { session.changeFilters(session.filters.copy(source=it)) }
+                        Choice("Orientation",Orientation.entries,session.filters.orientation,{it.label},!session.busy) { session.changeFilters(session.filters.copy(orientation=it)) }
+                        Choice("Quality",Quality.entries,session.filters.quality,{it.label},!session.busy) { session.changeFilters(session.filters.copy(quality=it)) }
+                        Choice("Duration",DurationFilter.entries,session.filters.duration,{it.label},!session.busy) { session.changeFilters(session.filters.copy(duration=it)) }
+                        Choice("License",LicenseFilter.entries,session.filters.license,{it.label},!session.busy) { session.changeFilters(session.filters.copy(license=it)) }
+                        Choice("Sort (new results)",Sort.entries,session.filters.sort,{it.label},!session.busy) { session.changeFilters(session.filters.copy(sort=it)) }
+                        TextButton(enabled=!session.busy,onClick={session.changeFilters(Filters())}) {Text("Reset filters")}
+                        Text("Changes apply on the next Search.",style=MaterialTheme.typography.bodySmall)
+                    }
+                }
+                if(session.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text(session.status,style=MaterialTheme.typography.titleSmall)
+                session.notices.distinct().forEach { Text(it,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant) }
+                if(!session.started) Text("Pexels is reserved for the creative scene workflow. Configure keys in Settings.",style=MaterialTheme.typography.bodySmall)
+                if(!session.started || session.notices.any { it.contains("API key") }) TextButton(onClick=openSettings) {Text("API settings")}
+                if(session.results.isNotEmpty()) {
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
+                        Text("Wikimedia ${session.results.count{it.provider==Provider.WIKIMEDIA}} · Pixabay ${session.results.count{it.provider==Provider.PIXABAY}}",style=MaterialTheme.typography.labelMedium)
+                        TextButton(onClick={compact=!compact}) { Text(if(compact) "List" else "Grid") }
+                    }
+                }
+            }
+        }
+        items(session.results,key={it.key}) { clip ->
+            Card(onClick={detail=clip},shape=RoundedCornerShape(16.dp),
+                colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainer)) {
+                Box(Modifier.fillMaxWidth().aspectRatio(16f/9).background(MaterialTheme.colorScheme.surfaceVariant),contentAlignment=Alignment.Center) {
+                    Text("Video",style=MaterialTheme.typography.labelSmall)
+                    if(clip.thumbnail!=null) AsyncImage(model=ImageRequest.Builder(context).data(clip.thumbnail).crossfade(true).build(),
+                        imageLoader=loader,contentDescription=null,modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
+                }
+                Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                    Text(clip.title,style=MaterialTheme.typography.titleSmall,maxLines=2,overflow=TextOverflow.Ellipsis)
+                    Text(clip.provider.label,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
+                    Text("${clip.best?.let { "${it.width}×${it.height}" } ?: "Size unknown"} · ${if(clip.duration>0) "${clip.duration.toInt()}s" else "Duration unknown"}",
+                        style=MaterialTheme.typography.bodySmall)
+                    Text(clip.license,style=MaterialTheme.typography.labelSmall,maxLines=2,overflow=TextOverflow.Ellipsis)
+                    Text("By "+clip.creator,style=MaterialTheme.typography.bodySmall,maxLines=1,overflow=TextOverflow.Ellipsis)
+                }
+            }
+        }
+        if(session.canLoad || (session.started && !session.busy)) item(span={GridItemSpan(maxLineSpan)}) {
+            if(session.canLoad) OutlinedButton(onClick=session::more,modifier=Modifier.fillMaxWidth()) {Text("Load more")}
+            else Text("Search limit reached or no more pages.",style=MaterialTheme.typography.bodySmall)
+        }
+    }
+    detail?.let { clip ->
+        AlertDialog(onDismissRequest={detail=null},title={Text(clip.title,maxLines=3,overflow=TextOverflow.Ellipsis)},
+            text={
+                Column(Modifier.heightIn(max=350.dp).then(Modifier),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Text(clip.provider.label+" · "+clip.creator)
+                    Text("License: "+clip.license)
+                    if(clip.credit.isNotBlank()) Text("Credit: "+clip.credit,maxLines=3,overflow=TextOverflow.Ellipsis)
+                    if(clip.restrictions.isNotBlank()) Text("Restrictions: "+clip.restrictions,maxLines=3,overflow=TextOverflow.Ellipsis)
+                    Text("Available renditions: "+clip.renditions.joinToString { "${it.width}×${it.height}" }.take(250))
+                    Text("Review the source license before reuse. Playback and download are not yet enabled.",style=MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton={TextButton(onClick={
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(clip.sourceUrl))) }
+                detail=null
+            }) {Text("Open source")}},
+            dismissButton={TextButton(onClick={detail=null}) {Text("Close")}})
+    }
+}
+
+@Composable
+private fun <T> Choice(label:String,options:List<T>,selected:T,display:(T)->String,enabled:Boolean,onSelect:(T)->Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
+        Text(label,modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+        Box {
+            OutlinedButton(enabled=enabled,onClick={expanded=true}) {Text(display(selected),maxLines=1,overflow=TextOverflow.Ellipsis)}
+            DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
+                options.forEach { value -> DropdownMenuItem(text={Text(display(value))},onClick={onSelect(value);expanded=false}) }
+            }
+        }
+    }
+}

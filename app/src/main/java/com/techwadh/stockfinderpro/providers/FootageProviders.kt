@@ -1,0 +1,119 @@
+package com.techwadh.stockfinderpro.providers
+
+import android.text.Html
+import com.techwadh.stockfinderpro.core.network.SecureHttp
+import com.techwadh.stockfinderpro.core.search.*
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Request
+import org.json.JSONObject
+
+data class SearchPage(val items:List<Footage>,val next:Map<String,String>?,val cached:Boolean=false)
+class ProviderFailure(val safeMessage:String):Exception(safeMessage)
+
+class FootageProviders(private val http:SecureHttp,private val cache:PixabayCache) {
+    private fun request(url:okhttp3.HttpUrl)=Request.Builder().url(url)
+        .header("Accept","application/json")
+        .header("User-Agent","StockFinderPro/0.4.0 (Android; contact: Aspirantdigital21@gmail.com)").build()
+
+    private suspend fun fetch(provider:Provider,request:Request):JSONObject {
+        val r=http.get(request,provider.host)
+        if(r.status !in 200..299) throw ProviderFailure("HTTP ${r.status}")
+        val body=r.body ?: throw ProviderFailure("Empty response")
+        if(body.has("error")) throw ProviderFailure("Provider API error")
+        return body
+    }
+
+    suspend fun wikimedia(query:String,cursor:Map<String,String>):SearchPage {
+        val builder="https://commons.wikimedia.org/w/api.php".toHttpUrl().newBuilder()
+            .addQueryParameter("action","query").addQueryParameter("generator","search")
+            .addQueryParameter("gsrnamespace","6").addQueryParameter("gsrsearch","$query filetype:video")
+            .addQueryParameter("gsrlimit","12").addQueryParameter("prop","videoinfo")
+            .addQueryParameter("viprop","url|size|mime|sha1|extmetadata|derivatives")
+            .addQueryParameter("viurlwidth","320").addQueryParameter("viextmetadatalanguage","en")
+            .addQueryParameter("viextmetadatafilter","Artist|Credit|LicenseShortName|LicenseUrl|Attribution|AttributionRequired|Restrictions")
+            .addQueryParameter("format","json").addQueryParameter("formatversion","2").addQueryParameter("maxlag","5")
+        cursor.filterKeys { it in setOf("continue","gsroffset","vicontinue") }.forEach { (k,v)->builder.addQueryParameter(k,v) }
+        val body=fetch(Provider.WIKIMEDIA,request(builder.build()))
+        val pages=body.optJSONObject("query")?.optJSONArray("pages")
+        val results=buildList {
+            if(pages!=null) for(i in 0 until pages.length()) {
+                val p=pages.optJSONObject(i) ?: continue
+                val v=p.optJSONArray("videoinfo")?.optJSONObject(0) ?: continue
+                val mime=v.optString("mime")
+                if(!mime.startsWith("video/") && mime!="application/ogg") continue
+                val id=p.optLong("pageid",0L).toString()
+                if(id=="0") continue
+                val source=SearchPolicy.sourceUrl(v.optString("descriptionurl"),Provider.WIKIMEDIA) ?: continue
+                val url=SearchPolicy.mediaUrl(v.optString("url"),Provider.WIKIMEDIA) ?: continue
+                val hash=v.optString("sha1").takeIf { it.isNotBlank() }
+                val variants=mutableListOf(Rendition(url,v.optInt("width"),v.optInt("height"),v.optLong("size"),mime,hash))
+                val deriv=v.optJSONArray("derivatives")
+                if(deriv!=null) for(j in 0 until deriv.length()) {
+                    val x=deriv.optJSONObject(j) ?: continue
+                    val media=SearchPolicy.mediaUrl(x.optString("src"),Provider.WIKIMEDIA) ?: continue
+                    val type=x.optString("type").substringBefore(';')
+                    if(!type.startsWith("video/")) continue
+                    val width=x.optInt("width"); val height=x.optInt("height")
+                    if(width>0 && height>0) variants.add(Rendition(media,width,height,x.optLong("size"),type))
+                }
+                val meta=v.optJSONObject("extmetadata")
+                fun field(key:String)=plain(meta?.optJSONObject(key)?.optString("value").orEmpty())
+                add(Footage(Provider.WIKIMEDIA,id,plain(p.optString("title").removePrefix("File:").replace('_',' ')),
+                    field("Artist").ifBlank { "Unknown creator" },source,SearchPolicy.mediaUrl(v.optString("thumburl"),Provider.WIKIMEDIA),
+                    v.optDouble("duration",0.0).takeIf { it.isFinite() && it>0 } ?: 0.0,
+                    field("LicenseShortName").ifBlank { "Unknown — review source" },
+                    field("LicenseUrl").ifBlank { null },field("Attribution").ifBlank { field("Credit") },
+                    field("Restrictions"),variants.distinctBy { it.url },hash))
+            }
+        }
+        val next=body.optJSONObject("continue")?.let { o ->
+            o.keys().asSequence().filter { it in setOf("continue","gsroffset","vicontinue") }.associateWith { o.optString(it) }.takeIf { it.isNotEmpty() }
+        }
+        return SearchPage(results,next)
+    }
+
+    suspend fun pixabay(query:String,key:String,page:Int,filters:Filters):SearchPage {
+        val builder="https://pixabay.com/api/videos/".toHttpUrl().newBuilder()
+            .addQueryParameter("key",key).addQueryParameter("q",query)
+            .addQueryParameter("safesearch","true").addQueryParameter("per_page","20")
+            .addQueryParameter("page",page.toString()).addQueryParameter("order","popular")
+        if(filters.quality.edge>0) {
+            builder.addQueryParameter("min_width",filters.quality.edge.toString())
+            builder.addQueryParameter("min_height",filters.quality.edge.toString())
+        }
+        val url=builder.build()
+        val (body,cached)=cache.getOrFetch(url.toString()) {
+            fetch(Provider.PIXABAY,request(url)).also {
+                if(it.optJSONArray("hits")==null || !it.has("totalHits")) throw ProviderFailure("Unexpected response format")
+            }
+        }
+        val hits=body.optJSONArray("hits") ?: throw ProviderFailure("Unexpected response format")
+        val results=buildList {
+            for(i in 0 until hits.length()) {
+                val h=hits.optJSONObject(i) ?: continue
+                val id=h.optLong("id",0).toString(); if(id=="0") continue
+                val source=SearchPolicy.sourceUrl(h.optString("pageURL"),Provider.PIXABAY) ?: continue
+                val videos=h.optJSONObject("videos") ?: continue
+                var thumbnail:String?=null
+                val variants=buildList {
+                    for(name in listOf("tiny","small","medium","large")) {
+                        val v=videos.optJSONObject(name) ?: continue
+                        val media=SearchPolicy.mediaUrl(v.optString("url"),Provider.PIXABAY) ?: continue
+                        val width=v.optInt("width");val height=v.optInt("height")
+                        if(width<=0||height<=0) continue
+                        if(thumbnail==null) thumbnail=SearchPolicy.mediaUrl(v.optString("thumbnail"),Provider.PIXABAY)
+                        add(Rendition(media,width,height,v.optLong("size"),"video/mp4"))
+                    }
+                }
+                if(variants.isEmpty()) continue
+                add(Footage(Provider.PIXABAY,id,plain(h.optString("tags")).ifBlank { "Video $id" },
+                    plain(h.optString("user")).ifBlank { "Unknown creator" },source,thumbnail,
+                    h.optDouble("duration",0.0).takeIf { it.isFinite() && it>0 } ?: 0.0,
+                    "Pixabay Content License","https://pixabay.com/service/license-summary/","","",variants))
+            }
+        }
+        val next=if(page*20 < body.optInt("totalHits").coerceAtMost(500) && hits.length()>0) mapOf("page" to (page+1).toString()) else null
+        return SearchPage(results,next,cached)
+    }
+    private fun plain(value:String)=Html.fromHtml(value,Html.FROM_HTML_MODE_LEGACY).toString().trim().take(500)
+}

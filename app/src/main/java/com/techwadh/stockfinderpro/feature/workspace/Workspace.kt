@@ -1,6 +1,9 @@
 package com.techwadh.stockfinderpro.feature.workspace
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.platform.LocalContext
+import com.techwadh.stockfinderpro.feature.explore.Explore
+import com.techwadh.stockfinderpro.feature.explore.SearchSession
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -23,6 +26,9 @@ import com.techwadh.stockfinderpro.core.designsystem.*
 fun StockFinderWorkspace(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
     var selectedName by rememberSaveable { mutableStateOf(Destination.EXPLORE.name) }
     val selected = Destination.restore(selectedName)
+    val searchScope = rememberCoroutineScope()
+    val context = LocalContext.current.applicationContext
+    val search = remember(context) { SearchSession(context,searchScope) }
     BackHandler(enabled = selected != Destination.EXPLORE) { selectedName = Destination.EXPLORE.name }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -66,12 +72,14 @@ fun StockFinderWorkspace(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
             }
         }
     ) { padding ->
-        key(selected) {
+        if (selected == Destination.EXPLORE) {
+            Explore(search,Modifier.padding(padding).consumeWindowInsets(padding)) { selectedName = Destination.SETTINGS.name }
+        } else key(selected) {
             Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
                 .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 when (selected) {
-                    Destination.EXPLORE -> ExploreScreen { selectedName = Destination.STUDIO.name }
+                    Destination.EXPLORE -> Unit
                     Destination.STUDIO -> StudioScreen()
                     Destination.LIBRARY -> LibraryScreen()
                     Destination.TRANSFERS -> TransferScreen()
@@ -81,27 +89,6 @@ fun StockFinderWorkspace(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
             }
         }
     }
-}
-
-@Composable
-private fun ExploreScreen(openStudio: () -> Unit) {
-    WorkspaceCard {
-        Text("CREATIVE WORKSPACE", color = MaterialTheme.colorScheme.primary,
-            style = MaterialTheme.typography.labelMedium)
-        Text("Find your next visual.", style = MaterialTheme.typography.headlineMedium)
-        Text("Three footage providers. One creative workflow. Test provider connections in Settings. Search arrives in the next phase.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Button(onClick = openStudio) { Text("Explore Studio") }
-    }
-    Text("Footage sources", style = MaterialTheme.typography.titleMedium)
-    WorkspaceCard {
-        PlannedRow("Wikimedia Commons", "Open-license media · connection test available")
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        PlannedRow("Pixabay", "Video API · connection test available")
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        PlannedRow("Pexels", "Permitted creative scenes · connection test available")
-    }
-    EmptyWorkspace(Destination.EXPLORE, "Your gallery starts here", "No sample footage is shown. Live search and filters arrive with the search engine.")
 }
 
 @Composable

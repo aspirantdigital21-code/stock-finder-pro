@@ -20,7 +20,7 @@ fun ApiSettings() {
     val store = remember(context) { CredentialStore(context) }
     val diagnostics = remember { ProviderDiagnostics() }
     Text("API connections", style = MaterialTheme.typography.titleMedium)
-    Text("Keys are encrypted on this device. Test each connection before using search. Never share your API keys.",
+    Text("Keys are encrypted on this device. Test connections before using search. Never share your API keys.",
         color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     Provider.entries.forEach { provider ->
         key(provider) { ProviderCard(provider, store, diagnostics) }

@@ -54,8 +54,12 @@ class ProviderDiagnostics(private val http: SecureHttp = SecureHttp()) {
             Provider.PEXELS -> body.optJSONArray("videos") != null
         }
         if (!valid) return Diagnostic(false, "HTTP $code · Unexpected response format")
-        val quota = listOf("Limit" to "X-RateLimit-Limit", "Remaining" to "X-RateLimit-Remaining", "Reset (provider value)" to "X-RateLimit-Reset")
+        val quota = listOf("Limit" to "X-RateLimit-Limit", "Remaining" to "X-RateLimit-Remaining")
             .mapNotNull { (label, header) -> response.headers[header]?.toLongOrNull()?.let { "$label: $it" } }
+            .plus(response.headers["X-RateLimit-Reset"]?.toLongOrNull()?.let { reset ->
+                if (provider == Provider.PEXELS && reset in 1..253402300799L) "Resets: " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(reset*1000))
+                else if (provider == Provider.PIXABAY && reset >= 0) "Resets in: ${reset}s" else null
+            }?.let { listOf(it) } ?: emptyList())
             .joinToString("\n").ifBlank { null }
         return Diagnostic(true, "HTTP $code · Live connection successful", quota)
     }
