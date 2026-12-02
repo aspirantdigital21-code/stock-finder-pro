@@ -76,7 +76,7 @@ internal class StudioSegmentEngine(private val context:Context){
         val length=scene.seconds*1000L
         val end=scene.sourceStartMs+length
         require(scene.seconds in 1..300&&scene.sourceStartMs in 0..StudioTimeline.MAX_START_MS)
-        val clip=try{withTimeout(30000L){resolve(ref)}}catch(e:TimeoutCancellationException){throw SegmentFailure("Source lookup timed out")}
+        val clip=try{withTimeout(30000L){withContext(Dispatchers.IO){resolve(ref)}}}catch(e:TimeoutCancellationException){throw SegmentFailure("Source lookup timed out")}
         catch(e:CancellationException){throw e}catch(e:Exception){throw SegmentFailure("Source lookup: "+(if(e is ProviderFailure)e.safeMessage else if(e is IllegalStateException&&e.message in setOf("Pixabay key missing","Selected footage unavailable","Source identity changed","License information changed; review and reselect footage"))e.message else SegmentPolicy.failureType(e)))}
         val duration=StudioTimeline.durationMs(clip.duration)
         check(duration==null||end<=duration){"Selected source range exceeds duration"}
@@ -179,6 +179,15 @@ internal class StudioSegmentEngine(private val context:Context){
         catch(e:CancellationException){output.delete();throw e}
         catch(e:SegmentFailure){output.delete();throw e}
         catch(e:Exception){output.delete();throw SegmentFailure(stage+" · "+SegmentPolicy.failureType(e)+networkNote.get().takeIf{it.isNotBlank()}?.let{" · "+it}.orEmpty())}
-        finally{client.dispatcher.cancelAll();client.connectionPool.evictAll()}
+        finally{
+            // Socket cancellation/HTTPS shutdown can perform network I/O.
+            // Never let cleanup override the actual export result or failure.
+            withContext(NonCancellable + Dispatchers.IO){
+                try{client.dispatcher.cancelAll()}
+                catch(e:Exception){android.util.Log.w("StudioSegment","Call cleanup: "+SegmentPolicy.failureType(e))}
+                try{client.connectionPool.evictAll()}
+                catch(e:Exception){android.util.Log.w("StudioSegment","Pool cleanup: "+SegmentPolicy.failureType(e))}
+            }
+        }
     }
 }
