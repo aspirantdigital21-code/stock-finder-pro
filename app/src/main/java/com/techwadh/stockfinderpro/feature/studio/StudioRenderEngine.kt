@@ -71,7 +71,7 @@ internal object RenderGeometry {
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal suspend fun renderMovie(context:Context,segments:List<RenderInputs.Segment>,output:File,
-    width:Int,height:Int,fill:Boolean,mute:Boolean,progress:(Int?)->Unit) = withContext(Dispatchers.Main.immediate) {
+    width:Int,height:Int,fill:Boolean,mute:Boolean,videoBitrate:Int?=null,progress:(Int?)->Unit) = withContext(Dispatchers.Main.immediate) {
     require(segments.isNotEmpty())
     require(mute||segments.all{it.probe.audio}||segments.none{it.probe.audio}){"Mixed audio sources: use Mute"}
     check(segments.all{it.file.isFile})
@@ -85,8 +85,13 @@ internal suspend fun renderMovie(context:Context,segments:List<RenderInputs.Segm
     }
     val composition=Composition.Builder(EditedMediaItemSequence.Builder(items).build()).build()
     val complete=CompletableDeferred<Unit>()
-    val transformer=Transformer.Builder(context).setVideoMimeType(MimeTypes.VIDEO_H264).setAudioMimeType(MimeTypes.AUDIO_AAC)
-        .addListener(object:Transformer.Listener{
+    val builder=Transformer.Builder(context).setVideoMimeType(MimeTypes.VIDEO_H264).setAudioMimeType(MimeTypes.AUDIO_AAC)
+    if(videoBitrate!=null){
+        require(videoBitrate in 250_000..20_000_000)
+        builder.setEncoderFactory(DefaultEncoderFactory.Builder(context)
+            .setRequestedVideoEncoderSettings(VideoEncoderSettings.Builder().setBitrate(videoBitrate).build()).build())
+    }
+    val transformer=builder.addListener(object:Transformer.Listener{
             override fun onCompleted(composition:Composition,exportResult:ExportResult){complete.complete(Unit)}
             override fun onError(composition:Composition,exportResult:ExportResult,exportException:ExportException){complete.completeExceptionally(IllegalStateException("Encoder or decoder failed (${exportException.errorCode})"))}
         }).build()

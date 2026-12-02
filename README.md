@@ -33,3 +33,6 @@ Local scene timeline, timing validation, reorder, JSON editing plan and SRT subt
 - Studio renders a selected storyboard using existing downloaded MP4/WebM renditions only. Download individual clips through existing confirmation. Recheck actual local duration and video track; no automatic downloads.
 - AndroidX Media3 Transformer 1.5.1; H.264 MP4, AAC when keeping audio, mute by default. Fixed 16:9, 9:16 or 1:1, 480/720/1080 short edge, Fit or center Fill/crop. Scene trim and order come from timeline.
 See docs/B016_RENDER.md.
+
+## B021–B022
+Standalone local editor and compression controls: see docs/B021_LOCAL_EDITOR.md and docs/B022_COMPRESSION.md. Development preview; device verification required.
