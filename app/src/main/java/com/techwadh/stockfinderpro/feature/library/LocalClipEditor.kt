@@ -55,7 +55,7 @@ internal fun LocalClipEditor(record: TransferRecord, onClose: () -> Unit) {
     DisposableEffect(folder) {
         onDispose {
             val active = job
-            if (active?.isCompleted == false) {
+            if (active != null && !active.isCompleted) {
                 active.invokeOnCompletion { folder.deleteRecursively() }
                 active.cancel()
             } else folder.deleteRecursively()
