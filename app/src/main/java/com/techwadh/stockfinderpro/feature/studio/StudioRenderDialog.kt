@@ -142,8 +142,10 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
                 output.delete()
                 renderMovie(context,inputs,output,w,h,fill,mute){progress=it}
                 val actual=withContext(Dispatchers.IO){RenderInputs.probe(output)}
-                check(RenderGeometry.durationValid(actual.durationMs,project.scenes.sumOf{it.seconds*1000L},count)){"Final timeline duration differs"}
-                rendered=inputs;resultProbe=actual;result=output;message="Render complete. Save the MP4 before closing."
+                val plannedMs=project.scenes.sumOf{it.seconds*1000L}
+                check(RenderGeometry.durationValid(actual.durationMs,plannedMs,count)){"Final timeline duration differs: "+actual.durationMs+" ms vs "+plannedMs+" ms planned. Review source ranges."}
+                rendered=inputs;resultProbe=actual;result=output
+                message="Render complete. Save the MP4 before closing."+if(kotlin.math.abs(actual.durationMs-plannedMs)>150L)" Actual "+StudioTimeline.seconds(actual.durationMs)+"s / planned "+StudioTimeline.seconds(plannedMs)+"s." else ""
             }catch(e:TimeoutCancellationException){message="Render timed out; partial output removed."}
             catch(e:CancellationException){message="Render cancelled";throw e}
             catch(e:Exception){message=e.message?.take(160)?:"Render failed"}
@@ -168,7 +170,12 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
                 val item=prepared[i]
                 val status=when{
                     local?.byScene?.containsKey(i)==true->"Local copy ready · reuse"
-                    item!=null->"Segment ready · "+(item.bytesRead/1048576.0).let{String.format(java.util.Locale.ROOT,"%.1f",it)}+" MiB read"
+                    item!=null->{
+                        val length=item.segment.endMs-item.segment.startMs
+                        val delta=length-scene.seconds*1000L
+                        "Segment ready · "+(item.bytesRead/1048576.0).let{String.format(java.util.Locale.ROOT,"%.1f",it)}+" MiB read"+
+                            if(kotlin.math.abs(delta)>150L)" · "+StudioTimeline.seconds(length)+"s prepared (small timing difference)" else ""
+                    }
                     active==i->"Preparing · "+(progress?.let{it.toString()+"%"}?:"connecting")+" · "+(bytes/1024)+" KiB read"
                     failures.containsKey(i)->failures[i].orEmpty()
                     scene.clip==null->"Select footage"

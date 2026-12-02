@@ -25,6 +25,16 @@ class SegmentPolicyTest {
         assertFalse(SegmentPolicy.validDuration(25000,4000))
         assertFalse(SegmentPolicy.validDuration(0,4000))
     }
+    @Test fun smallEncoderTimingDifferenceDoesNotRejectValidThreeSecondTrim(){
+        assertTrue(SegmentPolicy.validDuration(2834,3000))
+        assertTrue(SegmentPolicy.validDuration(2800,3000))
+        assertTrue(SegmentPolicy.validDuration(3200,3000))
+        assertFalse(SegmentPolicy.validDuration(2799,3000))
+        assertFalse(SegmentPolicy.validDuration(3201,3000))
+        assertFalse(SegmentPolicy.validDuration(834,1000))
+        assertFalse(SegmentPolicy.validDuration(0,3000))
+        assertFalse(SegmentPolicy.validDuration(2000,3000))
+    }
     @Test fun nullMessageStillHasDiagnostic(){
         assertEquals("IllegalStateException / IOException",SegmentPolicy.failureType(IllegalStateException(java.io.IOException())))
         assertEquals("NullPointerException",SegmentPolicy.failureType(NullPointerException()))

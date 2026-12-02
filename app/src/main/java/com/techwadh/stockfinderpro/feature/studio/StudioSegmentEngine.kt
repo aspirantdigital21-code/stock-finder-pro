@@ -30,8 +30,12 @@ import java.util.concurrent.atomic.AtomicLong
 internal object SegmentPolicy {
     const val MAX_READ_BYTES=128L*1024*1024
     const val MAX_PROJECT_READ_BYTES=512L*1024*1024
+    // Media3 clipping/encoder timestamps can differ slightly from the requested range.
+    // Keep a strict ceiling; never treat a substantially truncated segment as complete.
+    fun durationTolerance(requested:Long):Long =
+        if(requested>=3000L)200L else 150L
     fun validDuration(actual:Long,requested:Long)=actual>0&&requested>0&&
-        kotlin.math.abs(actual-requested)<=150L
+        kotlin.math.abs(actual-requested)<=durationTolerance(requested)
     fun acceptsRange(range:String?,status:Int)=status!=200||range==null||range.startsWith("bytes=0-")
     const val MAX_PREFIX_MS=60_000L
     fun recoverPrefix(start:Long,end:Long,message:String)=start>0&&end>start&&end<=MAX_PREFIX_MS&&message.contains("IllegalClippingException")
@@ -182,7 +186,7 @@ internal class StudioSegmentEngine(private val context:Context){
             stage="Output validation"
             val remoteProbe=withContext(Dispatchers.IO){RenderInputs.probe(remoteFile)}
             val expectedRemote=end-remoteStart
-            if(!SegmentPolicy.validDuration(remoteProbe.durationMs,expectedRemote))throw SegmentFailure("Output duration "+remoteProbe.durationMs+" ms; expected "+expectedRemote+" ms")
+            if(!SegmentPolicy.validDuration(remoteProbe.durationMs,expectedRemote))throw SegmentFailure("Output duration "+remoteProbe.durationMs+" ms; expected "+expectedRemote+" ms (±"+SegmentPolicy.durationTolerance(expectedRemote)+" ms allowed)")
             if(mute&&remoteProbe.audio)throw SegmentFailure("Prepared audio differs")
             // This record is only attribution metadata for the temporary output, never persisted in Transfers.
             val record=TransferRecord(TransferPolicy.id(clip.provider,clip.id,variant.url),UUID.randomUUID(),
@@ -195,7 +199,7 @@ internal class StudioSegmentEngine(private val context:Context){
                 renderMovie(context,listOf(input),output,remoteProbe.width,remoteProbe.height,false,mute){p->progress(p,bytes.get())}
                 withContext(Dispatchers.IO){RenderInputs.probe(output)}
             }else remoteProbe
-            if(!SegmentPolicy.validDuration(probe.durationMs,length))throw SegmentFailure("Recovered duration differs from selected range")
+            if(!SegmentPolicy.validDuration(probe.durationMs,length))throw SegmentFailure("Recovered duration "+probe.durationMs+" ms; expected "+length+" ms (±"+SegmentPolicy.durationTolerance(length)+" ms allowed)")
             if(mute&&probe.audio)throw SegmentFailure("Prepared audio differs")
             return PreparedScene(RenderInputs.Segment(output,record,0L,minOf(length,probe.durationMs),probe,true),bytes.get())
         }catch(e:TimeoutCancellationException){output.delete();throw SegmentFailure(stage+" timed out")}

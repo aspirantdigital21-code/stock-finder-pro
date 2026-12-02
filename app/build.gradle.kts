@@ -16,8 +16,8 @@ android {
         applicationId = "com.techwadh.stockfinderpro"
         minSdk = 26
         targetSdk = 35
-        versionCode = 31
-        versionName = "0.30.1"
+        versionCode = 32
+        versionName = "0.30.2"
     }
 
     // Only trusted CI builds receive the persistent development keystore.
