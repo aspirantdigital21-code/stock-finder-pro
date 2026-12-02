@@ -51,7 +51,7 @@ fun Explore(session:SearchSession,modifier:Modifier=Modifier,openTransfers:()->U
     var preferredUrl by rememberSaveable { mutableStateOf<String?>(null) }
     var downloadKey by rememberSaveable { mutableStateOf<String?>(null) }
     var compact by rememberSaveable { mutableStateOf(true) }
-    var searchFocused by remember { mutableStateOf(false) }
+    var recentOpen by remember { mutableStateOf(false) }
     val focus=LocalFocusManager.current
     val keyboard=LocalSoftwareKeyboardController.current
     if(!session.ready) {
@@ -65,22 +65,24 @@ fun Explore(session:SearchSession,modifier:Modifier=Modifier,openTransfers:()->U
         item(span={ GridItemSpan(maxLineSpan) }) {
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value=session.query,onValueChange=session::changeQuery,enabled=!session.busy,
-                    singleLine=true,modifier=Modifier.fillMaxWidth().onFocusChanged{searchFocused=it.isFocused},label={Text("Search footage")})
-                if(searchFocused && !session.busy && session.history.isNotEmpty()) {
+                    singleLine=true,modifier=Modifier.fillMaxWidth().onFocusChanged{if(it.isFocused)recentOpen=true},label={Text("Search footage")},
+                    trailingIcon={TextButton(enabled=!session.busy,onClick={recentOpen=!recentOpen}){Text("Recent",style=MaterialTheme.typography.labelSmall)}})
+                if(recentOpen && !session.busy) {
                     WorkspaceCard(compact=true) {
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
                             Text("Recent searches",style=MaterialTheme.typography.labelMedium)
-                            TextButton(onClick=session::clearHistory){Text("Clear")}
+                            Row { TextButton(enabled=session.history.isNotEmpty(),onClick=session::clearHistory){Text("Clear")}; TextButton(onClick={recentOpen=false}){Text("Close")} }
                         }
+                        if(session.history.isEmpty()) Text("No recent searches yet. Search to add a keyword.",style=MaterialTheme.typography.bodySmall)
                         session.history.forEach { keyword ->
-                            TextButton(onClick={session.changeQuery(keyword);focus.clearFocus();keyboard?.hide();filtersOpen=false;session.start()},modifier=Modifier.fillMaxWidth()) {
+                            TextButton(onClick={session.changeQuery(keyword);recentOpen=false;focus.clearFocus();keyboard?.hide();filtersOpen=false;session.start()},modifier=Modifier.fillMaxWidth()) {
                                 Text(keyword,modifier=Modifier.fillMaxWidth(),maxLines=1,overflow=TextOverflow.Ellipsis)
                             }
                         }
                     }
                 }
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Button(onClick={focus.clearFocus();keyboard?.hide();filtersOpen=false;session.start()},enabled=!session.busy && session.query.isNotBlank(),modifier=Modifier.weight(1f)) { Text("Search") }
+                    Button(onClick={recentOpen=false;focus.clearFocus();keyboard?.hide();filtersOpen=false;session.start()},enabled=!session.busy && session.query.isNotBlank(),modifier=Modifier.weight(1f)) { Text("Search") }
                     if(session.busy) OutlinedButton(onClick=session::cancel) { Text("Cancel") }
                     else OutlinedButton(onClick={filtersOpen=!filtersOpen}) { Text("Filters") }
                 }

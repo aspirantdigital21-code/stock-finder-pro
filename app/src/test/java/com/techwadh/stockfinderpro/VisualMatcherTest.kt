@@ -26,6 +26,12 @@ class VisualMatcherTest {
         assertTrue(ranked.first().strong)
         assertEquals(0,ranked.last().matched)
     }
+    @Test fun actionEvidenceOutranksGrazing() {
+        val ranked=VisualMatcher.rank(listOf(clip("1","horse grazing in meadow"),clip("2","horses galloping grassland")),"horses running in meadow",4)
+        assertEquals("2",ranked.first().footage.id)
+        assertTrue(ranked.first().strong)
+        assertFalse(ranked.last().strong)
+    }
     @Test fun boundedProviderLanes() {
         val s=SceneSearch.start("ocean waves",listOf("ocean waves","sea waves"),Source.ALL,true)
         assertEquals(4,s.lanes.size)

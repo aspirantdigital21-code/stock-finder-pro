@@ -1,12 +1,13 @@
 package com.techwadh.stockfinderpro.feature.studio
 
+import com.techwadh.stockfinderpro.core.search.*
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.ceil
 
-data class StudioClip(val key:String,val title:String,val provider:String,val creator:String,val source:String,val license:String,val credit:String,val restrictions:String)
+data class StudioClip(val key:String,val title:String,val provider:String,val creator:String,val source:String,val license:String,val credit:String,val restrictions:String,val thumbnail:String?=null)
 data class StudioScene(val text:String,val keyword:String,val seconds:Int,val clip:StudioClip?=null)
-data class StudioProject(val title:String="",val script:String="",val scenes:List<StudioScene> = emptyList())
+data class StudioProject(val title:String="",val script:String="",val scenes:List<StudioScene> = emptyList(),val source:Source=Source.ALL,val orientation:Orientation=Orientation.ANY,val quality:Quality=Quality.ANY)
 
 object ScenePlanner {
     const val MAX_SCRIPT=6000
@@ -21,9 +22,10 @@ object ScenePlanner {
 
 object StudioCodec {
     fun encode(p:StudioProject):String=JSONObject().put("version",1).put("title",p.title).put("script",p.script)
+        .put("source",p.source.name).put("orientation",p.orientation.name).put("quality",p.quality.name)
         .put("scenes",JSONArray(p.scenes.map{s->JSONObject().put("text",s.text).put("keyword",s.keyword).put("seconds",s.seconds)
             .put("clip",s.clip?.let{JSONObject().put("key",it.key).put("title",it.title).put("provider",it.provider)
-                .put("creator",it.creator).put("source",it.source).put("license",it.license).put("credit",it.credit).put("restrictions",it.restrictions)} ?: JSONObject.NULL)})).toString()
+                .put("creator",it.creator).put("source",it.source).put("license",it.license).put("credit",it.credit).put("restrictions",it.restrictions).put("thumbnail",it.thumbnail.orEmpty())} ?: JSONObject.NULL)})).toString()
     fun decode(raw:String):StudioProject {
         require(raw.length<=300000)
         val o=JSONObject(raw);require(o.getInt("version")==1)
@@ -33,8 +35,10 @@ object StudioCodec {
                 val s=a.getJSONObject(i);val c=s.optJSONObject("clip")
                 StudioScene(s.getString("text").take(ScenePlanner.MAX_SCRIPT),s.getString("keyword").take(100),s.getInt("seconds").coerceIn(1,300),
                     c?.let{StudioClip(it.getString("key"),it.getString("title"),it.getString("provider"),it.getString("creator"),
-                        it.getString("source"),it.getString("license"),it.optString("credit"),it.optString("restrictions"))})
-            })
+                        it.getString("source"),it.getString("license"),it.optString("credit"),it.optString("restrictions"),it.optString("thumbnail").ifBlank{null})})
+            },Source.entries.firstOrNull{it.name==o.optString("source")} ?: Source.ALL,
+            Orientation.entries.firstOrNull{it.name==o.optString("orientation")} ?: Orientation.ANY,
+            Quality.entries.firstOrNull{it.name==o.optString("quality")} ?: Quality.ANY)
     }
     fun report(p:StudioProject):String=buildString {
         appendLine(p.title.ifBlank{"Storyboard"});appendLine("Estimated timeline; review source licenses before use.");appendLine()

@@ -111,7 +111,7 @@ fun LibraryScreen(openPreview:(PreviewRequest)->Unit,openTransfers:()->Unit) {
                     Text(if(r.id in favourites)"★" else "☆",modifier=Modifier.semantics{contentDescription=if(r.id in favourites)"Remove favourite" else "Add favourite"},style=MaterialTheme.typography.titleLarge)
                 }
                 TextButton(enabled=!deleting,onClick={deleteTarget=r},contentPadding=PaddingValues(2.dp),modifier=Modifier.widthIn(min=48.dp)){
-                    Text("Delete",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.labelSmall)
+                    Text("×",modifier=Modifier.semantics{contentDescription="Delete saved video"},color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.titleLarge)
                 }
             }
             if(!PreviewPolicy.compatibleMime(r.mime)) Text("Original archive · compatible copy available when supplied.",style=MaterialTheme.typography.labelSmall)

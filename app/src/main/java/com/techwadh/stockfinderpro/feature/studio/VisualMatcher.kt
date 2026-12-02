@@ -5,7 +5,7 @@ import java.util.Locale
 
 data class VisualIntent(val primary:String,val alternatives:List<String>,val concepts:List<Set<String>>)
 data class MatchCandidate(val footage:Footage,val score:Int,val matched:Int,val total:Int) {
-    val strong get()=matched>0 && matched==total
+    val strong get()=matched>0 && matched==total && score>=90
     val label get()=when { strong -> "Strong metadata match"; matched>0 -> "Partial metadata match"; else -> "Unverified relevance" }
 }
 
@@ -125,8 +125,11 @@ object VisualMatcher {
             val exact=if(cleanQuery.isNotBlank()&&contains(title,cleanQuery))18 else 0
             val quality=when{f.shortEdge>=1080->6;f.shortEdge>=720->4;else->0}
             val duration=when{f.duration<=0->0;f.duration<seconds->-15;f.duration<=60->5;else->0}
-            val editorial=if(listOf("trailer","interview","elevator","satellite","lecture","newsreel","documentary").any{contains(title,it)&&!contains(cleanQuery,it)})-12 else 0
-            MatchCandidate(f,coverage+exact+quality+duration+editorial,matched,groups.size)
+            val editorial=if(listOf("trailer","interview","elevator","satellite","lecture","newsreel","documentary").any{contains(title,it)&&!contains(cleanQuery,it)})-28 else 0
+            val actionGroups=groups.filter{g->g.any{it in setOf("running","flying","crashing","walking","burning")}}
+            val actionMissing=actionGroups.count{g->g.none{contains(title,it)}}
+            val conflict=if(actionMissing>0 && listOf("grazing","standing","eating","sleeping","stationary").any{contains(title,it)&&!contains(cleanQuery,it)})-22 else 0
+            MatchCandidate(f,coverage+exact+quality+duration+editorial-actionMissing*18+conflict,matched,groups.size)
         }.sortedWith(compareByDescending<MatchCandidate>{it.matched>0}.thenByDescending{it.score}.thenBy{it.footage.key})
     }
 }

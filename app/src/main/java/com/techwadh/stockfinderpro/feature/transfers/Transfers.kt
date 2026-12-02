@@ -174,7 +174,7 @@ fun TransferScreen() {
                 info?.state==WorkInfo.State.CANCELLED -> "Paused or cancelled"
                 info?.state==WorkInfo.State.FAILED -> info.outputData.getString("message") ?: "Failed"
                 else -> "Not active · retry available"
-            },color=if(done)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            },style=MaterialTheme.typography.bodyMedium,color=if(done)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
             if(active) {
                 if(total>0) LinearProgressIndicator(progress={ (downloaded.toDouble()/total).toFloat().coerceIn(0f,1f) },modifier=Modifier.fillMaxWidth())
                 else LinearProgressIndicator(Modifier.fillMaxWidth())
