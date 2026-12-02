@@ -2,7 +2,6 @@ package com.techwadh.stockfinderpro.feature.studio
 
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.Locale
 import kotlin.math.ceil
 
 data class StudioClip(val key:String,val title:String,val provider:String,val creator:String,val source:String,val license:String,val credit:String,val restrictions:String)
@@ -12,21 +11,7 @@ data class StudioProject(val title:String="",val script:String="",val scenes:Lis
 object ScenePlanner {
     const val MAX_SCRIPT=6000
     const val MAX_SCENES=12
-    private val dictionary=linkedMapOf(
-        "समुद्र" to "ocean","सागर" to "ocean","लहर" to "waves","बारिश" to "rain","पहाड़" to "mountains",
-        "जंगल" to "forest","पेड़" to "trees","शहर" to "city","गाँव" to "village","गांव" to "village",
-        "घोड़" to "horse","धुआ" to "smoke","आग" to "fire","सूरज" to "sun","रात" to "night",
-        "नदी" to "river","बच्च" to "child","फूल" to "flowers","सड़क" to "road","मंदिर" to "temple",
-        "baarish" to "rain","barish" to "rain","samundar" to "ocean","pahad" to "mountains",
-        "jangal" to "forest","ped" to "trees","ghoda" to "horse","dhuan" to "smoke","shehar" to "city",
-        "suraj" to "sun","nadi" to "river","gaon" to "village")
-    private val stop=setOf("the","and","with","this","that","from","into","there","have","will","then","they","when","were","about","some","your","their","very","hai","hain","mein","aur","kya","liye","kar","raha","wala")
-    fun keyword(text:String):String {
-        val lower=text.lowercase(Locale.ROOT)
-        val mapped=dictionary.filter{(word,_)->if(word.first().code<128) Regex("(?<![a-z])"+Regex.escape(word)+"(?![a-z])").containsMatchIn(lower) else lower.contains(word)}.values.distinct()
-        if(mapped.isNotEmpty())return mapped.take(3).joinToString(" ")
-        return Regex("[\\p{L}\\p{M}\\p{N}]+").findAll(lower).map{it.value}.filter{it.length>=3&&it !in stop}.distinct().take(3).joinToString(" ").take(100)
-    }
+    fun keyword(text:String):String=VisualMatcher.intent(text).primary
     fun split(script:String):List<StudioScene> {
         val parts=script.take(MAX_SCRIPT).split(Regex("(?<=[.!?।！？])\\s*|[\\r\\n]+")).map{it.trim()}.filter{it.isNotEmpty()}
         val limited=if(parts.size<=MAX_SCENES)parts else parts.take(MAX_SCENES-1)+parts.drop(MAX_SCENES-1).joinToString(" ")

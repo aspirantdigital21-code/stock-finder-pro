@@ -17,3 +17,7 @@ Branch policy: develop for integration; main for verified releases. No productio
 
 ## B010
 Explore starts fresh on a new Activity/ViewModel session. Previous unexpired search can be restored explicitly. Studio supports one private saved storyboard, editable scenes and manual footage matching from Wikimedia and Pixabay. Pexels integration and media editing remain pending.
+
+
+## B011
+Studio uses a local deterministic visual-intent engine, not an AI API. Scene search sends only editable search keywords to existing Wikimedia/Pixabay providers. Metadata ranking is advisory, not visual recognition. Two-column thumbnail gallery, collapsible scenes, provider/orientation/quality filters, bounded per-query pagination and optional weak results. Existing projects remain readable. Pexels and multiple project management are not included in this build.

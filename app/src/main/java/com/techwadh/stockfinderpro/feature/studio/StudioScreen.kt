@@ -4,6 +4,18 @@ import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.runtime.saveable.rememberSaveable
+import coil.ImageLoader
+import coil.compose.AsyncImage
+import coil.disk.DiskCache
+import coil.request.ImageRequest
+import com.techwadh.stockfinderpro.core.media.MediaClient
+import java.util.concurrent.TimeUnit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -27,8 +39,22 @@ fun StudioScreen(openPreview:(PreviewRequest)->Unit,openTransfers:()->Unit) {
     val scope=rememberCoroutineScope()
     val providers=remember(context){FootageProviders(SecureHttp(),PixabayCache(context))}
     val credentials=remember(context){CredentialStore(context)}
-    var active by remember{mutableIntStateOf(-1)}
-    var results by remember{mutableStateOf(emptyList<Footage>())}
+    var active by rememberSaveable{mutableIntStateOf(-1)}
+    var expanded by rememberSaveable{mutableIntStateOf(0)}
+    var searchState by remember{mutableStateOf<SceneSearch?>(null)}
+    var source by rememberSaveable{mutableStateOf(Source.ALL.name)}
+    var orientation by rememberSaveable{mutableStateOf(Orientation.ANY.name)}
+    var quality by rememberSaveable{mutableStateOf(Quality.ANY.name)}
+    var showWeak by rememberSaveable{mutableStateOf(false)}
+    var visible by rememberSaveable{mutableIntStateOf(8)}
+    val engine=remember(providers){StudioSearchEngine(providers)}
+    val loader=remember(context){
+        ImageLoader.Builder(context)
+            .okHttpClient(MediaClient.create(thumbnails=true).newBuilder().callTimeout(18,TimeUnit.SECONDS).build())
+            .diskCache{DiskCache.Builder().directory(context.cacheDir.resolve("studio_thumbs")).maxSizeBytes(24L*1024*1024).build()}
+            .build()
+    }
+    DisposableEffect(loader){onDispose{loader.shutdown()}}
     var message by remember{mutableStateOf("")}
     var busy by remember{mutableStateOf(false)}
     var task by remember{mutableStateOf<Job?>(null)}
@@ -44,7 +70,7 @@ fun StudioScreen(openPreview:(PreviewRequest)->Unit,openTransfers:()->Unit) {
         save(project.copy(scenes=project.scenes.mapIndexed{i,s->if(i==index)change(s) else s}))
     }
     fun generate() {
-        active=-1;results=emptyList();message=""
+        active=-1;expanded=0;searchState=null;message="";visible=8
         save(project.copy(scenes=ScenePlanner.split(project.script)))
     }
     val export=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")){uri->
@@ -55,31 +81,32 @@ fun StudioScreen(openPreview:(PreviewRequest)->Unit,openTransfers:()->Unit) {
             catch(_:Exception){message="Export failed"}
         }
     }
-    fun search(index:Int) {
+    fun search(index:Int,more:Boolean=false) {
         if(busy)return
-        val q=SearchPolicy.clean(project.scenes[index].keyword)
+        val scene=project.scenes[index]
+        val q=SearchPolicy.clean(scene.keyword)
         if(q.isBlank()){message="Enter a footage keyword";return}
-        active=index;results=emptyList();busy=true;message="Searching scene ${index+1}…"
+        val filters=Filters(source=Source.valueOf(source),orientation=Orientation.valueOf(orientation),quality=Quality.valueOf(quality))
+        active=index;expanded=index;busy=true
+        if(!more){searchState=null;visible=8;showWeak=false}
+        message="Searching scene ${index+1}…"
         task=scope.launch {
-            val notes=mutableListOf<String>()
             try {
-                try { results=SearchPolicy.appendUnique(results,providers.wikimedia(q,emptyMap()).items,Filters()) }
-                catch(e:CancellationException){throw e}
-                catch(_:Exception){notes.add("Wikimedia unavailable")}
-                try {
-                    val key=withContext(Dispatchers.IO){credentials.read(Provider.PIXABAY.name)}
-                    if(key==null)notes.add("Add Pixabay key in Settings")
-                    else results=SearchPolicy.appendUnique(results,providers.pixabay(q,key,1,Filters()).items,Filters())
-                } catch(e:CancellationException){throw e}
-                catch(_:Exception){notes.add("Pixabay unavailable or rate limited")}
-                message="${results.size} candidates · first page per provider"+if(notes.isEmpty())"" else " · "+notes.joinToString(" · ")
+                val apiKey=withContext(Dispatchers.IO){credentials.read(Provider.PIXABAY.name)}
+                val initial=if(more)searchState ?: error("No search") else SceneSearch.start(q,VisualMatcher.queries(scene.text,q),filters.source,apiKey!=null)
+                searchState=initial
+                val next=engine.next(initial,apiKey,filters){searchState=it}
+                searchState=next
+                if(more)visible=(visible+8).coerceAtMost(SceneSearch.MAX_ITEMS)
+                message="${next.items.size} candidates · ${if(next.canLoad)"more pages available" else if(next.items.size>=SceneSearch.MAX_ITEMS)"scene limit reached; refine query" else "provider pages exhausted"}"
             } catch(e:CancellationException){message="Search cancelled";throw e}
+            catch(_:Exception){message="Search could not complete. Try again."}
             finally{busy=false;task=null}
         }
     }
     WorkspaceCard(compact=true) {
         Text("Script-to-footage",style=MaterialTheme.typography.titleLarge)
-        Text("Write in Hindi, Hinglish or English. Keywords are suggested offline; edit them for better matches.",style=MaterialTheme.typography.bodySmall)
+        Text("Hindi, Hinglish or English · local visual intent rules · no AI API",style=MaterialTheme.typography.bodySmall)
         OutlinedTextField(project.title,{save(project.copy(title=it.take(100)))},Modifier.fillMaxWidth(),label={Text("Project title")},singleLine=true,enabled=!busy)
         OutlinedTextField(project.script,{save(project.copy(script=it.take(ScenePlanner.MAX_SCRIPT)))},Modifier.fillMaxWidth(),label={Text("Your script")},minLines=3,maxLines=6,enabled=!busy)
         Text("${project.script.length}/${ScenePlanner.MAX_SCRIPT} · One saved project",style=MaterialTheme.typography.labelSmall)
@@ -96,34 +123,109 @@ fun StudioScreen(openPreview:(PreviewRequest)->Unit,openTransfers:()->Unit) {
         val begin=offset;offset+=scene.seconds
         key(index) {
             WorkspaceCard(compact=true) {
-                Text("Scene ${index+1} · ${begin}s–${begin+scene.seconds}s",style=MaterialTheme.typography.titleSmall)
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Scene ${index+1} · ${begin}s–${begin+scene.seconds}s",style=MaterialTheme.typography.titleSmall)
+                        Text(scene.text,maxLines=2,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodySmall)
+                    }
+                    TextButton(onClick={expanded=if(expanded==index)-1 else index}){Text(if(expanded==index)"Collapse" else "Edit")}
+                }
+                if(expanded!=index) {
+                    Text(scene.keyword+" · "+if(scene.clip!=null)"Selected" else "Not matched",style=MaterialTheme.typography.labelSmall)
+                } else {
                 OutlinedTextField(scene.text,{v->update(index){it.copy(text=v.take(ScenePlanner.MAX_SCRIPT))}},Modifier.fillMaxWidth(),label={Text("Narration")},minLines=1,maxLines=3,enabled=!busy)
                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(scene.keyword,{v->update(index){it.copy(keyword=v.take(100))}},Modifier.weight(1f),label={Text("Footage keyword")},singleLine=true,enabled=!busy)
+                    OutlinedTextField(scene.keyword,{v->update(index){it.copy(keyword=v.take(100))};if(active==index){active=-1;searchState=null}},Modifier.weight(1f),label={Text("Footage keyword")},singleLine=true,enabled=!busy)
                     OutlinedTextField(scene.seconds.toString(),{v->v.toIntOrNull()?.let{n->update(index){it.copy(seconds=n.coerceIn(1,300))}}},Modifier.width(84.dp),label={Text("Sec")},singleLine=true,enabled=!busy)
+                }
+                Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                    TextButton(enabled=!busy,onClick={
+                        update(index){it.copy(keyword=ScenePlanner.keyword(it.text))}
+                        if(active==index){searchState=null;active=-1}
+                    }){Text("Suggest keyword")}
+                    TextButton(enabled=!busy,onClick={
+                        val options=VisualMatcher.intent(scene.text).alternatives
+                        val next=options.firstOrNull{!it.equals(scene.keyword,true)} ?: options.firstOrNull()
+                        if(next!=null){update(index){it.copy(keyword=next)};if(active==index){searchState=null;active=-1}}
+                    }){Text("Alternative")}
                 }
                 scene.clip?.let { selected ->
                     Text("Selected: "+selected.title,style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis)
                     Text(selected.provider+" · "+selected.license,style=MaterialTheme.typography.labelSmall)
                     TextButton(enabled=!busy,onClick={update(index){it.copy(clip=null)}}){Text("Remove selection")}
                 }
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                    Box(Modifier.weight(1f)){StudioOption("Source",Source.entries.map{it.name to it.label},source,!busy){source=it;active=-1;searchState=null}}
+                    Box(Modifier.weight(1f)){StudioOption("Orientation",Orientation.entries.map{it.name to it.label},orientation,!busy){orientation=it;active=-1;searchState=null}}
+                    Box(Modifier.weight(1f)){StudioOption("Quality",Quality.entries.map{it.name to it.label},quality,!busy){quality=it;active=-1;searchState=null}}
+                }
                 Button(enabled=!busy&&scene.keyword.isNotBlank(),onClick={search(index)}){Text("Find footage")}
-                if(active==index) {
-                    results.forEach{clip->
-                        HorizontalDivider()
-                        Text(clip.title,style=MaterialTheme.typography.titleSmall,maxLines=2,overflow=TextOverflow.Ellipsis)
-                        Text(clip.provider.label+" · "+clip.license+" · "+clip.duration.toInt()+"s",style=MaterialTheme.typography.labelSmall)
-                        Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                            TextButton(onClick={openPreview(PreviewRequest(clip,onDownload={variant->preferred=variant.url;download=clip}))}){Text("Preview")}
-                            TextButton(enabled=!busy,onClick={
-                                update(index){it.copy(clip=StudioClip(clip.key,clip.title,clip.provider.label,clip.creator,clip.sourceUrl,clip.license,clip.credit,clip.restrictions))}
-                            }){Text("Select")}
+                if(active==index) searchState?.let{state->
+                    val ranked=remember(state.items,state.query,scene.seconds){VisualMatcher.rank(state.items,state.query,scene.seconds)}
+                    val strong=ranked.count{it.strong}
+                    val weak=ranked.count{it.matched==0}
+                    val shown=ranked.filter{showWeak||it.matched>0}
+                    Text("Search: "+state.queries.joinToString(" · "),style=MaterialTheme.typography.labelSmall)
+                    Text("${ranked.size} candidates · $strong strong · $weak unverified",style=MaterialTheme.typography.labelSmall)
+                    state.notices.forEach{Text(it,style=MaterialTheme.typography.bodySmall)}
+                    if(weak>0)TextButton(onClick={showWeak=!showWeak}){Text(if(showWeak)"Hide unverified matches" else "Show $weak unverified matches")}
+                    if(shown.isEmpty()&&!busy)Text("No metadata matches. Try an alternative or load more.",style=MaterialTheme.typography.bodySmall)
+                    shown.take(visible).chunked(2).forEach{pair->
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                            pair.forEach{candidate->
+                                val clip=candidate.footage
+                                Box(Modifier.weight(1f)){
+                                    StudioCandidate(candidate,loader,context,scene.clip?.key==clip.key,
+                                        preview={openPreview(PreviewRequest(clip,onDownload={variant->preferred=variant.url;download=clip}))},
+                                        select={update(index){it.copy(clip=StudioClip(clip.key,clip.title,clip.provider.label,clip.creator,clip.sourceUrl,clip.license,clip.credit,clip.restrictions))}})
+                                }
+                            }
+                            if(pair.size==1)Spacer(Modifier.weight(1f))
                         }
                     }
+                    if(shown.size>visible)OutlinedButton(onClick={visible=(visible+8).coerceAtMost(SceneSearch.MAX_ITEMS)},modifier=Modifier.fillMaxWidth()){Text("Show more loaded clips")}
+                    if(state.canLoad)OutlinedButton(enabled=!busy,onClick={search(index,true)},modifier=Modifier.fillMaxWidth()){Text("Load more from providers")}
+                    else if(!busy)Text(if(state.items.size>=SceneSearch.MAX_ITEMS)"Scene candidate limit reached. Refine your search." else "No more provider pages.",style=MaterialTheme.typography.labelSmall)
+                }
                 }
             }
         }
     }
     if(replaceScenes) AlertDialog(onDismissRequest={replaceScenes=false},title={Text("Replace scenes?")},text={Text("This replaces existing scene edits and selected footage references. Downloaded files are not affected.")},confirmButton={TextButton(onClick={replaceScenes=false;generate()}){Text("Replace")}},dismissButton={TextButton(onClick={replaceScenes=false}){Text("Cancel")}})
     download?.let{clip->DownloadChoice(clip,onClose={download=null;preferred=null},onQueued={download=null;preferred=null;openTransfers()},preferredUrl=preferred)}
+}
+
+@Composable
+private fun StudioOption(label:String,items:List<Pair<String,String>>,selected:String,enabled:Boolean,onChange:(String)->Unit) {
+    var open by remember{mutableStateOf(false)}
+    Column {
+        Text(label,style=MaterialTheme.typography.labelSmall)
+        Box {
+            OutlinedButton(enabled=enabled,onClick={open=true},modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(horizontal=3.dp,vertical=4.dp)){
+                Text(items.firstOrNull{it.first==selected}?.second.orEmpty(),style=MaterialTheme.typography.labelSmall,maxLines=1,overflow=TextOverflow.Ellipsis)
+            }
+            DropdownMenu(expanded=open,onDismissRequest={open=false}){
+                items.forEach{(value,name)->DropdownMenuItem(text={Text(name)},onClick={open=false;onChange(value)})}
+            }
+        }
+    }
+}
+
+@Composable
+private fun StudioCandidate(candidate:MatchCandidate,loader:ImageLoader,context:Context,selected:Boolean,preview:()->Unit,select:()->Unit) {
+    val clip=candidate.footage
+    Surface(shape=RoundedCornerShape(10.dp),color=MaterialTheme.colorScheme.surfaceVariant) {
+        Column(Modifier.fillMaxWidth().padding(6.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+            Box(Modifier.fillMaxWidth().aspectRatio(16f/9f).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surface),contentAlignment=Alignment.Center) {
+                Text("Preview",style=MaterialTheme.typography.labelSmall)
+                if(clip.thumbnail!=null)AsyncImage(model=ImageRequest.Builder(context).data(clip.thumbnail).crossfade(true).build(),contentDescription="Footage thumbnail",imageLoader=loader,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
+            }
+            Text(clip.title,style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis)
+            Text(clip.provider.label+" · "+clip.duration.toInt()+"s",style=MaterialTheme.typography.labelSmall)
+            Text(candidate.label,style=MaterialTheme.typography.labelSmall,color=if(candidate.strong)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(clip.license,style=MaterialTheme.typography.labelSmall,maxLines=2,overflow=TextOverflow.Ellipsis)
+            TextButton(onClick=preview,modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(2.dp)){Text("Preview")}
+            OutlinedButton(onClick=select,modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(2.dp)){Text(if(selected)"Selected ✓" else "Select",style=MaterialTheme.typography.labelSmall)}
+        }
+    }
 }
