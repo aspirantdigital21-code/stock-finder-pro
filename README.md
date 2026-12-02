@@ -1,2 +1,15 @@
-# stock-finder-pro
-StockFinder Pro - TechWadh Native Android Creative Media Studio
+# StockFinder Pro
+TechWadh Media Tools — Native Android Creative Media Studio.
+
+**Status: Phase 1 foundation, 0.1.0 (build 1).** This is not a working stock-footage client yet. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
+
+## Build
+JDK 17, Android SDK 35, build tools 35.0.0, Gradle 8.9. Run:
+```sh
+gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+```
+CI provisions the pinned Gradle distribution; wrapper binaries are not committed at this stage. GitHub Actions publishes the debug APK and SHA256SUMS.txt only after build, tests and lint succeed.
+
+Debug signing is temporary: APKs built on different runners may not update in place until persistent development signing is configured. Never put API keys or keystores in Git. Native app private storage is separate from AutoJs6.
+
+Branch policy: develop for integration; main for verified releases. No production release until device acceptance and persistent signing are verified.

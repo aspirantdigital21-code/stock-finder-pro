@@ -1,0 +1,19 @@
+# Phase 0: Migration inventory
+Reference: StockFinderPro AutoJs6 v3.0.0-rc.1. Device screenshot confirms launch only; no full RC1 device verification. This inventory is a migration checklist, not a claim of implementation.
+
+| Area | Required acceptance |
+|---|---|
+| Explore | Wikimedia + Pixabay, independent provider failures, round-robin expansion, filters, paging, stable ordering |
+| Pexels | Live diagnostics; permitted scene-specific workflow only; explicit policy gate, source/creator links, no competing stock service or systematic bulk collection |
+| Networking | Trusted HTTPS hosts, redirect credential isolation, separate cancellation, bounded retry and Retry-After/maxlag, actual request accounting |
+| Cache | Pixabay 24-hour response cache; bounded thumbnails; live key tests bypass cache; credentials never in logs or exports |
+| Downloads | Per-item state, queue persistence, safe staging, retry, conditional Range + strong ETag validation, size and media signature, compare Wikimedia original expected SHA-1, no bulk Pixabay/Pexels |
+| Player | Online/offline, fullscreen, seekbar, retry, timeouts, codec failure, lifecycle cleanup |
+| Library | Favourites, notes, tags, history, local thumbnails, credits, pagination, safe delete, backup/import validation |
+| Studio | Hindi/Hinglish/English scene splitting, editable keywords/timing, user-approved clips, project persistence and export |
+| Migration | Read old full/truncated hash folders and favourite identifiers; preserve files, validate checksums; storage access via user-selected folder; no access to AutoJs6 private keys |
+| UI | Real bottom navigation, Material 3, readable type, compact filters, aspect-aware grid, accessible controls, no fake actions, no screenshot blocking |
+| Editing | Trim/crop/resize/mute/compression/conversion/merge; future phase, engine and licenses to be assessed |
+| Release | Stable application ID and signing, test reports, APK checksums, install/update on device |
+
+No feature above is implemented in native build 1 except the basic launch screen. Legacy source archive still needs to be added to the repository separately after review for secrets.

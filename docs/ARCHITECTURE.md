@@ -1,0 +1,11 @@
+# Native architecture decisions
+- App ID com.techwadh.stockfinderpro; min SDK 26, target/compile 35, Java 17.
+- Conservative compatible toolchain baseline, not a claim of latest versions. Reassess target SDK and dependencies before public release.
+- Compose Material 3; use unidirectional UI state and ViewModels.
+- Keep a single Gradle app module initially; split packages by core/network, storage, designsystem, providers, and feature. Extract Gradle modules only when boundaries justify it.
+- Domain models and provider interfaces remain independent of Android views.
+- Planned Room, DataStore, OkHttp/Retrofit, Coil, Media3, WorkManager; add only in the phase that uses them.
+- API keys encrypted using Android Keystore-backed encryption; no secrets in commits, artifacts or logs.
+- Downloads use scoped storage and user-selected legacy folder migration; retain credit and license provenance.
+- Main is not advanced until verified; develop is integration branch. All features need tests, CI and device acceptance.
+- Build 1 is a launchable foundation candidate, not functional feature parity. Debug signing is temporary. Configure stable development/release signing before upgrade tests.
