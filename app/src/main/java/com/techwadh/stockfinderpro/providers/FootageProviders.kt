@@ -13,7 +13,7 @@ class ProviderFailure(val safeMessage:String):Exception(safeMessage)
 class FootageProviders(private val http:SecureHttp,private val cache:PixabayCache) {
     private fun request(url:okhttp3.HttpUrl)=Request.Builder().url(url)
         .header("Accept","application/json")
-        .header("User-Agent","StockFinderPro/0.4.0 (Android; contact: Aspirantdigital21@gmail.com)").build()
+        .header("User-Agent","StockFinderPro/0.5.0 (Android; contact: Aspirantdigital21@gmail.com)").build()
 
     private suspend fun fetch(provider:Provider,request:Request):JSONObject {
         val r=http.get(request,provider.host)
@@ -28,7 +28,7 @@ class FootageProviders(private val http:SecureHttp,private val cache:PixabayCach
             .addQueryParameter("action","query").addQueryParameter("generator","search")
             .addQueryParameter("gsrnamespace","6").addQueryParameter("gsrsearch","$query filetype:video")
             .addQueryParameter("gsrlimit","12").addQueryParameter("prop","videoinfo")
-            .addQueryParameter("viprop","url|size|mime|sha1|extmetadata|derivatives")
+            .addQueryParameter("viprop","url|size|mime|sha1|extmetadata|derivatives|thumbmime")
             .addQueryParameter("viurlwidth","320").addQueryParameter("viextmetadatalanguage","en")
             .addQueryParameter("viextmetadatafilter","Artist|Credit|LicenseShortName|LicenseUrl|Attribution|AttributionRequired|Restrictions")
             .addQueryParameter("format","json").addQueryParameter("formatversion","2").addQueryParameter("maxlag","5")
@@ -59,7 +59,7 @@ class FootageProviders(private val http:SecureHttp,private val cache:PixabayCach
                 val meta=v.optJSONObject("extmetadata")
                 fun field(key:String)=plain(meta?.optJSONObject(key)?.optString("value").orEmpty())
                 add(Footage(Provider.WIKIMEDIA,id,plain(p.optString("title").removePrefix("File:").replace('_',' ')),
-                    field("Artist").ifBlank { "Unknown creator" },source,SearchPolicy.mediaUrl(v.optString("thumburl"),Provider.WIKIMEDIA),
+                    field("Artist").ifBlank { "Unknown creator" },source,SearchPolicy.thumbnailUrl(v.optString("thumburl"),Provider.WIKIMEDIA),
                     v.optDouble("duration",0.0).takeIf { it.isFinite() && it>0 } ?: 0.0,
                     field("LicenseShortName").ifBlank { "Unknown — review source" },
                     field("LicenseUrl").ifBlank { null },field("Attribution").ifBlank { field("Credit") },
@@ -101,7 +101,7 @@ class FootageProviders(private val http:SecureHttp,private val cache:PixabayCach
                         val media=SearchPolicy.mediaUrl(v.optString("url"),Provider.PIXABAY) ?: continue
                         val width=v.optInt("width");val height=v.optInt("height")
                         if(width<=0||height<=0) continue
-                        if(thumbnail==null) thumbnail=SearchPolicy.mediaUrl(v.optString("thumbnail"),Provider.PIXABAY)
+                        if(thumbnail==null) thumbnail=SearchPolicy.thumbnailUrl(v.optString("thumbnail"),Provider.PIXABAY)
                         add(Rendition(media,width,height,v.optLong("size"),"video/mp4"))
                     }
                 }

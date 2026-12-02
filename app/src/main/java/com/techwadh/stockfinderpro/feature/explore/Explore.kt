@@ -17,6 +17,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.ImageLoader
 import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
+import com.techwadh.stockfinderpro.core.media.MediaClient
+import com.techwadh.stockfinderpro.feature.player.ClipPreview
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import coil.disk.DiskCache
 import coil.request.ImageRequest
 import com.techwadh.stockfinderpro.core.designsystem.WorkspaceCard
@@ -30,14 +35,14 @@ fun Explore(session:SearchSession,modifier:Modifier=Modifier,openSettings:()->Un
     val context=LocalContext.current
     val loader=remember(context.applicationContext) {
         ImageLoader.Builder(context.applicationContext)
-            .okHttpClient(OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
-                .callTimeout(18,TimeUnit.SECONDS).build())
+            .okHttpClient(MediaClient.create().newBuilder().callTimeout(18,TimeUnit.SECONDS).build())
             .diskCache { DiskCache.Builder().directory(context.cacheDir.resolve("footage_thumbs")).maxSizeBytes(32L*1024*1024).build() }
             .build()
     }
     DisposableEffect(loader) { onDispose { loader.shutdown() } }
     var filtersOpen by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<Footage?>(null) }
+    var preview by remember { mutableStateOf<Footage?>(null) }
     var compact by remember { mutableStateOf(true) }
     val gridState=rememberLazyGridState()
     LazyVerticalGrid(columns=GridCells.Adaptive(if(compact) 150.dp else 300.dp),state=gridState,
@@ -83,9 +88,16 @@ fun Explore(session:SearchSession,modifier:Modifier=Modifier,openSettings:()->Un
             Card(onClick={detail=clip},shape=RoundedCornerShape(16.dp),
                 colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainer)) {
                 Box(Modifier.fillMaxWidth().aspectRatio(16f/9).background(MaterialTheme.colorScheme.surfaceVariant),contentAlignment=Alignment.Center) {
-                    Text("Video",style=MaterialTheme.typography.labelSmall)
+                    var thumbState by remember(clip.thumbnail) { mutableStateOf("Loading preview…") }
+                    Text(if(clip.thumbnail==null) "No thumbnail supplied" else thumbState,
+                        style=MaterialTheme.typography.labelSmall)
                     if(clip.thumbnail!=null) AsyncImage(model=ImageRequest.Builder(context).data(clip.thumbnail).crossfade(true).build(),
-                        imageLoader=loader,contentDescription=null,modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
+                        imageLoader=loader,contentDescription=null,modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Fit,
+                        onState={ state -> thumbState=when(state) {
+                            is AsyncImagePainter.State.Error -> "Thumbnail unavailable"
+                            is AsyncImagePainter.State.Success -> ""
+                            else -> "Loading preview…"
+                        } })
                 }
                 Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                     Text(clip.title,style=MaterialTheme.typography.titleSmall,maxLines=2,overflow=TextOverflow.Ellipsis)
@@ -105,21 +117,20 @@ fun Explore(session:SearchSession,modifier:Modifier=Modifier,openSettings:()->Un
     detail?.let { clip ->
         AlertDialog(onDismissRequest={detail=null},title={Text(clip.title,maxLines=3,overflow=TextOverflow.Ellipsis)},
             text={
-                Column(Modifier.heightIn(max=350.dp).then(Modifier),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.heightIn(max=350.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text(clip.provider.label+" · "+clip.creator)
                     Text("License: "+clip.license)
                     if(clip.credit.isNotBlank()) Text("Credit: "+clip.credit,maxLines=3,overflow=TextOverflow.Ellipsis)
                     if(clip.restrictions.isNotBlank()) Text("Restrictions: "+clip.restrictions,maxLines=3,overflow=TextOverflow.Ellipsis)
                     Text("Available renditions: "+clip.renditions.joinToString { "${it.width}×${it.height}" }.take(250))
-                    Text("Review the source license before reuse. Playback and download are not yet enabled.",style=MaterialTheme.typography.bodySmall)
+                    TextButton(onClick={runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(clip.sourceUrl))) }}) {Text("Open source")}
+                    Text("Review the source license before reuse. Download is not yet enabled.",style=MaterialTheme.typography.bodySmall)
                 }
             },
-            confirmButton={TextButton(onClick={
-                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(clip.sourceUrl))) }
-                detail=null
-            }) {Text("Open source")}},
+            confirmButton={TextButton(onClick={detail=null; preview=clip}) {Text("Preview")}},
             dismissButton={TextButton(onClick={detail=null}) {Text("Close")}})
     }
+    preview?.let { ClipPreview(it) { preview=null } }
 }
 
 @Composable

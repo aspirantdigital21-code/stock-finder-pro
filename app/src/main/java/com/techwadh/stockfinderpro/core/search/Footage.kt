@@ -72,6 +72,8 @@ object SearchPolicy {
         }
         return url.takeIf { it.isHttps && it.port==443 && it.host in hosts && it.username.isEmpty() && it.password.isEmpty() }?.toString()
     }
+    fun thumbnailUrl(value:String,provider:Provider):String? =
+        mediaUrl(if(value.startsWith("//")) "https:$value" else value,provider)
     fun sourceUrl(value:String,provider:Provider):String? {
         val u=value.toHttpUrlOrNull() ?: return null
         return u.takeIf { it.isHttps && it.port==443 && it.host==provider.host && it.username.isEmpty() && it.password.isEmpty() }?.toString()
