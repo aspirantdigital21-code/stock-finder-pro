@@ -18,7 +18,8 @@ import java.util.UUID
 internal data class NarrationAsset(val file:File,val name:String,val durationMs:Long,val recorded:Boolean)
 
 /** All UI state and player/recorder calls are main-confined. File copies and probes use IO. */
-internal class NarrationSession(private val context:Context,private val folder:File,private val scope:CoroutineScope,private val trackName:String="Narration") {
+internal class NarrationSession(private val context:Context,private val folder:File,private val scope:CoroutineScope,private val trackName:String="Narration",
+    private val store:ProjectAudioStore?=null,private val projectId:String?=null,private val track:ProjectAudioTrack=ProjectAudioTrack.VOICE) {
     var asset by mutableStateOf<NarrationAsset?>(null); private set
     var recording by mutableStateOf(false); private set
     var working by mutableStateOf(false); private set
@@ -32,7 +33,24 @@ internal class NarrationSession(private val context:Context,private val folder:F
     private var ticker:Job?=null
     private var started=0L
     private var closed=false
+    val persistent get()=store!=null&&projectId!=null
+    var missingSaved by mutableStateOf(false); private set
     val busy get()=recording||working
+    fun restore(){
+        if(!persistent||closed||busy)return
+        working=true;message="Checking saved audio…"
+        task=scope.launch{
+            try{
+                val next=withContext(Dispatchers.IO){store!!.load(projectId!!,track)?.let{probe(it.file,it.name,it.recorded)}}
+                if(!closed){asset=next;missingSaved=false;message=if(next==null)"" else trackName+" restored from project"}
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){missingSaved=true;message="Saved audio unavailable. Replace or remove the attachment."}
+            finally{working=false;task=null}
+        }
+    }
+    private suspend fun persist(next:NarrationAsset):NarrationAsset=withContext(Dispatchers.IO){
+        if(persistent)store!!.attach(projectId!!,track,next){ensureActive()} else next
+    }
     fun notify(text:String){message=text}
     private fun newFile(ext:String)=File(folder,"narration_"+UUID.randomUUID()+"."+ext)
     private fun ensureRoom(){
@@ -54,8 +72,8 @@ internal class NarrationSession(private val context:Context,private val folder:F
     private fun replace(next:NarrationAsset){
         stopPlayback()
         val old=asset
-        asset=next;message=trackName+" ready"
-        old?.file?.delete()
+        asset=next;missingSaved=false;message=trackName+if(persistent)" saved to project" else " ready (temporary draft)"
+        if(!persistent)old?.file?.delete()
     }
     fun importAudio(uri:Uri){
         if(closed||busy)return
@@ -80,7 +98,8 @@ internal class NarrationSession(private val context:Context,private val folder:F
                     }}
                     probe(file,name,false)
                 }
-                if(!closed)replace(next)
+                val saved=persist(next)
+                if(!closed)replace(saved)
             }catch(e:CancellationException){throw e}
             catch(e:Exception){message=e.message?.take(160)?:"Audio import failed"}
             finally{if(asset?.file!=file)file.delete();working=false;task=null}
@@ -145,7 +164,8 @@ internal class NarrationSession(private val context:Context,private val folder:F
         task=scope.launch{
             try{
                 val next=withContext(Dispatchers.IO){probe(file,"Microphone recording",true)}
-                if(!closed)replace(next)
+                val saved=persist(next)
+                if(!closed)replace(saved)
             }catch(e:CancellationException){throw e}
             catch(_:Exception){message="Recording invalid or too short. Previous narration retained."}
             finally{if(asset?.file!=file)file.delete();working=false;task=null}
@@ -178,7 +198,17 @@ internal class NarrationSession(private val context:Context,private val folder:F
     }
     fun remove(){
         if(busy)return
-        stopPlayback();asset?.file?.delete();asset=null;message=trackName+" removed"
+        stopPlayback()
+        if(!persistent){asset?.file?.delete();asset=null;missingSaved=false;message=trackName+" removed";return}
+        working=true
+        task=scope.launch{
+            try{
+                withContext(Dispatchers.IO){store!!.remove(projectId!!,track)}
+                asset=null;missingSaved=false;message=trackName+" removed from project"
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){message="Could not remove saved audio. Attachment retained."}
+            finally{working=false;task=null}
+        }
     }
     fun onBackground(){stopPlayback();abortRecording("Recording stopped when leaving Studio. Previous narration retained.")}
     fun close(){

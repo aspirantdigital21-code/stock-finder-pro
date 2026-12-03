@@ -104,7 +104,7 @@ private fun SettingsContent(section:Int,mode:ThemeMode,onThemeChange:(ThemeMode)
                 HorizontalDivider()
                 PlannedRow("Creative tools","Narration, mixer, timeline, effects, text and export")
                 PlannedRow("Temporary files","Abandoned editor sessions older than 24h are checked at app startup. Saved media and projects are excluded.")
-                PlannedRow("Known limits","Cross-dissolve pending; FPS caps do not interpolate frames; audio files remain session-only. Creative settings can be saved per project.")
+                PlannedRow("Known limits","Cross-dissolve pending; FPS caps do not interpolate frames; project audio is local-only and not in JSON backups. Creative settings and saved-project audio persist.")
             }
             WorkspaceCard(compact=true){
                 Text("Media & attribution",style=MaterialTheme.typography.titleMedium)

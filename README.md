@@ -1,7 +1,7 @@
 # StockFinder Pro
 TechWadh Media Tools — Native Android Creative Media Studio.
 
-**Status: B041 project creative settings, 0.41.0 (build 41).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
+**Status: B042 persistent project audio, 0.42.0 (build 42).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
 
 ## Build
 JDK 17, Android SDK 35, build tools 35.0.0, Gradle 8.9. Run:
@@ -95,3 +95,6 @@ Startup stale editor-session cleanup, clearer Settings release status and measur
 
 ## B041
 Per-project creative settings, save/reset controls and portable backup compatibility. Audio media remains session-only. See docs/B041_CREATIVE_SETTINGS.md. Internal candidate; CI and mobile acceptance pending.
+
+## B042
+Saved project narration/music attachments, atomic private audio index, safe shared immutable blobs across project duplicates, storage accounting and restore diagnostics. JSON backups exclude audio. See docs/B042_PROJECT_AUDIO.md. Internal development build; CI and device acceptance pending.

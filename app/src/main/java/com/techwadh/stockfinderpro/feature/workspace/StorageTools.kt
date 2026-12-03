@@ -31,7 +31,7 @@ internal fun StorageTools(studio:StudioWorkspace,catalog:MediaCatalog){
     LaunchedEffect(refresh){
         sizes=withContext(Dispatchers.IO){
             val cache=File(context.filesDir,"pixabay_search_v1")
-            listOf(context.filesDir.usableSpace,cache.listFiles()?.filter{it.isFile}?.sumOf{it.length()}?:0L,context.filesDir.totalSpace)
+            listOf(context.filesDir.usableSpace,cache.listFiles()?.filter{it.isFile}?.sumOf{it.length()}?:0L,context.filesDir.totalSpace,studio.audioStore.bytes())
         }
     }
     val export=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri->
@@ -86,6 +86,7 @@ internal fun StorageTools(studio:StudioWorkspace,catalog:MediaCatalog){
                 Column(Modifier.weight(1f)){Text("Pixabay / Pexels cache",style=MaterialTheme.typography.labelSmall);Text(mib(data[1]),style=MaterialTheme.typography.titleMedium)}
             }
         }
+        if(data!=null)Text("Project audio · "+mib(data[3]),style=MaterialTheme.typography.labelMedium)
         Text("Only expired provider responses can be cleaned. Fresh 24-hour cache and downloaded originals are preserved.",style=MaterialTheme.typography.bodySmall)
         OutlinedButton(enabled=!busy,onClick={
             busy=true;scope.launch{
@@ -106,7 +107,7 @@ internal fun StorageTools(studio:StudioWorkspace,catalog:MediaCatalog){
             Text("Project slots full. Back up the unsaved draft separately.",style=MaterialTheme.typography.bodySmall)
             OutlinedButton(enabled=!busy,onClick={draftOnly=true;export.launch("StockFinder_draft.json")},modifier=Modifier.fillMaxWidth()){Text("Backup unsaved draft")}
         }
-        Text("Backs up scripts, scenes, timings, source references and saved creative settings. No media bytes, audio files or API keys. Imports create new copies; existing projects stay intact. Missing media must be downloaded again.",style=MaterialTheme.typography.bodySmall)
+        Text("Backs up scripts, scenes, timings, source references and saved creative settings. No media bytes, audio files or API keys. Imported project copies need audio reattached. Imports create new copies; existing projects stay intact. Missing media must be downloaded again.",style=MaterialTheme.typography.bodySmall)
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodySmall)
     }

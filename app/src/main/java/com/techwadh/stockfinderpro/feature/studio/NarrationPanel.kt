@@ -52,6 +52,7 @@ internal fun NarrationPanel(session:NarrationSession,plannedMs:Long,script:Strin
                     }
                     HorizontalDivider()
                 }
+                if(session.missingSaved)TextButton(enabled=editable,onClick=session::remove){Text("Remove missing attachment")}
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     Button(enabled=editable,onClick={
                         if(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)session.startRecording()
@@ -83,5 +84,5 @@ internal fun NarrationPanel(session:NarrationSession,plannedMs:Long,script:Strin
         OutlinedButton(onClick={showScript=!showScript},modifier=Modifier.fillMaxWidth()){Text(if(showScript)"Hide recording script" else "Show recording script")}
         if(showScript)Text(script,style=MaterialTheme.typography.bodyMedium)
     }
-    Text("Microphone is used only while recording in Studio. This take stays in this render session; export the MP4 before closing. Original audio files are unchanged.",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(if(session.persistent)"Microphone is used only while recording in Studio. Valid audio is saved privately with this project. Original audio files are unchanged." else "Unsaved draft: audio stays in this render session. Original audio files are unchanged.",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
 }

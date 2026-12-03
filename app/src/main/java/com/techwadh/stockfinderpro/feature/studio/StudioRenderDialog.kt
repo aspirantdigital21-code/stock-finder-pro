@@ -19,7 +19,7 @@ import kotlinx.coroutines.*
 import java.io.File
 
 @Composable
-fun StudioRenderDialog(project:StudioProject,onClose:()->Unit,onSaveCreative:(CreativeSettings)->Boolean){
+internal fun StudioRenderDialog(project:StudioProject,onClose:()->Unit,onSaveCreative:(CreativeSettings)->Boolean,projectId:String?,audioStore:ProjectAudioStore){
     val context=LocalContext.current.applicationContext
     val scope=rememberCoroutineScope()
     var local by remember{mutableStateOf<RenderInputs.Plan?>(null)}
@@ -58,8 +58,9 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit,onSaveCreative:(Cr
     var levels by remember{mutableStateOf(project.creative.mix)}
     val folder=remember{File(context.cacheDir,"render_"+java.util.UUID.randomUUID()).apply{mkdirs()}}
     val segmentEngine=remember(context){StudioSegmentEngine(context)}
-    val narration=remember(folder){NarrationSession(context,File(context.cacheDir,"voice_"+java.util.UUID.randomUUID()),scope)}
-    val music=remember(folder){NarrationSession(context,File(context.cacheDir,"music_"+java.util.UUID.randomUUID()),scope,"Music")}
+    val narration=remember(folder){NarrationSession(context,File(context.cacheDir,"voice_"+java.util.UUID.randomUUID()),scope,"Narration",audioStore,projectId,ProjectAudioTrack.VOICE)}
+    val music=remember(folder){NarrationSession(context,File(context.cacheDir,"music_"+java.util.UUID.randomUUID()),scope,"Music",audioStore,projectId,ProjectAudioTrack.MUSIC)}
+    LaunchedEffect(folder){narration.restore();music.restore()}
     val lifecycle=LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle,narration){
         val observer=LifecycleEventObserver{_,event->if(event==Lifecycle.Event.ON_STOP){narration.onBackground();music.onBackground()}}
@@ -88,7 +89,7 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit,onSaveCreative:(Cr
     fun saveCreative(notify:Boolean=false){
         val current=currentCreative()
         val saved=onSaveCreative(current)
-        if(notify||!saved)message=if(saved)"Creative settings saved to project. Audio files remain temporary." else "Settings retained in draft only; project slots full. Back up the draft."
+        if(notify||!saved)message=if(saved)"Creative settings saved to project." else "Settings retained in draft only; project slots full. Back up the draft."
     }
     val export=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/mp4")){uri->
         val file=result
@@ -155,7 +156,8 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit,onSaveCreative:(Cr
     }
     val renderBusy=running||preparing||checking||saving
     val busy=renderBusy||narration.busy||music.busy
-    LaunchedEffect(music.asset){approved=false}
+    LaunchedEffect(music.asset,narration.asset){approved=false}
+    val missingAudio=narration.missingSaved||music.missingSaved
     val count=project.scenes.size
     val ready=project.scenes.indices.count{local?.byScene?.containsKey(it)==true||prepared.containsKey(it)}
     val allSelected=count>0&&project.scenes.all{it.clip!=null}&&project.scenes.sumOf{it.seconds}<=600
@@ -186,7 +188,7 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit,onSaveCreative:(Cr
         }
     }
     fun render(){
-        if(busy||!approved||!allSelected||ready!=count)return
+        if(busy||!approved||!allSelected||ready!=count||missingAudio)return
         if(ExportPolicy.strict(edge,exportProfile)&&capability?.supported!=true){message="Choose a supported export profile first.";return}
         saveCreative();stats=null
         narration.stopPlayback();music.stopPlayback();running=true;progress=null;message="";section=RenderSection.RANGES
@@ -220,6 +222,7 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit,onSaveCreative:(Cr
             TextButton(enabled=!busy&&result==null,onClick={scope.launch{checkInputs()}}){Text("Recheck")}
         }
         LinearProgressIndicator(progress={if(count==0)0f else ready.toFloat()/count},modifier=Modifier.fillMaxWidth())
+        if(missingAudio)Text("Saved audio unavailable. Open Voiceover or Audio mixer to replace or remove the attachment.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
         if(!allSelected)Text("Select every scene. Maximum storyboard duration: 10 minutes.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Text(ratio+" · "+edge+"p · "+exportProfile.codec.label.substringBefore(" /")+" · "+(if(fill)"Crop" else "Fit"),Modifier.weight(1f),style=MaterialTheme.typography.labelMedium)
@@ -276,6 +279,7 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit,onSaveCreative:(Cr
                 Text((if(project.scenes.any{it.clip?.key?.startsWith("PEXELS:")==true})"I reviewed licenses and will not redistribute standalone Pexels footage." else "I reviewed the footage and licenses and will export only permitted edits.")+(if(narration.asset!=null||music.asset!=null)" I have rights to the imported or recorded audio." else ""),style=MaterialTheme.typography.bodySmall,modifier=Modifier.weight(1f))
             }
             Text("Existing local copies are reused. Remote ranges are prepared temporarily; servers may send extra data. No automatic full-file download.",style=MaterialTheme.typography.bodySmall)
+            Text(if(narration.persistent)"Audio attachments are stored privately with this project." else "Unsaved draft: audio is temporary; save the project before attaching permanent audio.",style=MaterialTheme.typography.labelSmall)
             if(narration.asset!=null||music.asset!=null)Text("Audio mixer settings apply to the final render. Use only audio you have rights to.",style=MaterialTheme.typography.bodySmall)
             if(visual.active)Text("Visual effects · "+visual.transition.label+" · "+visual.zoom.label,style=MaterialTheme.typography.labelMedium)
             if(captions.active)Text("Text · "+(if(captions.enabled)"Subtitles" else "No subtitles")+(if(captions.title.isNotBlank())" · Opening title" else ""),style=MaterialTheme.typography.labelMedium)
@@ -326,7 +330,7 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit,onSaveCreative:(Cr
                 ready<count->Button(enabled=!busy&&approved&&allSelected,onClick={prepareMissing()},modifier=Modifier.fillMaxWidth()){
                     Text(if(failures.isEmpty())"Prepare "+(count-ready)+" missing ranges" else "Retry "+(count-ready)+" missing ranges")
                 }
-                else->Button(enabled=!busy&&approved&&allSelected&&(!ExportPolicy.strict(edge,exportProfile)||capability?.supported==true),onClick={render()},modifier=Modifier.fillMaxWidth()){Text("Render MP4")}
+                else->Button(enabled=!busy&&!missingAudio&&approved&&allSelected&&(!ExportPolicy.strict(edge,exportProfile)||capability?.supported==true),onClick={render()},modifier=Modifier.fillMaxWidth()){Text("Render MP4")}
             }
         }
     }

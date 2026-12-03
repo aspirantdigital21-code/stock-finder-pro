@@ -420,7 +420,7 @@ fun StudioScreen(workspace:StudioWorkspace,loader:ImageLoader,openPreview:(Previ
         val current=workspace.project
         if(current.creative!=settings)save(current.copy(creative=settings))
         workspace.activeId!=null
-    })
+    },projectId=workspace.activeId,audioStore=workspace.audioStore)
     }
     val latestOverlay by rememberUpdatedState(overlay)
     val overlayActive=timelineOpen||renderOpen
@@ -442,7 +442,7 @@ fun StudioScreen(workspace:StudioWorkspace,loader:ImageLoader,openPreview:(Previ
         }
     },confirmButton={TextButton(onClick={managerOpen=false}){Text("Close")}})
     deleteProject?.let{entry->
-        AlertDialog(onDismissRequest={deleteProject=null},title={Text("Delete project?")},text={Text("Delete "+entry.project.title.ifBlank{"Untitled"}+"? Downloaded media remains in Library.")},
+        AlertDialog(onDismissRequest={deleteProject=null},title={Text("Delete project?")},text={Text("Delete "+entry.project.title.ifBlank{"Untitled"}+"? Downloaded media remains in Library. Project audio is removed only if no other project uses it.")},
             confirmButton={TextButton(onClick={workspace.delete(entry.id);resetSearch();deleteProject=null}){Text("Delete",color=MaterialTheme.colorScheme.error)}},
             dismissButton={TextButton(onClick={deleteProject=null}){Text("Cancel")}})
     }

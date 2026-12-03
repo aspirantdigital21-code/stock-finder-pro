@@ -45,7 +45,7 @@ internal fun AudioMixerPanel(voice:NarrationSession,music:NarrationSession,level
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                 OutlinedButton(enabled=editable,onClick={voice.stopPlayback();picker.launch(arrayOf("audio/*"))},modifier=Modifier.weight(1f)){Text(if(music.asset==null)"Import" else "Replace")}
                 if(music.asset!=null)OutlinedButton(enabled=editable,onClick={voice.stopPlayback();music.play(levels.music.percent/100f*headroom)},modifier=Modifier.weight(1f)){Text(if(music.playing)"Stop" else "Listen")}
-                if(music.asset!=null)TextButton(enabled=editable,onClick=music::remove){Text("Remove")}
+                if(music.asset!=null||music.missingSaved)TextButton(enabled=editable,onClick=music::remove){Text("Remove")}
             }
             if(music.working)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(music.message.isNotBlank())Text(music.message,style=MaterialTheme.typography.labelSmall)
@@ -58,7 +58,7 @@ internal fun AudioMixerPanel(voice:NarrationSession,music:NarrationSession,level
         }
     }
     Text("Auto headroom · "+(headroom*100).toInt()+"% master gain",style=MaterialTheme.typography.titleSmall)
-    Text("Listen previews one track; final mixed playback is available after rendering. Mixer settings are saved to the project; audio files are temporary.",style=MaterialTheme.typography.bodySmall)
+    Text("Listen previews one track; final mixed playback is available after rendering. Mixer settings can be saved to the project. Audio attachments persist for saved projects; unsaved drafts remain temporary.",style=MaterialTheme.typography.bodySmall)
 }
 @Composable
 private fun TrackControls(level:TrackLevel,enabled:Boolean,onChange:(TrackLevel)->Unit){

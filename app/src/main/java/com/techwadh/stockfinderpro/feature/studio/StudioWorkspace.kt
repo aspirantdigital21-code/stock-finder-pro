@@ -9,6 +9,7 @@ import java.util.UUID
 data class SavedStudio(val id:String,val project:StudioProject)
 class StudioWorkspace(context:Context) {
     private val prefs=context.applicationContext.getSharedPreferences("studio_project_v1",Context.MODE_PRIVATE)
+    internal val audioStore=ProjectAudioStore(java.io.File(context.applicationContext.filesDir,"project_audio_v1"))
     var project by mutableStateOf(StudioProject()); private set
     var activeId by mutableStateOf<String?>(null); private set
     var saved by mutableStateOf(emptyList<SavedStudio>()); private set
@@ -68,12 +69,19 @@ class StudioWorkspace(context:Context) {
         if(!hasContent(project))return
         if(saved.size>=50){message="50-project limit reached.";return}
         val copy=project.copy(title=(project.title.ifBlank{"Untitled"}+" copy").take(100))
-        activeId=null;save(copy)
+        val from=activeId?:return
+        val id=UUID.randomUUID().toString()
+        try{audioStore.duplicate(from,id)}catch(_:Exception){message="Could not duplicate audio attachments; original retained.";return}
+        if(!prefs.edit().putString("saved_"+id,StudioCodec.encode(copy)).putLong("time_"+id,System.currentTimeMillis()).commit()){
+            runCatching{audioStore.deleteProject(id)};message="Could not save project copy.";return
+        }
+        activeId=id;project=copy;reload();message=""
     }
     fun delete(id:String) {
         if(!prefs.edit().remove("saved_"+id).remove("time_"+id).commit()){message="Could not delete project.";return}
         if(activeId==id)fresh()
         reload()
+        if(runCatching{audioStore.deleteProject(id)}.isFailure)message="Project deleted; audio cleanup could not finish. Other projects retained."
     }
 }
 class StudioViewModel(application:Application):AndroidViewModel(application) {
