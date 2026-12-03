@@ -21,3 +21,6 @@ core/assets holds AssetIdentity, MediaKind, MediaAsset, rights provenance and li
 
 ## B049 source review boundary
 ScienceCatalogAdapter implements the B048 typed adapter contract for ScienceItem (discovery metadata only), separate from Footage/MediaAsset transferable variants. No legacy Provider enum changes. ScienceCatalogScreen uses explicit paginated user requests and validated official source links; cannot enter transfer or composition path. Reuse this isolation for sources without reliable rights evidence.
+
+## B050 archive discovery
+ArchiveCatalogAdapter uses the typed B048 contract; globally scoped Archive identity is distinct from collection membership. Search and partial item metadata requests are bounded and use exact archive.org HTTPS endpoint; ArchiveItem is review-only and never enters the persisted Footage model. ArchiveCatalogScreen refreshes item rights on user request and opens validated source links. Existing provider registry and legacy storage unchanged.

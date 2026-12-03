@@ -1,7 +1,7 @@
 # StockFinder Pro
 TechWadh Media Tools — Native Android Creative Media Studio.
 
-**Status: B049 NASA science catalog discovery, 0.49.0 (build 49).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
+**Status: B050 archive and heritage catalog discovery, 0.50.0 (build 50).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
 
 ## Build
 JDK 17, Android SDK 35, build tools 35.0.0, Gradle 8.9. Run:
@@ -119,3 +119,6 @@ Typed media model and shared video provider adapter registry, conservative item-
 
 ## B049
 Key-free NASA Image & Video Library and NASA SVS API catalog search in Explore > Space & Earth collections. Source review and official browser access; no unverified media download or Studio export. See docs/B049_NASA_CATALOGS.md. CI and real endpoint/device acceptance pending.
+
+## B050
+Internet Archive and Prelinger movie search, explicit item metadata refresh, uploader license/rights information, validated source links and conservative review-only boundary. No direct media ingestion. See docs/B050_ARCHIVE_CATALOG.md. CI/device verification pending.
