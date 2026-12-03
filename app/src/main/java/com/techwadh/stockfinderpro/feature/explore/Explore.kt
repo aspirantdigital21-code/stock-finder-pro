@@ -36,6 +36,8 @@ import com.techwadh.stockfinderpro.providers.Provider
 @Composable
 fun Explore(session:SearchSession,loader:ImageLoader,modifier:Modifier=Modifier,openTransfers:()->Unit,openPreview:(PreviewRequest)->Unit,openSettings:()->Unit) {
     val context=LocalContext.current
+    var scienceOpen by rememberSaveable{mutableStateOf(false)}
+    if(scienceOpen){ScienceCatalogScreen(session.query,onClose={scienceOpen=false},modifier=modifier);return}
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
     var detailKey by rememberSaveable { mutableStateOf<String?>(null) }
     var preferredUrl by rememberSaveable { mutableStateOf<String?>(null) }
@@ -76,6 +78,15 @@ fun Explore(session:SearchSession,loader:ImageLoader,modifier:Modifier=Modifier,
                     Button(onClick={recentOpen=false;focus.clearFocus();keyboard?.hide();filtersOpen=false;session.start()},enabled=!session.busy && session.query.isNotBlank(),modifier=Modifier.weight(1f)) { Text("Search") }
                     if(session.busy) OutlinedButton(onClick=session::cancel) { Text("Cancel") }
                     else OutlinedButton(onClick={filtersOpen=!filtersOpen}) { Text("Filters") }
+                }
+                WorkspaceCard(compact=true){
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        Column(Modifier.weight(1f)){
+                            Text("Space & Earth collections",style=MaterialTheme.typography.titleSmall)
+                            Text("NASA Library · NASA SVS · Source review",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        TextButton(enabled=!session.busy,onClick={focus.clearFocus();keyboard?.hide();scienceOpen=true}){Text("Explore")}
+                    }
                 }
                 Text(session.filters.source.label+" · "+session.filters.quality.label+" · "+session.filters.orientation.label,
                     color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodySmall)

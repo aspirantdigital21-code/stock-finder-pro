@@ -1,0 +1,17 @@
+# B049 — NASA science catalog discovery
+
+B048 CI run 47137257262 (#60) passed. This is the initial NASA/SVS integration, scoped to API-driven discovery and source review rather than commercial media ingestion.
+
+## Official references reviewed
+- NASA Image and Video Library API v1.22.0: https://images.nasa.gov/docs/images.nasa.gov_api_docs.pdf (search q, media_type, page, page_size, nasa_id; Collection+JSON)
+- NASA SVS Search/Page API: https://svs.gsfc.nasa.gov/help/ (search, limit, offset, results/id/type/title/description; /api/{id}/ details).
+- NASA media usage guidelines: https://www.nasa.gov/nasa-brand-center/images-and-media/ (third-party copyright, acknowledgement, no endorsement, identifiable people).
+- SVS general usage: https://science.nasa.gov/svs/svs-help/ (public domain unless otherwise noted).
+
+NASA generally makes agency-created material available for informational use, with important exceptions. SVS also includes productions with third-party music. Catalog responses do not prove all item rights, including privacy/publicity and commercial/promotional uses. No automatic public-domain label, no NASA logos in app branding and no implication of NASA affiliation. All science items are review-only. Direct media transfer, playback within app, Studio matching and export are deliberately unavailable until an appropriate item-level evidence gate and validated rendition retrieval are implemented. Official source pages can be opened in a browser for review. No generic manual checkbox that overrides unknown rights. Live endpoint attempts from the implementation environment were inaccessible; parser tests use documented examples and synthetic fixtures, not captured live payloads.
+
+## Implementation
+Explore > Space & Earth collections > Explore. Choose NASA Library or NASA SVS. Explicit keyword search, 12 catalog entries per page, previous/next, cancel, details (ID, source, date, title, description, catalog credit), official item page button. NASA search requests media_type=video. SVS accepts Visualization/Produced Video search categories; these are page types and not proof a playable movie exists. Counts are upstream catalog totals, not verified videos. Existing video search state is preserved in SearchSession; review screen state is session-only (query/source saveable). No media thumbnails or auto-download. Query and cursor bounded; max 100 pages per search; pages replaced, not accumulated. No API keys. Existing SecureHttp exact HTTPS host/443, no redirects, response cap 1 MiB, timeouts, retry and cancellation retained. No server-provided pagination URL followed. Construct official source links from strictly validated opaque NASA ID or canonical positive SVS numeric ID; reject spoofed host/path. Adapter resolve endpoint available for subsequent review work, not currently called by UI. No changes to legacy Provider/Source enum, transfer policy, saved data, permissions, dependencies or signing. B048 strict open-rights filter unchanged.
+
+## Acceptance
+CI and parser/URL fixtures; real Android search NASA/SVS, pagination, canceled/empty/rate-limited/oversized responses, official source link, narrow/landscape themes, existing footage providers and Studio unaffected. Verify exact live response structure, SVS media availability, and item-level rights before expanding. Existing public release and provider approval gates remain open. B050 Internet Archive/Prelinger proposed next; NASA direct creative integration remains incomplete.

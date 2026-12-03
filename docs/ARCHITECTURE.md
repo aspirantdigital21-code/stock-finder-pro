@@ -18,3 +18,6 @@ StudioRenderDialog coordinates UI state and jobs; StudioRenderPipeline owns immu
 
 ## B048 provider foundation
 core/assets holds AssetIdentity, MediaKind, MediaAsset, rights provenance and license policy. providers/MediaProviderAdapter.kt holds generic provider contract, existing video adapters and registry. Explore and Studio video search use the same adapters; existing typed Footage, Provider enum, TransferRecord and StudioCodec remain unchanged. New provider-specific parsers, host policies, durable asset schema, rights enforcement and media-type UI must be integrated in subsequent builds rather than pretending the legacy video path supports all assets.
+
+## B049 source review boundary
+ScienceCatalogAdapter implements the B048 typed adapter contract for ScienceItem (discovery metadata only), separate from Footage/MediaAsset transferable variants. No legacy Provider enum changes. ScienceCatalogScreen uses explicit paginated user requests and validated official source links; cannot enter transfer or composition path. Reuse this isolation for sources without reliable rights evidence.
