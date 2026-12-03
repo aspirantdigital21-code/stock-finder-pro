@@ -27,6 +27,8 @@ import com.techwadh.stockfinderpro.core.network.SecureHttp
 import com.techwadh.stockfinderpro.core.search.SearchPolicy
 import com.techwadh.stockfinderpro.providers.*
 import kotlinx.coroutines.*
+import com.techwadh.stockfinderpro.core.assets.asReference
+import com.techwadh.stockfinderpro.feature.library.SaveReferenceButton
 import java.util.Locale
 
 @Composable
@@ -205,6 +207,7 @@ private fun OpenverseAudioPanel(initialQuery:String,onClose:()->Unit,modifier:Mo
                     Text("License: "+item.evidence.licenseUrl,style=MaterialTheme.typography.bodySmall)
                     Text("Original page: "+item.evidence.sourceUrl,style=MaterialTheme.typography.bodySmall)
                     Text(item.evidence.credit,style=MaterialTheme.typography.bodySmall)
+                    SaveReferenceButton(item.asReference(),!detailBusy)
                     Text("Review composition, recording and third-party rights. If permitted, save the original externally and import via Studio Audio mixer (up to 10 minutes). Keep credits with your video.",style=MaterialTheme.typography.labelSmall)
                     OutlinedButton(enabled=!detailBusy,onClick={
                         val clipboard=context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager

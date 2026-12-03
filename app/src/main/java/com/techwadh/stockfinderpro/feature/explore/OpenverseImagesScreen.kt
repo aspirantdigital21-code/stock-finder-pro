@@ -30,6 +30,8 @@ import com.techwadh.stockfinderpro.core.network.SecureHttp
 import com.techwadh.stockfinderpro.core.search.SearchPolicy
 import com.techwadh.stockfinderpro.providers.*
 import kotlinx.coroutines.*
+import com.techwadh.stockfinderpro.core.assets.asReference
+import com.techwadh.stockfinderpro.feature.library.SaveReferenceButton
 
 @Composable
 internal fun OpenverseImagesScreen(initialQuery:String,onClose:()->Unit,modifier:Modifier=Modifier){
@@ -144,6 +146,7 @@ internal fun OpenverseImagesScreen(initialQuery:String,onClose:()->Unit,modifier
                     Text("License URL: "+item.evidence.licenseUrl,style=MaterialTheme.typography.bodySmall)
                     Text("Original page: "+item.evidence.sourceUrl,style=MaterialTheme.typography.bodySmall)
                     Text(item.evidence.credit,style=MaterialTheme.typography.bodySmall)
+                    SaveReferenceButton(item.asReference())
                     Text("Review the original item via Openverse before reuse. If you have rights, save the original separately, then use Library > Image to video. No automatic import or commercial clearance.",style=MaterialTheme.typography.labelSmall)
                     OutlinedButton(onClick={
                         val clipboard=context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager

@@ -1,7 +1,7 @@
 # StockFinder Pro
 TechWadh Media Tools — Native Android Creative Media Studio.
 
-**Status: B055 provider access directory and Coverr approval gate, 0.55.0 (build 55).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
+**Status: B056 saved asset references and combined discovery, 0.56.0 (build 56).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
 
 ## Build
 JDK 17, Android SDK 35, build tools 35.0.0, Gradle 8.9. Run:
@@ -137,3 +137,6 @@ Europeana and Library of Congress image/video/audio catalog search, Europeana en
 
 ## B055
 Coverr license reviewed 2026-12-03; integration remains inactive pending explicit use-case confirmation. Compact Explore media source directory groups existing workflows, discovery catalogs, external collection links and approval-required sources. Settings exposes official Coverr requirements. No Coverr network adapter or credentials. See docs/B055_COVERR_APPROVAL.md.
+
+## B056
+Combined first-page discovery by media kind, saved catalog references in Library, local multilingual metadata matching and per-source results. No remote media transfer or automatic Studio selection. See docs/B056_ASSET_LIBRARY.md.

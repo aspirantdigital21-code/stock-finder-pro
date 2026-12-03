@@ -27,6 +27,8 @@ import com.techwadh.stockfinderpro.core.security.CredentialStore
 import com.techwadh.stockfinderpro.core.search.SearchPolicy
 import com.techwadh.stockfinderpro.providers.*
 import kotlinx.coroutines.*
+import com.techwadh.stockfinderpro.core.assets.asReference
+import com.techwadh.stockfinderpro.feature.library.SaveReferenceButton
 
 @Composable
 internal fun HeritageCatalogScreen(initialQuery:String,onClose:()->Unit,onSettings:()->Unit,modifier:Modifier=Modifier){
@@ -142,6 +144,7 @@ internal fun HeritageCatalogScreen(initialQuery:String,onClose:()->Unit,onSettin
                         Text(item.title,style=MaterialTheme.typography.titleMedium,maxLines=3,overflow=TextOverflow.Ellipsis)
                         Text(listOf(item.creator,item.date).filter{it.isNotBlank()}.joinToString(" · ").ifBlank{"Creator/date not supplied"},style=MaterialTheme.typography.bodySmall,maxLines=2)
                         Text(HeritageParser.rightsLabel(item),style=MaterialTheme.typography.labelMedium)
+                SaveReferenceButton(item.asReference(),!detailBusy)
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                             OutlinedButton(onClick={selected=item;copied=false;detailNotice=""},modifier=Modifier.weight(1f)){Text("Rights details")}
                             Button(onClick={open(item)},modifier=Modifier.weight(1f)){Text("Open source")}

@@ -39,3 +39,6 @@ HeritageCatalogAdapter typed discovery contract supports three media kinds and t
 
 ## B055 source access directory
 SourceDirectory separates catalog capabilities (creative, discovery, external links, inactive approval required) from the legacy Provider enum and rights classification. Explore uses one saveable route and a compact type-filtered directory; each route opens an existing collection browser, not unified search. CoverrApproval exposes fixed official links and requirements, no mutable approval flag or API adapter. LicensePolicy treats Coverr as provider-specific terms rather than CC clearance. B056 can build on this capability map.
+
+## B056 asset references
+AssetReference/Policy and AssetReferenceStore are independent versioned bookmark metadata, validated canonical provider URLs and kind-scoped identities. CombinedCatalogSearch uses existing discovery adapters, sequential explicit first pages with per-lane failure isolation. AssetReferenceMatcher reuses VisualMatcher concepts for local metadata relevance only. AssetReferencePanel supports source directory discovery and persistent reference browsing; no transfer or Studio schema migration.

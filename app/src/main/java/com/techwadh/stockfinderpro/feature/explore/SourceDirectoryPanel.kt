@@ -17,12 +17,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.techwadh.stockfinderpro.core.assets.*
 import com.techwadh.stockfinderpro.core.designsystem.WorkspaceCard
+import com.techwadh.stockfinderpro.feature.library.AssetReferencePanel
 
 @Composable
 internal fun SourceDirectoryPanel(onClose:()->Unit,onRoute:(SourceRoute)->Unit,modifier:Modifier=Modifier){
     var kindName by rememberSaveable{mutableStateOf("ALL")}
     val kind=MediaKind.entries.firstOrNull{it.name==kindName}
     val entries=remember(kind){SourceDirectory.entriesFor(kind)}
+    var combined by rememberSaveable{mutableStateOf(false)}
+    if(combined){AssetReferencePanel(true,"",onClose={combined=false},modifier=modifier);return}
     var coverr by rememberSaveable{mutableStateOf(false)}
     BackHandler{if(coverr)coverr=false else onClose()}
     if(coverr){
@@ -50,6 +53,7 @@ internal fun SourceDirectoryPanel(onClose:()->Unit,onRoute:(SourceRoute)->Unit,m
                 FilterChip(selected=kindName==value,onClick={kindName=value},label={Text(when(value){"ALL"->"All";"VIDEO"->"Video";"IMAGE"->"Images";else->"Audio"})})
             }
         }
+        Button(onClick={combined=true},modifier=Modifier.fillMaxWidth()){Text("Combined catalog search")}
         Text(entries.size.toString()+" catalog entries · capabilities vary by source",style=MaterialTheme.typography.labelMedium)
         LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=8.dp)){
             items(entries,key={it.id}){entry->

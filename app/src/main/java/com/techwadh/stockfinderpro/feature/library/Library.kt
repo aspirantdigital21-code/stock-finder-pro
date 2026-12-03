@@ -39,6 +39,8 @@ import java.util.Locale
 
 @Composable
 fun LibraryScreen(catalog:MediaCatalog,modifier:Modifier=Modifier,openPreview:(PreviewRequest)->Unit,openEditor:(TransferRecord)->Unit,openMerge:(List<TransferRecord>)->Unit,openImageVideo:()->Unit,openTransfers:()->Unit) {
+    var referencesOpen by rememberSaveable{mutableStateOf(false)}
+    if(referencesOpen){AssetReferencePanel(false,"",onClose={referencesOpen=false},modifier=modifier);return}
     val context=LocalContext.current.applicationContext
     val store=catalog.store
     val snapshot=catalog.snapshot
@@ -71,6 +73,7 @@ fun LibraryScreen(catalog:MediaCatalog,modifier:Modifier=Modifier,openPreview:(P
     LazyColumn(modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=20.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         item("library-header") { Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
     Text("Saved footage",style=MaterialTheme.typography.titleLarge)
+    OutlinedButton(onClick={referencesOpen=true},modifier=Modifier.fillMaxWidth()){Text("Saved references · Video / Images / Audio")}
     Button(onClick=openImageVideo,modifier=Modifier.fillMaxWidth()){Text("Image to video")}
     OutlinedButton(enabled=records.count{PreviewPolicy.compatibleMime(it.mime)}>=2,onClick={openMerge(records.filter{PreviewPolicy.compatibleMime(it.mime)})},modifier=Modifier.fillMaxWidth()){Text("Merge clips / audio")}
     Text("${records.size} clips · "+String.format(Locale.US,"%.1f MiB",bytes/1048576.0),style=MaterialTheme.typography.bodySmall)

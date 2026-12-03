@@ -21,6 +21,8 @@ import com.techwadh.stockfinderpro.core.network.SecureHttp
 import com.techwadh.stockfinderpro.core.search.SearchPolicy
 import com.techwadh.stockfinderpro.providers.*
 import kotlinx.coroutines.*
+import com.techwadh.stockfinderpro.core.assets.asReference
+import com.techwadh.stockfinderpro.feature.library.SaveReferenceButton
 
 @Composable
 internal fun ArchiveCatalogScreen(initialQuery:String,onClose:()->Unit,modifier:Modifier=Modifier){
@@ -150,6 +152,7 @@ internal fun ArchiveCatalogScreen(initialQuery:String,onClose:()->Unit,modifier:
                     item{Text("Rights: "+item.rights.ifBlank{"Not supplied"})}
                     item{Text("Possible copyright status: "+item.copyrightStatus.ifBlank{"Not supplied"})}
                     item{Text(assessment.eligibility.label+" · "+assessment.explanation,style=MaterialTheme.typography.bodySmall)}
+                    item{SaveReferenceButton(item.asReference(),!detailBusy)}
                     if(item.prelinger)item{Text("Suggested source credit: Archival footage supplied by Internet Archive (at archive.org) in association with Prelinger Archives.",style=MaterialTheme.typography.bodySmall)}
                     item{Text("Review original file and rights before reuse. This item cannot be downloaded or added to Studio by this screen.",style=MaterialTheme.typography.bodySmall)}
                 }

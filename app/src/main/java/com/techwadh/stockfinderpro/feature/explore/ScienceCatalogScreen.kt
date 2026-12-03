@@ -21,6 +21,8 @@ import com.techwadh.stockfinderpro.core.network.SecureHttp
 import com.techwadh.stockfinderpro.core.search.SearchPolicy
 import com.techwadh.stockfinderpro.providers.*
 import kotlinx.coroutines.*
+import com.techwadh.stockfinderpro.core.assets.asReference
+import com.techwadh.stockfinderpro.feature.library.SaveReferenceButton
 
 @Composable
 internal fun ScienceCatalogScreen(initialQuery:String,onClose:()->Unit,modifier:Modifier=Modifier){
@@ -124,6 +126,7 @@ internal fun ScienceCatalogScreen(initialQuery:String,onClose:()->Unit,modifier:
                     item{Text(item.date,style=MaterialTheme.typography.labelSmall)}
                     item{Text(item.description)}
                     item{Text("Catalog credit: "+item.credit,style=MaterialTheme.typography.bodySmall)}
+                    item{SaveReferenceButton(item.asReference())}
                     item{Text("Check the official item page for copyright exceptions, contributor credits, licensed music and identifiable people. This entry is not cleared for commercial editing.",style=MaterialTheme.typography.bodySmall)}
                 }
             },
