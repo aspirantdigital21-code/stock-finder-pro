@@ -48,3 +48,9 @@ B044: experimental true moving-video cross-dissolve via pairwise composition, sh
 B045: premium shared design tokens and adaptive workspace chrome, Studio tool navigation, readiness/timeline summaries and candidate cards. B044 CI passed. B046 architecture/performance next; actual visual/accessibility checks remain open.
 
 B046: focused render pipeline and source inspection refactor, fewer redundant media probes and sort operations, caption lookup optimization. B045 CI passed. B047 final release validation next; device, performance, security and provider gates remain open.
+
+B047: internal validation candidate, source manifest/APK permission guard, dependency inventory and consolidated device acceptance. B046 CI passed. Public release blocked on device results, security and policy review and explicit authorization.
+
+## Phase 4 — Universal Multimedia Creative Studio (proposed)
+
+B048: provider/asset architecture and license policy foundation; B049 NASA and NASA SVS; B050 Internet Archive/Prelinger; B051 Openverse images; B052 image-to-video; B053 Openverse audio and Citizen DJ; B054 Europeana and Library of Congress; B055 Coverr only with applicable integration permission; B056 asset library and matching; B057 regression. Each integration requires official API, rights and redistribution review, supported media capability, bounded networking, provenance, tests and CI. Unknown/restricted rights fail closed. These are proposals, not completed integrations. No promise of copyright-claim-free output.

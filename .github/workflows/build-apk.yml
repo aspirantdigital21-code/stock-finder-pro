@@ -37,6 +37,14 @@ jobs:
           command -v sdkmanager
           test -f "$ANDROID_HOME/platforms/android-35/android.jar"
           test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+      - name: Verify release policy and inventory dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tools -p 'test_verify_release_policy.py'
+          python3 tools/verify_release_policy.py --manifest app/src/main/AndroidManifest.xml
+          gradle --no-daemon :app:dependencies --configuration debugRuntimeClasspath > "$RUNNER_TEMP/sfp-runtime-dependencies.txt"
+          test -s "$RUNNER_TEMP/sfp-runtime-dependencies.txt"
       - name: Restore persistent development signing key
         if: github.event_name != 'pull_request'
         shell: bash
@@ -86,6 +94,10 @@ jobs:
           test "$SFP_CERT_SHA256" = "$actual"
           cp "$RUNNER_TEMP/sfp-apk-signature.txt" dist/SIGNATURE.txt
           badging="$("$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging dist/StockFinderPro.apk)"
+          printf '%s\n' "$badging" > "$RUNNER_TEMP/sfp-apk-badging.txt"
+          python3 tools/verify_release_policy.py --manifest app/src/main/AndroidManifest.xml --badging "$RUNNER_TEMP/sfp-apk-badging.txt" > dist/RELEASE_POLICY.txt
+          cp "$RUNNER_TEMP/sfp-runtime-dependencies.txt" dist/RUNTIME_DEPENDENCIES.txt
+          cp docs/B047_DEVICE_ACCEPTANCE.md dist/DEVICE_ACCEPTANCE.md
           version_name="$(printf '%s\n' "$badging" | awk -F"'" '/^package: / {for(i=1;i<NF;i++) if($i ~ /versionName=$/) print $(i+1)}')"
           version_code="$(printf '%s\n' "$badging" | awk -F"'" '/^package: / {for(i=1;i<NF;i++) if($i ~ /versionCode=$/) print $(i+1)}')"
           test -n "$version_name"
@@ -144,7 +156,7 @@ jobs:
           print("Device, performance and live provider tests not run.")
           print("Internal development-signed APK; not approved for public distribution.")
           PY
-          (cd dist && sha256sum StockFinderPro.apk BUILD_INFO.txt CHANGELOG.md TEST_REPORT.txt SIGNATURE.txt > SHA256SUMS.txt)
+          (cd dist && sha256sum StockFinderPro.apk BUILD_INFO.txt CHANGELOG.md TEST_REPORT.txt SIGNATURE.txt RELEASE_POLICY.txt RUNTIME_DEPENDENCIES.txt DEVICE_ACCEPTANCE.md > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'pull_request'
         with:

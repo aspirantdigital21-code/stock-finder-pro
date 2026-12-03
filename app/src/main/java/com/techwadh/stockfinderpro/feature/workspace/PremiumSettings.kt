@@ -100,7 +100,9 @@ private fun SettingsContent(section:Int,mode:ThemeMode,onThemeChange:(ThemeMode)
             }
             WorkspaceCard(compact=true){
                 Text("Release readiness",style=MaterialTheme.typography.titleMedium)
-                Text("Device validation and provider approval are required before public distribution.",style=MaterialTheme.typography.bodySmall)
+                Text("Phase 3 internal validation candidate. Device testing and provider approval are required before public distribution.",style=MaterialTheme.typography.bodySmall)
+                PlannedRow("Build evidence","CI artifacts include unit-test counts, pinned signature, checksum, permission checks, dependency inventory and device acceptance checklist.")
+                PlannedRow("Distribution","Not approved for public release. Use the existing signed update path; do not uninstall to upgrade.")
                 HorizontalDivider()
                 PlannedRow("Creative tools","Narration, mixer, timeline, effects, text and export")
                 PlannedRow("Temporary files","Abandoned editor sessions older than 24h are checked at app startup. Saved media and projects are excluded.")
