@@ -10,7 +10,8 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun CreativeSettingsBar(changed:Boolean,enabled:Boolean,onSave:()->Unit,onReset:()->Unit){
     var confirm by remember{mutableStateOf(false)}
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+    Surface(shape=MaterialTheme.shapes.medium,color=MaterialTheme.colorScheme.surfaceContainerLow){
+    Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
         Column(Modifier.weight(1f)){
             Text("Project settings",style=MaterialTheme.typography.labelMedium)
             Text(if(changed)"Unsaved changes" else "Matches project",style=MaterialTheme.typography.labelSmall,
@@ -18,6 +19,7 @@ internal fun CreativeSettingsBar(changed:Boolean,enabled:Boolean,onSave:()->Unit
         }
         TextButton(enabled=enabled&&changed,onClick=onSave,contentPadding=PaddingValues(horizontal=8.dp)){Text("Save")}
         TextButton(enabled=enabled,onClick={confirm=true},contentPadding=PaddingValues(horizontal=8.dp)){Text("Reset")}
+    }
     }
     if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text("Reset creative settings?")},
         text={Text("Restores default export, audio mix, effects and text settings for this project. Attached audio, scenes and downloaded media will not be removed.")},

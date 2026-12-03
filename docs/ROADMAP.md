@@ -44,3 +44,5 @@ B042: persistent project audio attachments and reference-safe duplicate/delete o
 B043: synchronized on-demand proxy preview (not live real-time composition); B042 CI passed. True overlapping dissolve, premium UI refinement, performance and release validation remain proposed. Live multi-track editing preview remains open.
 
 B044: experimental true moving-video cross-dissolve via pairwise composition, shortened timeline and effective cue timing; original source audio muted, up to 1080p. B043 CI passed. Device verification remains open. B045 premium UI refinement next.
+
+B045: premium shared design tokens and adaptive workspace chrome, Studio tool navigation, readiness/timeline summaries and candidate cards. B044 CI passed. B046 architecture/performance next; actual visual/accessibility checks remain open.

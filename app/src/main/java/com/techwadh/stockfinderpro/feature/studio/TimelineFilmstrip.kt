@@ -60,7 +60,7 @@ internal fun TimelineFilmstrip(entries:List<StudioTimeline.Entry>,selected:Int,e
                     .offset{IntOffset(offset.roundToInt(),0)}) {
                     Text(StudioTimeline.seconds(entry.startMs)+"s",style=MaterialTheme.typography.labelSmall)
                     Surface(shape=MaterialTheme.shapes.medium,
-                        color=if(selected==entry.index)MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                        color=if(selected==entry.index)MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
                         border=BorderStroke(if(selected==entry.index||dragging)2.dp else 1.dp,
                             if(selected==entry.index||dragging)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)){
                         Column(Modifier.fillMaxWidth()){
@@ -69,7 +69,7 @@ internal fun TimelineFilmstrip(entries:List<StudioTimeline.Entry>,selected:Int,e
                             }
                             Row(Modifier.fillMaxWidth().padding(horizontal=5.dp),verticalAlignment=Alignment.CenterVertically){
                                 Text(if(dragging)"→ "+(target+1) else "#"+(entry.index+1)+" · "+entry.scene.seconds+"s",Modifier.weight(1f),style=MaterialTheme.typography.labelSmall,maxLines=1)
-                                Box(Modifier.size(36.dp).semantics{contentDescription="Drag scene "+(entry.index+1)}
+                                Box(Modifier.size(44.dp).semantics{contentDescription="Drag scene "+(entry.index+1)}
                                     .then(if(enabled)Modifier.pointerInput(entry.index,entries.size,pitch){
                                         detectDragGesturesAfterLongPress(
                                             onDragStart={offset=0f;dragging=true},

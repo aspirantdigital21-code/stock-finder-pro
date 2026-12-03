@@ -245,17 +245,15 @@ internal fun StudioRenderDialog(project:StudioProject,onClose:()->Unit,onSaveCre
     }
 
     StudioPanel("Prepare & render",if(result!=null)"Discard / back" else "Back",{saveCreative();onClose()},!busy){
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            Text(ready.toString()+"/"+count+" scenes ready",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
-            TextButton(enabled=!busy&&result==null,onClick={scope.launch{checkInputs()}}){Text("Recheck")}
-        }
-        LinearProgressIndicator(progress={if(count==0)0f else ready.toFloat()/count},modifier=Modifier.fillMaxWidth())
+        StudioReadinessHeader(ready,count,ratio+" · "+edge+"p · "+exportProfile.codec.label.substringBefore(" /")+" · "+(if(fill)"Crop" else "Fit"),
+            !busy&&result==null,section==RenderSection.RANGES&&showOptions,
+            onRecheck={scope.launch{checkInputs()}},onSettings={
+                val wasRanges=section==RenderSection.RANGES
+                section=RenderSection.RANGES;narration.stopPlayback();music.stopPlayback()
+                showOptions=if(wasRanges)!showOptions else true
+            })
         if(missingAudio)Text("Saved audio unavailable. Open Voiceover or Audio mixer to replace or remove the attachment.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
         if(!allSelected)Text("Select every scene. Maximum storyboard duration: 10 minutes.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            Text(ratio+" · "+edge+"p · "+exportProfile.codec.label.substringBefore(" /")+" · "+(if(fill)"Crop" else "Fit"),Modifier.weight(1f),style=MaterialTheme.typography.labelMedium)
-            TextButton(enabled=!busy&&result==null,onClick={section=RenderSection.RANGES;narration.stopPlayback();music.stopPlayback();showOptions=!showOptions}){Text(if(showOptions)"Hide settings" else "Settings")}
-        }
         if(result==null)RenderSectionNav(section,!busy){next->
             narration.stopPlayback();music.stopPlayback();section=next;showOptions=next==RenderSection.RANGES
         }

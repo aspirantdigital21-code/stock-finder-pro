@@ -299,7 +299,7 @@ fun StudioScreen(workspace:StudioWorkspace,loader:ImageLoader,openPreview:(Previ
                 }
             }
             if(storyboard)Text("Review selected clips, download individually or export the plan. Selected is not the same as visually verified.",style=MaterialTheme.typography.bodySmall)
-            OutlinedButton(enabled=!busy,onClick={timelineOpen=true;refreshTiming()},modifier=Modifier.fillMaxWidth()){Text("Timeline & export")}
+            Button(enabled=!busy,onClick={timelineOpen=true;refreshTiming()},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Timeline & export")}
             Text("Metadata suggestions · unused matching clips first. Preview before selecting.",style=MaterialTheme.typography.labelSmall)
         }
     }

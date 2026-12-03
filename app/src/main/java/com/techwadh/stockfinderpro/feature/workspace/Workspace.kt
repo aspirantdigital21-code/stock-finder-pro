@@ -53,7 +53,8 @@ fun StockFinderWorkspace(search: SearchSession, studio: com.techwadh.stockfinder
     val studioOverlay=remember{StudioOverlayHost()}
     val config=LocalConfiguration.current
     val landscape=config.screenWidthDp>config.screenHeightDp
-    val useRail=config.screenWidthDp>=720&&config.screenHeightDp>=400
+    val useRail=PremiumLayoutPolicy.useRail(config.screenWidthDp,config.screenHeightDp)
+    val compact=landscape||PremiumLayoutPolicy.compactHeight(config.screenHeightDp)
     BackHandler(enabled = selected != Destination.EXPLORE) { selectedName = Destination.EXPLORE.name }
     var preview by remember { mutableStateOf<PreviewRequest?>(null) }
     var editRecord by remember { mutableStateOf<TransferRecord?>(null) }
@@ -62,44 +63,8 @@ fun StockFinderWorkspace(search: SearchSession, studio: com.techwadh.stockfinder
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.safeDrawing,
-        topBar = {
-            Surface(color = MaterialTheme.colorScheme.background) {
-                Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(horizontal = 20.dp, vertical = if(landscape) 4.dp else 12.dp)) {
-                    if(!landscape) Text("TECHWADH / MEDIA", style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary)
-                    Text(if (selected == Destination.EXPLORE) "StockFinder Pro" else selected.label,
-                        style = MaterialTheme.typography.headlineSmall)
-                    if(!landscape) Text(selected.subtitle+" · v"+BuildConfig.VERSION_NAME, style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        },
-        bottomBar = {
-            if(!useRail) Surface(color = MaterialTheme.colorScheme.surface,tonalElevation=3.dp) {
-                Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                    .padding(horizontal = 4.dp, vertical = 4.dp).selectableGroup(),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Destination.entries.forEach { destination ->
-                        val active = selected == destination
-                        Column(Modifier.weight(1f).heightIn(min = if(landscape) 48.dp else 60.dp)
-                            .selectable(selected = active, role = Role.Tab, onClick = { selectedName = destination.name }),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center) {
-                            Surface(shape = RoundedCornerShape(20.dp),
-                                color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface) {
-                                Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
-                                    DestinationGlyph(destination, if (active) MaterialTheme.colorScheme.onPrimaryContainer
-                                        else MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
-                            Text(destination.label, style = MaterialTheme.typography.labelSmall, maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-            }
-        }
+        topBar = { WorkspaceHeader(selected,compact) },
+        bottomBar = { if(!useRail) WorkspaceBottomNav(selected,compact){selectedName=it.name} }
     ) { padding ->
         Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
             if(useRail) NavigationRail(containerColor=MaterialTheme.colorScheme.surface) {
@@ -124,7 +89,7 @@ fun StockFinderWorkspace(search: SearchSession, studio: com.techwadh.stockfinder
             holder.SaveableStateProvider("settings") { PremiumSettings(mode,onThemeChange,studio,catalog,Modifier.fillMaxSize()) }
         } else key(selected) {
             Column(Modifier.widthIn(max=1000.dp).fillMaxSize()
-                .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
+                .verticalScroll(rememberScrollState()).padding(horizontal = PremiumTokens.pageGutter, vertical = PremiumTokens.sectionGap),
                 verticalArrangement = Arrangement.spacedBy(if(selected==Destination.LIBRARY||selected==Destination.TRANSFERS) 8.dp else 12.dp)) {
                 when (selected) {
                     Destination.EXPLORE -> Unit

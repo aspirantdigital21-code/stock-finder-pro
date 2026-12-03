@@ -60,9 +60,8 @@ fun StudioTimelineDialog(project:StudioProject,loader:ImageLoader,onClose:()->Un
         }
     }else StudioPanel("Scene timeline","Done",onClose,!busy){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            Text(entries.size.toString()+" scenes · "+StudioTimeline.seconds(entries.lastOrNull()?.endMs?:0)+"s · "+ready+" timing-ready",
-                Modifier.weight(1f),style=MaterialTheme.typography.titleSmall)
-            if(busy)TextButton(onClick=onCancel){Text("Cancel")}else TextButton(onClick=onRefresh,enabled=entries.isNotEmpty()){Text("Check duration")}
+            Box(Modifier.weight(1f)){TimelineSummary(entries.size,entries.lastOrNull()?.endMs?:0L,ready)}
+            if(busy)TextButton(onClick=onCancel,contentPadding=PaddingValues(4.dp)){Text("Cancel")}else TextButton(onClick=onRefresh,enabled=entries.isNotEmpty(),contentPadding=PaddingValues(4.dp)){Text("Check",maxLines=1)}
         }
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         if(notice.isNotBlank())Text(notice,maxLines=2,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelSmall)
@@ -110,7 +109,7 @@ fun StudioTimelineDialog(project:StudioProject,loader:ImageLoader,onClose:()->Un
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
             OutlinedButton(enabled=!busy&&entries.isNotEmpty(),onClick=onJson,modifier=Modifier.weight(1f),contentPadding=PaddingValues(4.dp)){Text("JSON")}
             OutlinedButton(enabled=!busy&&entries.any{it.scene.text.isNotBlank()},onClick=onSrt,modifier=Modifier.weight(1f),contentPadding=PaddingValues(4.dp)){Text("SRT")}
-            Button(enabled=!busy&&entries.isNotEmpty()&&entries.all{it.scene.clip!=null},onClick=onRender,modifier=Modifier.weight(2f),contentPadding=PaddingValues(4.dp)){Text("Prepare / render",maxLines=1)}
+            Button(enabled=!busy&&entries.isNotEmpty()&&entries.all{it.scene.clip!=null},onClick=onRender,modifier=Modifier.weight(2f),contentPadding=PaddingValues(4.dp)){Text("Prepare / render",maxLines=2)}
         }
     }
 }
