@@ -29,7 +29,7 @@ CI artifacts derive version and build number from the signed APK rather than har
 | B035 | Visual timeline editor | Thumbnail filmstrip, drag/accessible reorder, timing and source trim, verified local playlist/scrub, lifecycle and responsive device testing |
 | B036 | Transitions & effects | Dip-to-black, intro/outro, zoom, color and timing tests; true overlapping cross-dissolve remains open pending a compositor implementation |
 | B037 | Text & subtitles | Script-derived cue timing, burned captions, opening title, style/placement, rendered-range SRT and device visual validation |
-| B038 | Intelligent footage matching | Context ranking, duplicate avoidance and honest evidence |
+| B038 | Intelligent footage matching | Context-aware metadata ranking, exact identity reuse warning, evidence cards, off-main ranking and device review |
 | B039 | Professional export engine | Supported codec, fps, bitrate, 4K capability and output validation |
 | B040 | Production release | Full device regression, profiling, policy approval and explicit release authorization |
 

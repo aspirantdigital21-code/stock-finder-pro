@@ -53,6 +53,7 @@ fun StudioScreen(workspace:StudioWorkspace,loader:ImageLoader,openPreview:(Previ
     var batchTotal by remember{mutableIntStateOf(0)}
     var storyboard by rememberSaveable{mutableStateOf(false)}
     var showWeak by rememberSaveable{mutableStateOf(false)}
+    var reuseRequest by remember{mutableStateOf<Pair<Int,Footage>?>(null)}
     var visible by rememberSaveable{mutableIntStateOf(8)}
     val engine=remember(providers){StudioSearchEngine(providers)}
     var message by remember{mutableStateOf("")}
@@ -91,7 +92,12 @@ fun StudioScreen(workspace:StudioWorkspace,loader:ImageLoader,openPreview:(Previ
         if(old.text!=next.text || old.keyword!=next.keyword || old.seconds!=next.seconds) {batch.remove(index);batchFailures.remove(index);if(active==index){searchState=null;active=-1}}
         save(current.copy(scenes=current.scenes.mapIndexed{i,s->if(i==index)next else s}))
     }
-    fun resetSearch() { active=-1;expanded=0;searchState=null;message="";visible=8;showWeak=false;batch.clear();batchFailures.clear();batchDone=0;batchTotal=0;batchProgress="";storyboard=false }
+    fun selectFootage(index:Int,clip:Footage,confirmed:Boolean=false){
+        if(busy||index !in workspace.project.scenes.indices)return
+        if(!confirmed&&ContextualFootageMatcher.reusedIn(workspace.project,index,clip).isNotEmpty()){reuseRequest=index to clip;return}
+        update(index){it.copy(clip=StudioClip(clip.key,clip.title,clip.provider.label,clip.creator,clip.sourceUrl,clip.license,clip.credit,clip.restrictions,clip.thumbnail,StudioTimeline.durationMs(clip.duration)))}
+    }
+    fun resetSearch() { reuseRequest=null; active=-1;expanded=0;searchState=null;message="";visible=8;showWeak=false;batch.clear();batchFailures.clear();batchDone=0;batchTotal=0;batchProgress="";storyboard=false }
     fun generate() {
         resetSearch()
         save(project.copy(scenes=ScenePlanner.split(project.script)))
@@ -235,7 +241,7 @@ fun StudioScreen(workspace:StudioWorkspace,loader:ImageLoader,openPreview:(Previ
                     if(q.isBlank()){batch[index]=emptyList();batchFailures[index]="Missing keyword";batchDone++;continue}
                     val initial=SceneSearch.start(q,VisualMatcher.queries(scene.text,q),filters.source,apiKey!=null,pexelsKey!=null)
                     val result=engine.next(initial,apiKey,filters,pexelsKey){}
-                    batch[index]=withContext(Dispatchers.Default){VisualMatcher.rank(result.items,q,scene.seconds).filter{it.eligible}.take(8)}
+                    batch[index]=withContext(Dispatchers.Default){ContextualFootageMatcher.rank(result.items,scene).filter{it.eligible}.take(24)}
                     if(result.notices.isNotEmpty())batchFailures[index]=result.notices.joinToString(" · ")
                     batchDone++
                 }
@@ -247,7 +253,7 @@ fun StudioScreen(workspace:StudioWorkspace,loader:ImageLoader,openPreview:(Previ
     }
     WorkspaceCard(compact=true) {
         Text("Script-to-footage",style=MaterialTheme.typography.titleLarge)
-        Text("Hindi, Hinglish or English · local visual intent rules · no AI API",style=MaterialTheme.typography.bodySmall)
+        Text("Hindi, Hinglish or English · contextual metadata matching · no AI API",style=MaterialTheme.typography.bodySmall)
         if(project.source in listOf(Source.ALL,Source.PEXELS)) TextButton(onClick={runCatching{context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://www.pexels.com")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))}}){Text("Videos provided by Pexels")}
         Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
             TextButton(enabled=!busy,onClick={workspace.fresh();resetSearch()}){Text("New")}
@@ -294,7 +300,7 @@ fun StudioScreen(workspace:StudioWorkspace,loader:ImageLoader,openPreview:(Previ
             }
             if(storyboard)Text("Review selected clips, download individually or export the plan. Selected is not the same as visually verified.",style=MaterialTheme.typography.bodySmall)
             OutlinedButton(enabled=!busy,onClick={timelineOpen=true;refreshTiming()},modifier=Modifier.fillMaxWidth()){Text("Timeline & export")}
-            Text("Suggestions only · review footage before selecting.",style=MaterialTheme.typography.labelSmall)
+            Text("Metadata suggestions · unused matching clips first. Preview before selecting.",style=MaterialTheme.typography.labelSmall)
         }
     }
     var offset=0
@@ -353,17 +359,25 @@ fun StudioScreen(workspace:StudioWorkspace,loader:ImageLoader,openPreview:(Previ
                 Button(enabled=!busy&&scene.keyword.isNotBlank(),onClick={search(index)}){Text("Find footage")}
                 if(active!=index)batch[index]?.let{candidates->
                     Text("${candidates.size} suggested clips · review before selecting",style=MaterialTheme.typography.labelSmall)
-                    candidates.chunked(2).forEach{pair->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                    val ordered=remember(candidates,project,index){ContextualFootageMatcher.reviewOrder(candidates,project,index)}
+                    ordered.take(8).chunked(2).forEach{pair->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                         pair.forEach{candidate->val clip=candidate.footage;Box(Modifier.weight(1f)){
-                            StudioCandidate(candidate,loader,context,scene.clip?.key==clip.key,
+                            StudioCandidate(candidate,loader,context,scene.clip?.key==clip.key,ContextualFootageMatcher.reusedIn(project,index,clip),
                                 preview={openPreview(PreviewRequest(clip,onDownload={variant->preferred=variant.url;download=clip}))},
-                                select={if(!busy)update(index){it.copy(clip=StudioClip(clip.key,clip.title,clip.provider.label,clip.creator,clip.sourceUrl,clip.license,clip.credit,clip.restrictions,clip.thumbnail,StudioTimeline.durationMs(clip.duration)))}})
+                                select={selectFootage(index,clip)})
                         }}
                         if(pair.size==1)Spacer(Modifier.weight(1f))
                     }}
                 }
                 if(active==index) searchState?.let{state->
-                    val ranked=remember(state.items,state.query,scene.seconds){VisualMatcher.rank(state.items,state.query,scene.seconds)}
+                    val rankingScene=scene.copy(keyword=state.query)
+                    val rankedBase=remember(state.items,rankingScene.text,rankingScene.keyword,rankingScene.seconds){mutableStateOf<List<MatchCandidate>?>(null)}
+                    LaunchedEffect(state.items,rankingScene.text,rankingScene.keyword,rankingScene.seconds){
+                        rankedBase.value=withContext(Dispatchers.Default){ContextualFootageMatcher.rank(state.items,rankingScene)}
+                    }
+                    val base=rankedBase.value.orEmpty()
+                    val ranked=remember(base,project,index){ContextualFootageMatcher.reviewOrder(base,project,index)}
+                    if(rankedBase.value==null)LinearProgressIndicator(Modifier.fillMaxWidth())
                     val strong=ranked.count{it.strong}
                     val weak=ranked.count{!it.eligible}
                     val shown=ranked.filter{showWeak||it.eligible}
@@ -371,15 +385,15 @@ fun StudioScreen(workspace:StudioWorkspace,loader:ImageLoader,openPreview:(Previ
                     Text("${ranked.size} candidates · $strong strong · $weak unverified",style=MaterialTheme.typography.labelSmall)
                     state.notices.forEach{Text(it,style=MaterialTheme.typography.bodySmall)}
                     if(weak>0)TextButton(onClick={showWeak=!showWeak}){Text(if(showWeak)"Hide unverified matches" else "Show $weak unverified matches")}
-                    if(shown.isEmpty()&&!busy)Text("No candidates with required scene evidence. Try an alternative or load more.",style=MaterialTheme.typography.bodySmall)
+                    if(shown.isEmpty()&&!busy&&rankedBase.value!=null)Text("No candidates with required scene evidence. Try an alternative or load more.",style=MaterialTheme.typography.bodySmall)
                     shown.take(visible).chunked(2).forEach{pair->
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                             pair.forEach{candidate->
                                 val clip=candidate.footage
                                 Box(Modifier.weight(1f)){
-                                    StudioCandidate(candidate,loader,context,scene.clip?.key==clip.key,
+                                    StudioCandidate(candidate,loader,context,scene.clip?.key==clip.key,ContextualFootageMatcher.reusedIn(project,index,clip),
                                         preview={openPreview(PreviewRequest(clip,onDownload={variant->preferred=variant.url;download=clip}))},
-                                        select={if(!busy)update(index){it.copy(clip=StudioClip(clip.key,clip.title,clip.provider.label,clip.creator,clip.sourceUrl,clip.license,clip.credit,clip.restrictions,clip.thumbnail,StudioTimeline.durationMs(clip.duration)))}})
+                                        select={selectFootage(index,clip)})
                                 }
                             }
                             if(pair.size==1)Spacer(Modifier.weight(1f))
@@ -428,6 +442,13 @@ fun StudioScreen(workspace:StudioWorkspace,loader:ImageLoader,openPreview:(Previ
             confirmButton={TextButton(onClick={workspace.delete(entry.id);resetSearch();deleteProject=null}){Text("Delete",color=MaterialTheme.colorScheme.error)}},
             dismissButton={TextButton(onClick={deleteProject=null}){Text("Cancel")}})
     }
+    reuseRequest?.let{(index,clip)->
+        val used=ContextualFootageMatcher.reusedIn(project,index,clip)
+        AlertDialog(onDismissRequest={reuseRequest=null},title={Text("Reuse footage?")},
+            text={Text("This clip is already selected in scene "+used.joinToString(", ")+". Reuse intentionally or choose another match.")},
+            confirmButton={TextButton(enabled=!busy,onClick={reuseRequest=null;selectFootage(index,clip,true)}){Text("Reuse clip")}},
+            dismissButton={TextButton(onClick={reuseRequest=null}){Text("Choose another")}})
+    }
     if(replaceScenes) AlertDialog(onDismissRequest={replaceScenes=false},title={Text("Replace scenes?")},text={Text("This replaces existing scene edits and selected footage references. Downloaded files are not affected.")},confirmButton={TextButton(onClick={replaceScenes=false;generate()}){Text("Replace")}},dismissButton={TextButton(onClick={replaceScenes=false}){Text("Cancel")}})
     download?.let{clip->DownloadChoice(clip,onClose={download=null;preferred=null},onQueued={download=null;preferred=null;openTransfers()},preferredUrl=preferred)}
 }
@@ -443,29 +464,6 @@ private fun StudioOption(label:String,items:List<Pair<String,String>>,selected:S
             }
             DropdownMenu(expanded=open,onDismissRequest={open=false}){
                 items.forEach{(value,name)->DropdownMenuItem(text={Text(name)},onClick={open=false;onChange(value)})}
-            }
-        }
-    }
-}
-
-@Composable
-private fun StudioCandidate(candidate:MatchCandidate,loader:ImageLoader,context:Context,selected:Boolean,preview:()->Unit,select:()->Unit) {
-    val clip=candidate.footage
-    Surface(shape=RoundedCornerShape(10.dp),color=MaterialTheme.colorScheme.surfaceVariant) {
-        Column(Modifier.fillMaxWidth().padding(6.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-            Box(Modifier.fillMaxWidth().aspectRatio(16f/9f).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surface),contentAlignment=Alignment.Center) {
-                Text("Preview",style=MaterialTheme.typography.labelSmall)
-                if(clip.thumbnail!=null)AsyncImage(model=remember(context,clip.thumbnail){ImageRequest.Builder(context).data(clip.thumbnail).crossfade(false).build()},contentDescription="Footage thumbnail",imageLoader=loader,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
-            }
-            Text(clip.title,style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis)
-            Text(clip.provider.label+" · "+clip.duration.toInt()+"s",style=MaterialTheme.typography.labelSmall)
-            Text(candidate.label,style=MaterialTheme.typography.labelSmall,color=if(candidate.strong)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-            if(candidate.missingEvidence.isNotEmpty()) Text("Missing: "+candidate.missingEvidence.joinToString(", "),style=MaterialTheme.typography.labelSmall,maxLines=2)
-            if(candidate.tooShort) Text("Choose a longer clip or shorten scene",style=MaterialTheme.typography.labelSmall)
-            Text(clip.license,style=MaterialTheme.typography.labelSmall,maxLines=2,overflow=TextOverflow.Ellipsis)
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(3.dp)){
-                TextButton(onClick=preview,modifier=Modifier.weight(1f),contentPadding=PaddingValues(2.dp)){Text("Preview",style=MaterialTheme.typography.labelSmall,maxLines=1)}
-                OutlinedButton(onClick=select,modifier=Modifier.weight(1f),contentPadding=PaddingValues(2.dp)){Text(if(selected)"Selected" else "Select",style=MaterialTheme.typography.labelSmall,maxLines=1)}
             }
         }
     }

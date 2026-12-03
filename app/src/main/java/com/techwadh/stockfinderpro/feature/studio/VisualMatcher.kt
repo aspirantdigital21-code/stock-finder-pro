@@ -4,7 +4,7 @@ import com.techwadh.stockfinderpro.core.search.Footage
 import java.util.Locale
 
 data class VisualIntent(val primary:String,val alternatives:List<String>,val concepts:List<Set<String>>)
-data class MatchCandidate(val footage:Footage,val score:Int,val matched:Int,val total:Int,val requiredMissing:Int=0,val conflicting:Boolean=false,val tooShort:Boolean=false,val missingEvidence:List<String> = emptyList()) {
+data class MatchCandidate(val footage:Footage,val score:Int,val matched:Int,val total:Int,val requiredMissing:Int=0,val conflicting:Boolean=false,val tooShort:Boolean=false,val missingEvidence:List<String> = emptyList(),val matchedEvidence:List<String> = emptyList(),val contextEvidence:List<String> = emptyList()) {
     val eligible get()=matched>0 && requiredMissing==0 && !conflicting && !tooShort
     val strong get()=eligible && matched==total && score>=90
     val label get()=when { strong -> "Strong metadata match"; eligible -> "Partial metadata match"; tooShort -> "Source shorter than scene"; conflicting -> "Conflicting metadata"; requiredMissing>0 -> "Missing key scene evidence"; else -> "Unverified relevance" }
@@ -75,12 +75,24 @@ object VisualMatcher {
         rule("farming","खेती|किसान|farming|farmer","farming|farmer|agriculture"),
         rule("bridge","पुल|bridge","bridge"),
         rule("airplane","विमान|हवाई जहाज|airplane|plane","airplane|aircraft|plane"),
-        rule("boat","नाव|जहाज|boat|ship","boat|ship|sailing")
+        rule("boat","नाव|जहाज|boat|ship","boat|ship|sailing"),
+        rule("cycling","साइकिल चला|साइकिल चल|cycling|biking|bicycle","cycling|biking|cyclist|bicycle"),
+        rule("reading","किताब पढ़|किताब पढ़|reading|read a book","reading|reading book|read"),
+        rule("book","किताब|पुस्तक|book|books","book|books|novel"),
+        rule("school","स्कूल|विद्यालय|school","school|classroom"),
+        rule("lion","शेर|lion|lions","lion|lions"),
+        rule("elephant","हाथी|elephant|elephants","elephant|elephants"),
+        rule("coffee","कॉफी|काफी पी|coffee","coffee|espresso|cappuccino"),
+        rule("typing","टाइप कर|typing|typing on","typing|keyboard typing"),
+        rule("shopping","खरीदारी|shopping","shopping|buying"),
+        rule("water","पानी|जल|water","water"),
+        rule("destruction","तबाही|विनाश|destruction|destroyed","destruction|destroyed|damage"),
+        rule("lightning","बिजली चमक|lightning","lightning|lightning strike")
     )
     private val words=Regex("[\\p{L}\\p{M}\\p{N}]+")
     private val stop=setOf("the","and","with","this","that","from","into","there","have","will","then","they","when","were","about","some","your","their","very","hai","hain","mein","me","aur","kya","liye","kar","raha","rahe","rahi","wala","ho","se","ki","ka","ke","in","on","over","of","a","an","is","are","was","to","at","for","behind","through","green","heavy")
-    private fun normalize(s:String)=words.findAll(s.lowercase(Locale.ROOT)).map{it.value}.joinToString(" ")
-    private fun contains(text:String,term:String):Boolean {
+    internal fun normalize(s:String)=words.findAll(s.lowercase(Locale.ROOT)).map{it.value}.joinToString(" ")
+    internal fun contains(text:String,term:String):Boolean {
         val normalized=normalize(term)
         return if(normalized.any{it.code>127}) text.contains(normalized) else " $text ".contains(" $normalized ")
     }
@@ -103,6 +115,10 @@ object VisualMatcher {
             has("clouds")&&(clean.contains("काले")||contains(clean,"dark"))->"dark clouds" to "overcast sky"
             has("night","stars")->"starry night sky" to "stars night sky"
             has("ocean","waves")->"ocean waves" to "sea waves"
+            has("children","school")->"children school" to "kids classroom"
+            has("woman","reading","book")->"woman reading book" to "woman reading novel"
+            has("man","cycling")->"man cycling" to "man riding bicycle"
+            has("computer","typing")->"computer typing" to "keyboard typing"
             else -> {
                 val terms=found.take(4).ifEmpty{words.findAll(clean).map{it.value}.filter{it.length>=3&&it !in stop}.distinct().take(5).toList()}
                 val q=terms.joinToString(" ").take(100)
@@ -119,7 +135,7 @@ object VisualMatcher {
         // Explicit user edits must not be silently replaced by narration.
         return if(q.equals(derived.primary,true)) derived.alternatives.take(2) else listOf(q)
     }
-    private fun conceptsFor(query:String):List<Set<String>> {
+    internal fun conceptsFor(query:String):List<Set<String>> {
         val clean=normalize(query)
         val tokens=clean.split(" ").filter{it.isNotBlank()&&it !in stop}
         val groups=mutableListOf<Set<String>>()
@@ -160,7 +176,7 @@ object VisualMatcher {
             val wrongContext=(groups.any{it.contains("birds")} && contains(title,"drone") && !contains(title,"bird") && !contains(title,"birds")) ||
                 (groups.any{it.contains("forest")} && groups.any{it.contains("fire")} && listOf("fireplace","campfire","bonfire").any{contains(title,it) && !contains(cleanQuery,it)}) ||
                 (actionMissing>0 && conflict<0)
-            MatchCandidate(f,coverage+exact+quality+duration+editorial-actionMissing*18+conflict-missing*30,matched,groups.size,missing,wrongContext,tooShort,missingGroups.map{it.first()})
+            MatchCandidate(f,coverage+exact+quality+duration+editorial-actionMissing*18+conflict-missing*30,matched,groups.size,missing,wrongContext,tooShort,missingGroups.map{it.first()},groups.filter{g->g.any{contains(title,it)}}.map{it.first()})
         }.sortedWith(compareByDescending<MatchCandidate>{it.eligible}.thenByDescending{it.score}.thenBy{it.footage.key})
     }
 }
