@@ -12,6 +12,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.techwadh.stockfinderpro.core.designsystem.WorkspaceCard
+import com.techwadh.stockfinderpro.feature.explore.CoverrApprovalCard
 import com.techwadh.stockfinderpro.core.security.CredentialStore
 import com.techwadh.stockfinderpro.providers.*
 import kotlinx.coroutines.*
@@ -28,6 +29,7 @@ fun ApiSettings() {
         key(provider) { ProviderCard(provider, store, diagnostics) }
     }
     EuropeanaConnection(store)
+    CoverrApprovalCard()
 }
 
 @Composable

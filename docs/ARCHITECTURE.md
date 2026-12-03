@@ -36,3 +36,6 @@ OpenverseMetadata centralizes existing image/audio rights parsing and license fi
 
 ## B054 heritage discovery
 HeritageCatalogAdapter typed discovery contract supports three media kinds and two providers. HeritageParser validates fixed endpoints, scoped IDs and rights claims; EuropeanaConnection uses existing CredentialStore under a new independent key name. No Provider enum or legacy schema migration. HeritageCatalogScreen never transfers media or keys to source-page browser links.
+
+## B055 source access directory
+SourceDirectory separates catalog capabilities (creative, discovery, external links, inactive approval required) from the legacy Provider enum and rights classification. Explore uses one saveable route and a compact type-filtered directory; each route opens an existing collection browser, not unified search. CoverrApproval exposes fixed official links and requirements, no mutable approval flag or API adapter. LicensePolicy treats Coverr as provider-specific terms rather than CC clearance. B056 can build on this capability map.

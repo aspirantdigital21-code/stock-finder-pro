@@ -32,20 +32,25 @@ import coil.request.ImageRequest
 import com.techwadh.stockfinderpro.core.designsystem.WorkspaceCard
 import com.techwadh.stockfinderpro.core.search.*
 import com.techwadh.stockfinderpro.providers.Provider
+import com.techwadh.stockfinderpro.core.assets.SourceRoute
 
 @Composable
 fun Explore(session:SearchSession,loader:ImageLoader,modifier:Modifier=Modifier,openTransfers:()->Unit,openPreview:(PreviewRequest)->Unit,openSettings:()->Unit) {
     val context=LocalContext.current
-    var heritageOpen by rememberSaveable{mutableStateOf(false)}
-    if(heritageOpen){HeritageCatalogScreen(session.query,onClose={heritageOpen=false},onSettings=openSettings,modifier=modifier);return}
-    var audioOpen by rememberSaveable{mutableStateOf(false)}
-    if(audioOpen){AudioDiscoveryScreen(session.query,onClose={audioOpen=false},modifier=modifier);return}
-    var imagesOpen by rememberSaveable{mutableStateOf(false)}
-    if(imagesOpen){OpenverseImagesScreen(session.query,onClose={imagesOpen=false},modifier=modifier);return}
-    var archiveOpen by rememberSaveable{mutableStateOf(false)}
-    if(archiveOpen){ArchiveCatalogScreen(session.query,onClose={archiveOpen=false},modifier=modifier);return}
-    var scienceOpen by rememberSaveable{mutableStateOf(false)}
-    if(scienceOpen){ScienceCatalogScreen(session.query,onClose={scienceOpen=false},modifier=modifier);return}
+    var routeName by rememberSaveable{mutableStateOf("VIDEO")}
+    val route=SourceRoute.entries.firstOrNull{it.name==routeName}
+    fun backToDirectory(){routeName="DIRECTORY"}
+    if(routeName=="DIRECTORY"){
+        SourceDirectoryPanel(onClose={routeName="VIDEO"},onRoute={routeName=it.name},modifier=modifier);return
+    }
+    when(route){
+        SourceRoute.HERITAGE->{HeritageCatalogScreen(session.query,onClose={backToDirectory()},onSettings=openSettings,modifier=modifier);return}
+        SourceRoute.AUDIO->{AudioDiscoveryScreen(session.query,onClose={backToDirectory()},modifier=modifier);return}
+        SourceRoute.IMAGES->{OpenverseImagesScreen(session.query,onClose={backToDirectory()},modifier=modifier);return}
+        SourceRoute.ARCHIVE->{ArchiveCatalogScreen(session.query,onClose={backToDirectory()},modifier=modifier);return}
+        SourceRoute.SCIENCE->{ScienceCatalogScreen(session.query,onClose={backToDirectory()},modifier=modifier);return}
+        else->Unit
+    }
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
     var detailKey by rememberSaveable { mutableStateOf<String?>(null) }
     var preferredUrl by rememberSaveable { mutableStateOf<String?>(null) }
@@ -90,46 +95,10 @@ fun Explore(session:SearchSession,loader:ImageLoader,modifier:Modifier=Modifier,
                 WorkspaceCard(compact=true){
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                         Column(Modifier.weight(1f)){
-                            Text("Space & Earth collections",style=MaterialTheme.typography.titleSmall)
-                            Text("NASA Library · NASA SVS · Source review",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Media source directory",style=MaterialTheme.typography.titleMedium)
+                            Text("Video · Images · Audio · Source access & rights",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        TextButton(enabled=!session.busy,onClick={focus.clearFocus();keyboard?.hide();scienceOpen=true}){Text("Explore")}
-                    }
-                }
-                WorkspaceCard(compact=true){
-                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                        Column(Modifier.weight(1f)){
-                            Text("Archive & heritage collections",style=MaterialTheme.typography.titleSmall)
-                            Text("Internet Archive · Prelinger · Rights review",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        TextButton(enabled=!session.busy,onClick={focus.clearFocus();keyboard?.hide();archiveOpen=true}){Text("Explore")}
-                    }
-                }
-                WorkspaceCard(compact=true){
-                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                        Column(Modifier.weight(1f)){
-                            Text("Openverse image collections",style=MaterialTheme.typography.titleSmall)
-                            Text("Photographs · Illustrations · Attribution",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        TextButton(enabled=!session.busy,onClick={focus.clearFocus();keyboard?.hide();imagesOpen=true}){Text("Explore")}
-                    }
-                }
-                WorkspaceCard(compact=true){
-                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                        Column(Modifier.weight(1f)){
-                            Text("Audio & sound collections",style=MaterialTheme.typography.titleSmall)
-                            Text("Openverse · Citizen DJ · Music & effects",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        TextButton(enabled=!session.busy,onClick={focus.clearFocus();keyboard?.hide();audioOpen=true}){Text("Explore")}
-                    }
-                }
-                WorkspaceCard(compact=true){
-                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                        Column(Modifier.weight(1f)){
-                            Text("Culture & history collections",style=MaterialTheme.typography.titleSmall)
-                            Text("Europeana · Library of Congress · Images, video, audio",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        TextButton(enabled=!session.busy,onClick={focus.clearFocus();keyboard?.hide();heritageOpen=true}){Text("Explore")}
+                        TextButton(enabled=!session.busy,onClick={focus.clearFocus();keyboard?.hide();routeName="DIRECTORY"}){Text("Browse")}
                     }
                 }
                 Text(session.filters.source.label+" · "+session.filters.quality.label+" · "+session.filters.orientation.label,

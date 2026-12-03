@@ -43,7 +43,7 @@ object LicensePolicy {
         val codes=listOfNotNull(claim?.first,uri?.first)
         if(codes.any{"-nc" in it})return LicenseAssessment(RightsClass.NON_COMMERCIAL,EditEligibility.BLOCKED,"Non-commercial condition conflicts with the commercial workflow.",true)
         if(codes.any{"-nd" in it})return LicenseAssessment(RightsClass.NO_DERIVATIVES,EditEligibility.BLOCKED,"Do not distribute adaptations in the edited-video workflow.",true)
-        if(providerId in setOf("PIXABAY","PEXELS"))return LicenseAssessment(RightsClass.PROVIDER_TERMS,EditEligibility.REVIEW,"Separate provider API, attribution and standalone-distribution conditions apply.")
+        if(providerId in setOf("PIXABAY","PEXELS","COVERR"))return LicenseAssessment(RightsClass.PROVIDER_TERMS,EditEligibility.REVIEW,"Separate provider API, attribution and standalone-distribution conditions apply.")
         if(codes.any{it=="mark"})return LicenseAssessment(RightsClass.PUBLIC_DOMAIN_CLAIM,EditEligibility.REVIEW,"Verify item-level public-domain status, jurisdiction and third-party rights.")
         if(codes.any{it=="by-sa"})return LicenseAssessment(RightsClass.CC_BY_SA,EditEligibility.REVIEW,"Attribution and share-alike obligations require review for adaptations.",true,true)
         if(claim==null||uri==null||claim.first!=uri.first||(claim.second!=null&&claim.second!=uri.second))
