@@ -77,3 +77,5 @@ B057: Phase 4 internal regression candidate. B056 CI passed; new mandatory criti
 
 ## Phase 5 — Creative integration
 B058 reliability checkpoint (authorized next build): explicit sample checks, safe diagnostic evidence, combined search timing and thumbnail failure visibility. B057 CI success verified, physical device and live endpoint evidence still pending. Proposed subsequent order: B059 secure ingestion foundation; B060 rights-reviewed images; B061 mixed timeline; B062 audio; B063 NASA/SVS; B064 Archive/Prelinger; B065 heritage; B066 multi-track polish; B067 hardening. Each requires its own approval and gate; no public release or automatic eligibility.
+
+B059: B058 CI passed. Secure local media foundation implemented as a separate persistent image vault with explicit local import, provenance, checksum and quota controls. Remote transport remains gated; no new provider media download. B060 next, subject to source-specific permission and retrieval verification. Mixed timeline ownership and migration are B061 scope. B059 device/CI evidence separate.

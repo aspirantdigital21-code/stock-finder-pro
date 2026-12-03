@@ -48,3 +48,6 @@ CombinedCatalogSearch.runLanes isolates timeouts/provider errors, publishes comp
 
 ## B058 catalog diagnostics
 CatalogDiagnostics and CatalogCheckPolicy reuse the existing read-only discovery adapters and SecureHttp. Fixed error categories, elapsed time, and reviewable count only; no response body, URL, credential, or query from user in copyable report. CatalogDiagnosticsPanel is a separate Compose settings card, single active check, explicit cancellation, session-only state. Combined search retains progressive publication and uses sanitized failure categories. No transport allowlist, dependency or persistent schema change.
+
+## B059 persistent media boundary
+core/assets/StoredMedia, StoredMediaStore and MediaIngestionPolicy separate versioned local metadata, atomic directory storage and fail-closed remote route contract. MediaVaultPanel reuses LocalImageImport actual raster normalization, never a provider thumbnail as source. Local UUID and provenance independent of legacy Provider IDs. No project ownership links yet; introduce reference protection before Studio integration. New isolated filesDir/creative_media_v1; existing data unchanged.
