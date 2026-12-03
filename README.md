@@ -1,7 +1,7 @@
 # StockFinder Pro
 TechWadh Media Tools — Native Android Creative Media Studio.
 
-**Status: B052 local image-to-video editor, 0.52.0 (build 52).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
+**Status: B053 audio discovery and Citizen DJ collections, 0.53.0 (build 53).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
 
 ## Build
 JDK 17, Android SDK 35, build tools 35.0.0, Gradle 8.9. Run:
@@ -128,3 +128,6 @@ Anonymous Openverse image search with CC0/CC BY default, matching official licen
 
 ## B052
 Library > Image to video: local JPEG/PNG/WebP import, up to eight ordered stills, individual duration, fit/crop, aspect ratio, zoom and fades, validated silent AVC MP4 preview/save and user attribution report. Direct remote image ingestion and mixed Studio timeline remain pending. See docs/B052_IMAGE_VIDEO.md.
+
+## B053
+Openverse audio API search with license and category filters, metadata refresh, attribution copy, official source listening, and curated Citizen DJ collection links. Existing Studio local audio import path retained. Shared Openverse license metadata parser. See docs/B053_AUDIO_DISCOVERY.md.

@@ -30,3 +30,6 @@ OpenverseImageAdapter follows the typed provider contract; OpenverseImage is rev
 
 ## B052 local image pipeline
 ImageVideoPolicy, LocalImageImport, ImageVideoEngine, ImageVideoEditor and ImageVideoPlayer separate policy, normalization, Media3 still-image rendering, UI and playback. Existing geometry, visual effects, encoder capability checks and output probe reused; no fake provider or transfer record. Session-only local inputs/output, user-chosen document export. Existing Studio footage pipeline unchanged.
+
+## B053 audio discovery
+OpenverseMetadata centralizes existing image/audio rights parsing and license filters, with image compatibility typealias. OpenverseAudioAdapter implements typed audio discovery (no transferable URL), separate from persistent audio assets. CitizenDjCollections is an explicit allowlist of verified official browser destinations. AudioDiscoveryScreen separates source browsing from the existing local-file mixer. No storage schema, provider enum or network media policy migration.

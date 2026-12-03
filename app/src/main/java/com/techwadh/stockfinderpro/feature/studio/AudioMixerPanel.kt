@@ -41,6 +41,7 @@ internal fun AudioMixerPanel(voice:NarrationSession,music:NarrationSession,level
     ElevatedCard(Modifier.fillMaxWidth()){
         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
             Text("Background music",style=MaterialTheme.typography.titleMedium)
+            Text("Find music and effects in Explore > Audio & sound collections. Review rights, save an individual file externally, then import here. Keep attribution with your output.",style=MaterialTheme.typography.labelSmall)
             Text(music.asset?.let{it.name+" · "+StudioTimeline.seconds(it.durationMs)+"s"}?:"Choose a local audio file",style=MaterialTheme.typography.bodySmall)
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                 OutlinedButton(enabled=editable,onClick={voice.stopPlayback();picker.launch(arrayOf("audio/*"))},modifier=Modifier.weight(1f)){Text(if(music.asset==null)"Import" else "Replace")}

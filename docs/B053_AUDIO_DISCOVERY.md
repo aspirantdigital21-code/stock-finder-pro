@@ -1,0 +1,18 @@
+# B053 — Openverse audio and Citizen DJ collections
+
+B052 CI run 47153295668 (#64) passed. Adds real anonymous Openverse audio catalog discovery and curated official Citizen DJ collection links. No direct remote audio playback or downloads, no new public provider API for Citizen DJ, no bulk pack download or extraction.
+
+## Official references
+- https://api.openverse.org/v1/ — audio search/detail, category music/sound_effect, license, anonymous rate limits and pagination.
+- https://docs.openverse.org/meta/media_properties/api.html — duration in milliseconds.
+- https://docs.openverse.org/api/reference/made_with_ov.html — original source review.
+- https://citizen-dj.labs.loc.gov/ and https://citizen-dj.labs.loc.gov/guide/ — curated sample collections and copyright/ethics guide.
+- Official browse/download pages verified: /loc-fma/use/, /loc-jukebox-jazz/use/, /loc-jukebox-blues/use/, /loc-edison/use/, /loc-national-screening-room/use/.
+Live Openverse JSON request could not be retrieved in the implementation environment. API contract and synthetic fixtures are the basis of the parser; actual live Android behavior remains to be tested. No documented Citizen DJ search API verified, so use only fixed official links. Do not describe all Library of Congress or Free Music Archive recordings as public domain. The curated Citizen DJ material has collection-specific rights guidance, and external/sample-specific conditions must be checked.
+
+## Implementation
+Explore > Audio & sound collections > Explore. Openverse and Citizen DJ tabs. Openverse explicit keyword search with All/Music/Sound effects category and CC0+CC BY(default), CC0, CC BY, include SA/PDM filters. Reuse extracted OpenverseMetadata parser for image/audio, matching canonical CC label/version/URL, explicit mature=false, known creator for BY/SA and HTTPS landing metadata. Invalid or unknown rights excluded; valid indexed licenses are still review-only. Audio catalog identities scoped OPENVERSE_AUDIO; validate UUID, category and page count. 12 results/page, max 100 pages, user-triggered navigation, no scraping, no automatic requests beyond explicit search/detail refresh. Duration parsed in ms, missing stays unknown. No use of untrusted upstream audio, thumbnails or waveform URLs. Only constructed official Openverse item links opened; original page shown as text. Copy attribution with source and license. Explicit item refresh checks matching ID, displays updated evidence and error state; no original-source clearance asserted. SecureHttp existing exact HTTPS host and bounded JSON, no redirects, no credential header and no automatic retry on Openverse 429. 
+Citizen DJ curated five official collection pages plus home/guide; browse/listen/download from browser, not in-app. Audio Mixer explains manual local import path. Existing local import is audio-only and limited to 10 minutes and 128 MiB; existing project attachment persistence unchanged. No auto-copied rights report in the mixer; users must keep copied credits with output. No new permission, dependency, legacy provider/transfer schema or signing changes.
+
+## Acceptance
+CI plus shared image regression and audio fixture tests (license/maturity, UUID, category, duration, URL construction, pagination, curated link allowlist). Actual Android Openverse search, 429/cancel, detail refresh, copy attribution, browser links, Citizen DJ individual sample review, local audio import/mixing, all themes and prior B052 editor regression pending. No copyright-claim-free guarantee. B054 Europeana and Library of Congress next. Existing direct remote ingestion and public release blockers remain open.
