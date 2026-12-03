@@ -24,9 +24,6 @@ internal object LocalImageImport {
         check(folder.usableSpace>=ExportPolicy.RESERVE+ImageVideoPolicy.MAX_INPUT_BYTES*2){"Not enough storage for image import"}
         val id=UUID.randomUUID().toString()
         val raw=File(folder,id+".input")
-        val normalized=File(folder,id+".jpg")
-        var decoded:Bitmap?=null;var oriented:Bitmap?=null;var flattened:Bitmap?=null
-        var ok=false
         try{
             val resolver=context.contentResolver
             val name=runCatching{resolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use{c->
@@ -44,9 +41,22 @@ internal object LocalImageImport {
                     require(copied>0){"Empty image"}
                 }
             }?:error("Image unavailable")
+            normalize(raw,folder,name)
+        }finally{raw.delete()}
+    }
+
+    /** Normalize a bounded private file; caller owns the original and session cleanup. */
+    suspend fun normalize(raw:File,folder:File,name:String,expectedMime:String?=null,expectedWidth:Int?=null,expectedHeight:Int?=null):ImportedStill=withContext(Dispatchers.IO){
+        require(raw.isFile&&raw.length() in 1..ImageVideoPolicy.MAX_INPUT_BYTES)
+        check(folder.usableSpace>=ExportPolicy.RESERVE+ImageVideoPolicy.MAX_INPUT_BYTES)
+        val normalized=File(folder,UUID.randomUUID().toString()+".jpg")
+        var decoded:Bitmap?=null;var oriented:Bitmap?=null;var flattened:Bitmap?=null
+        var ok=false
+        try{
             val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
             BitmapFactory.decodeFile(raw.absolutePath,bounds)
             require(ImageVideoPolicy.validInput(bounds.outWidth,bounds.outHeight,bounds.outMimeType)){"Unsupported image or excessive dimensions. Choose JPEG, PNG or WebP."}
+            require((expectedMime==null||bounds.outMimeType==expectedMime)&&(expectedWidth==null||bounds.outWidth==expectedWidth)&&(expectedHeight==null||bounds.outHeight==expectedHeight)){"Original image metadata mismatch"}
             val options=BitmapFactory.Options().apply{
                 inSampleSize=ImageVideoPolicy.sampleSize(bounds.outWidth,bounds.outHeight)
                 inPreferredConfig=Bitmap.Config.ARGB_8888
@@ -78,7 +88,6 @@ internal object LocalImageImport {
             ImportedStill(normalized,name,opaque.width,opaque.height)
         }finally{
             listOfNotNull(decoded,oriented,flattened).distinct().forEach{it.recycle()}
-            raw.delete()
             if(!ok)normalized.delete()
         }
     }

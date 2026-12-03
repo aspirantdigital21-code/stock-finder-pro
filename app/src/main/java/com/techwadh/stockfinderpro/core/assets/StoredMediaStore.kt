@@ -49,8 +49,8 @@ internal class StoredMediaStore(private val root:File){
     }
     private fun hex(digest:MessageDigest)=digest.digest().joinToString(""){"%02x".format(it.toInt() and 255)}
     fun insertNormalized(source:File,title:String,width:Int,height:Int,credit:String,
-        checkActive:()->Unit={}):StoredMedia=synchronized(LOCK){
-        require(regular(source))
+        origin:CommonsImageOrigin?=null,checkActive:()->Unit={}):StoredMedia=synchronized(LOCK){
+        require(regular(source)&& (origin==null||CommonsImagePolicy.valid(origin)))
         val bytes=source.length()
         require(bytes in 1..StoredMediaCodec.MAX_ITEM_BYTES&&width in 1..2048&&height in 1..2048)
         val entries=children()
@@ -85,7 +85,7 @@ internal class StoredMediaStore(private val root:File){
             }
             val record=StoredMedia(id,StoredMediaCodec.cleanText(title,100).ifBlank{"Local image"},
                 MediaKind.IMAGE,"image/jpeg",copied,hex(digest),width,height,System.currentTimeMillis(),
-                StoredMediaCodec.cleanText(credit,500))
+                StoredMediaCodec.cleanText(credit,500),origin)
             val json=StoredMediaCodec.encode(record).toByteArray(Charsets.UTF_8)
             check(json.size<=StoredMediaCodec.MAX_METADATA)
             FileOutputStream(metadata(staging)).use{it.write(json);it.fd.sync()}

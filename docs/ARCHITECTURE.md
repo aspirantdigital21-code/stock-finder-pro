@@ -51,3 +51,6 @@ CatalogDiagnostics and CatalogCheckPolicy reuse the existing read-only discovery
 
 ## B059 persistent media boundary
 core/assets/StoredMedia, StoredMediaStore and MediaIngestionPolicy separate versioned local metadata, atomic directory storage and fail-closed remote route contract. MediaVaultPanel reuses LocalImageImport actual raster normalization, never a provider thumbnail as source. Local UUID and provenance independent of legacy Provider IDs. No project ownership links yet; introduce reference protection before Studio integration. New isolated filesDir/creative_media_v1; existing data unchanged.
+
+## B060 reviewed source images
+CommonsImageResolver refreshes Openverse and exact Commons imageinfo, CommonsOriginalClient fetches only the verified original URL with bounded size, MIME and source SHA-1; normalized vault copy has independent SHA-256. StoredMedia v1 local records remain readable, v2 adds optional reviewed Commons provenance. No legacy project schema changes. Source review is not legal clearance.

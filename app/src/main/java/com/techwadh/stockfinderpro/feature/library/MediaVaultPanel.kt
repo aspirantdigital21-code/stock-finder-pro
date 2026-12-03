@@ -98,6 +98,13 @@ internal fun MediaVaultPanel(onClose:()->Unit,modifier:Modifier=Modifier){
                     Text(asset.width.toString()+" × "+asset.height+" · JPEG · "+mib(asset.bytes),style=MaterialTheme.typography.bodySmall)
                     Text(asset.provenance+" · "+asset.rights,style=MaterialTheme.typography.labelSmall)
                     if(asset.credit.isNotBlank())Text("Credit: "+asset.credit,style=MaterialTheme.typography.bodySmall)
+                    asset.origin?.let{origin->
+                        Text(origin.attribution(),style=MaterialTheme.typography.bodySmall)
+                        OutlinedButton(onClick={
+                            val clipboard=context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Image attribution",origin.attribution()))
+                        },modifier=Modifier.fillMaxWidth()){Text("Copy source attribution")}
+                    }
                     Text(when(verified[asset.id]){true->"SHA-256 verified";false->"Integrity check failed";null->"Integrity not checked this session"},
                         color=when(verified[asset.id]){true->MaterialTheme.colorScheme.primary;false->MaterialTheme.colorScheme.error;null->MaterialTheme.colorScheme.onSurfaceVariant},
                         style=MaterialTheme.typography.labelMedium)

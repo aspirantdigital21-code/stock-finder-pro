@@ -2,7 +2,7 @@ package com.techwadh.stockfinderpro.core.assets
 
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
-/** Reviewed, source-specific route contract. No remote source is enabled in B059. */
+/** Reviewed, source-specific route contract. Only exact reviewed Commons originals are routed in B060. */
 internal data class MediaRoute(val providerId:String,val kind:MediaKind,val host:String,val pathPrefix:String,
     val mime:Set<String>,val maxBytes:Long){
     init{
@@ -16,9 +16,9 @@ internal data class MediaRoute(val providerId:String,val kind:MediaKind,val host
 }
 internal object MediaIngestionPolicy{
     const val MAX_REMOTE_BYTES=256L*1024*1024
-    private val activeRoutes:List<MediaRoute> = emptyList()
+    private val activeRoutes:List<MediaRoute> = listOf(MediaRoute("WIKIMEDIA",MediaKind.IMAGE,"upload.wikimedia.org","/wikipedia/commons/",setOf("image/jpeg","image/png","image/webp"),24L*1024*1024))
     fun route(identity:AssetIdentity,kind:MediaKind,url:String):MediaRoute?=
-        activeRoutes.firstOrNull{it.providerId==identity.providerId&&it.kind==kind&&allows(it,url)}
+        activeRoutes.firstOrNull{it.providerId==identity.providerId&&it.kind==kind&&allows(it,url)&&CommonsImagePolicy.validName(identity.externalId)&&url==CommonsImagePolicy.originalUrl(identity.externalId)}
     /** Exact HTTPS origin and conservative literal path. Query-bearing/signed URLs need a separate reviewed contract. */
     fun allows(route:MediaRoute,raw:String):Boolean{
         if(raw.length>2048||raw.any{it.isWhitespace()||it.isISOControl()||it=='%'||it=='\\'})return false

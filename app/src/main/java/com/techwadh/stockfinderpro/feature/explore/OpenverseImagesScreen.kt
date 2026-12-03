@@ -105,7 +105,7 @@ internal fun OpenverseImagesScreen(initialQuery:String,onClose:()->Unit,modifier
                 Surface(shape=MaterialTheme.shapes.medium,color=MaterialTheme.colorScheme.surfaceContainer){
                     Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                         Text("Free anonymous search · Verify at original source",style=MaterialTheme.typography.titleSmall)
-                        Text("Indexed license information is not copyright clearance. Thumbnails and attribution review only; full image import/editing is not enabled.",style=MaterialTheme.typography.bodySmall)
+                        Text("Indexed license information is not copyright clearance. Selected Commons originals can be imported after source review; other results remain review-only.",style=MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -147,7 +147,8 @@ internal fun OpenverseImagesScreen(initialQuery:String,onClose:()->Unit,modifier
                     Text("Original page: "+item.evidence.sourceUrl,style=MaterialTheme.typography.bodySmall)
                     Text(item.evidence.credit,style=MaterialTheme.typography.bodySmall)
                     SaveReferenceButton(item.asReference())
-                    Text("Review the original item via Openverse before reuse. If you have rights, save the original separately, then use Library > Image to video. No automatic import or commercial clearance.",style=MaterialTheme.typography.labelSmall)
+                    CommonsImageImportPanel(item)
+                    Text("For other sources, review the original and use manual local import if permitted. No automatic commercial clearance.",style=MaterialTheme.typography.labelSmall)
                     OutlinedButton(onClick={
                         val clipboard=context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         clipboard.setPrimaryClip(ClipData.newPlainText("Image attribution",item.evidence.credit+"\n"+item.evidence.sourceUrl+"\n"+item.evidence.licenseUrl))

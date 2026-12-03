@@ -1,7 +1,7 @@
 # StockFinder Pro
 TechWadh Media Tools — Native Android Creative Media Studio.
 
-**Status: B059 Phase 5 secure media foundation, 0.59.0 (build 59).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
+**Status: B060 reviewed Commons image integration, 0.60.0 (build 60).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
 
 ## Build
 JDK 17, Android SDK 35, build tools 35.0.0, Gradle 8.9. Run:
@@ -149,3 +149,6 @@ Settings > Providers > Discovery diagnostics: individual sample checks for eight
 
 ## B059
 Library > Media vault: persistent private normalized local images with UUID identity, user-supplied credits, atomic publication, bounded storage, on-demand SHA-256 verification and explicit removal. Separate from legacy downloads and project formats. Remote ingestion routes disabled; B060 is the next proposed provider-specific integration. See docs/B059_MEDIA_INGESTION.md.
+
+## B060
+Openverse image details > Creative import: narrow Wikimedia Commons original-source review and individual import into Media vault, source metadata and attribution persisted. No other original host enabled. See docs/B060_COMMONS_IMAGE_IMPORT.md.

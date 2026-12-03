@@ -53,7 +53,7 @@ class MediaIngestionTest{
         assertTrue(privateFile.exists())
         assertFalse(store.verify(unrelated.name))
     }
-    @Test fun routeIsExactAndNoRemoteProviderEnabled(){
+    @Test fun routeIsExactAndUnapprovedProviderDisabled(){
         val route=MediaRoute("EXAMPLE",MediaKind.IMAGE,"media.example.org","/images/",setOf("image/jpeg"),100)
         assertTrue(MediaIngestionPolicy.allows(route,"https://media.example.org/images/a.jpg"))
         listOf("http://media.example.org/images/a.jpg","https://media.example.org.evil.com/images/a.jpg",
