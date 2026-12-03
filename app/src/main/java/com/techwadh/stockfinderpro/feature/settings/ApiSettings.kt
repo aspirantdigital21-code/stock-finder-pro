@@ -27,6 +27,7 @@ fun ApiSettings() {
     Provider.entries.forEach { provider ->
         key(provider) { ProviderCard(provider, store, diagnostics) }
     }
+    EuropeanaConnection(store)
 }
 
 @Composable

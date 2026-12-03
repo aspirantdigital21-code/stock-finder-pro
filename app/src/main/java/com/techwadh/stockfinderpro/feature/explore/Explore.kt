@@ -36,6 +36,8 @@ import com.techwadh.stockfinderpro.providers.Provider
 @Composable
 fun Explore(session:SearchSession,loader:ImageLoader,modifier:Modifier=Modifier,openTransfers:()->Unit,openPreview:(PreviewRequest)->Unit,openSettings:()->Unit) {
     val context=LocalContext.current
+    var heritageOpen by rememberSaveable{mutableStateOf(false)}
+    if(heritageOpen){HeritageCatalogScreen(session.query,onClose={heritageOpen=false},onSettings=openSettings,modifier=modifier);return}
     var audioOpen by rememberSaveable{mutableStateOf(false)}
     if(audioOpen){AudioDiscoveryScreen(session.query,onClose={audioOpen=false},modifier=modifier);return}
     var imagesOpen by rememberSaveable{mutableStateOf(false)}
@@ -119,6 +121,15 @@ fun Explore(session:SearchSession,loader:ImageLoader,modifier:Modifier=Modifier,
                             Text("Openverse · Citizen DJ · Music & effects",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         TextButton(enabled=!session.busy,onClick={focus.clearFocus();keyboard?.hide();audioOpen=true}){Text("Explore")}
+                    }
+                }
+                WorkspaceCard(compact=true){
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        Column(Modifier.weight(1f)){
+                            Text("Culture & history collections",style=MaterialTheme.typography.titleSmall)
+                            Text("Europeana · Library of Congress · Images, video, audio",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        TextButton(enabled=!session.busy,onClick={focus.clearFocus();keyboard?.hide();heritageOpen=true}){Text("Explore")}
                     }
                 }
                 Text(session.filters.source.label+" · "+session.filters.quality.label+" · "+session.filters.orientation.label,

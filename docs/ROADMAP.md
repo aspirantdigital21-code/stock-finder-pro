@@ -66,3 +66,5 @@ B051: Openverse image discovery, anonymous search, conservative CC metadata filt
 B052: local image-to-video editor with bounded user-selected image import, motion, slideshow order, export validation and credits. B051 CI passed. No direct remote full-image retrieval or mixed Studio image/video timeline yet. B053 Openverse audio + Citizen DJ next subject to API/rights review.
 
 B053: Openverse audio search and item metadata review; Citizen DJ curated official collection links, no undocumented API. Copy attribution and manually import a rights-reviewed individual local file in existing mixer. No remote streaming, automatic download or integrated source-linked audio attribution. B052 CI passed. B054 Europeana + Library of Congress next.
+
+B054: Europeana and Library of Congress cultural media discovery, encrypted user-supplied Europeana access key (header authentication), category/rights filtering and source reference review. B053 CI passed. B055 Coverr remains conditional on applicable permission; no service approval inferred. Direct creative ingestion and device/public release gates remain open.

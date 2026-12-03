@@ -33,3 +33,6 @@ ImageVideoPolicy, LocalImageImport, ImageVideoEngine, ImageVideoEditor and Image
 
 ## B053 audio discovery
 OpenverseMetadata centralizes existing image/audio rights parsing and license filters, with image compatibility typealias. OpenverseAudioAdapter implements typed audio discovery (no transferable URL), separate from persistent audio assets. CitizenDjCollections is an explicit allowlist of verified official browser destinations. AudioDiscoveryScreen separates source browsing from the existing local-file mixer. No storage schema, provider enum or network media policy migration.
+
+## B054 heritage discovery
+HeritageCatalogAdapter typed discovery contract supports three media kinds and two providers. HeritageParser validates fixed endpoints, scoped IDs and rights claims; EuropeanaConnection uses existing CredentialStore under a new independent key name. No Provider enum or legacy schema migration. HeritageCatalogScreen never transfers media or keys to source-page browser links.
