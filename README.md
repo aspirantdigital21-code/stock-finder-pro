@@ -1,7 +1,7 @@
 # StockFinder Pro
 TechWadh Media Tools — Native Android Creative Media Studio.
 
-**Status: B035 visual timeline editor, 0.35.0 (build 35).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection management, legacy migration and creative engines remain pending. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
+**Status: B036 Studio transitions and effects, 0.36.0 (build 36).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection management, legacy migration and creative engines remain pending. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
 
 ## Build
 JDK 17, Android SDK 35, build tools 35.0.0, Gradle 8.9. Run:
@@ -77,3 +77,6 @@ Studio original/voice/music tracks, per-item volume and fades, optional music re
 
 ## B035
 Visual scene filmstrip, long-press drag and accessible move actions, selected scene timing/visual trim, local clipped playlist playback and scrub. Separate timeline UI, gesture/seek policy and playback files. See docs/B035_VISUAL_TIMELINE.md. CI and device testing pending.
+
+## B036
+Duration-preserving dip-to-black and intro/outro fades, animated centered zoom, color adjustment/presets, separate effect settings/policy/panel/Media3 adapter. True overlapping dissolve remains an open item. See docs/B036_VISUAL_EFFECTS.md. CI and device acceptance pending.

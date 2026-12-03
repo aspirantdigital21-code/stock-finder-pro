@@ -81,7 +81,7 @@ internal fun editEffects(width:Int,height:Int,fill:Boolean,rotation:Int,mirror:B
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal suspend fun renderMovie(context:Context,segments:List<RenderInputs.Segment>,output:File,
-    width:Int,height:Int,fill:Boolean,mute:Boolean,videoBitrate:Int?=null,rotation:Int=0,mirror:Boolean=false,backgroundAudio:Uri?=null,narration:NarrationAsset?=null,mix:StudioAudioMix?=null,progress:(Int?)->Unit) = withContext(Dispatchers.Main.immediate) {
+    width:Int,height:Int,fill:Boolean,mute:Boolean,videoBitrate:Int?=null,rotation:Int=0,mirror:Boolean=false,backgroundAudio:Uri?=null,narration:NarrationAsset?=null,mix:StudioAudioMix?=null,visual:VisualEffectSettings=VisualEffectSettings(),progress:(Int?)->Unit) = withContext(Dispatchers.Main.immediate) {
     require(segments.isNotEmpty())
     require(rotation in listOf(0,90,180,270))
     require(mix!=null||(backgroundAudio==null&&narration==null)||mute){"Mute source audio to use replacement audio"}
@@ -122,7 +122,8 @@ internal suspend fun renderMovie(context:Context,segments:List<RenderInputs.Segm
         }
     }
     val expectAudio=backgroundAudio!=null||narration!=null||mix?.music!=null||(!mute&&segments.any{it.probe.audio})
-    val composition=Composition.Builder(sequences).experimentalSetForceAudioTrack(mix!=null&&expectAudio).build()
+    val composition=Composition.Builder(sequences).experimentalSetForceAudioTrack(mix!=null&&expectAudio)
+        .setEffects(Effects(emptyList(),StudioVideoEffects.build(visual,segments.map{it.endMs-it.startMs}))).build()
     val complete=CompletableDeferred<Unit>()
     val builder=Transformer.Builder(context).setVideoMimeType(MimeTypes.VIDEO_H264).setAudioMimeType(MimeTypes.AUDIO_AAC)
     if(videoBitrate!=null){

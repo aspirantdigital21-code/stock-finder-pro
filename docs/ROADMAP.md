@@ -27,7 +27,7 @@ CI artifacts derive version and build number from the signed APK rather than har
 | B033 | Voiceover & narration | Import/record, preview, zero-start sync, no loop, duration and output validation, permission/lifecycle tests |
 | B034 | Advanced audio mixer | Independent source/voice/music levels, per-item fades, optional music repeat, headroom, output audio/duration verification and real-device mixing tests |
 | B035 | Visual timeline editor | Thumbnail filmstrip, drag/accessible reorder, timing and source trim, verified local playlist/scrub, lifecycle and responsive device testing |
-| B036 | Transitions & effects | Fade/dissolve, zoom, color effects and timing tests |
+| B036 | Transitions & effects | Dip-to-black, intro/outro, zoom, color and timing tests; true overlapping cross-dissolve remains open pending a compositor implementation |
 | B037 | Text & subtitles | Script-derived captions, text styling, placement and rendered validation |
 | B038 | Intelligent footage matching | Context ranking, duplicate avoidance and honest evidence |
 | B039 | Professional export engine | Supported codec, fps, bitrate, 4K capability and output validation |
