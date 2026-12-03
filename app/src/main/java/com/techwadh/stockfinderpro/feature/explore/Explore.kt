@@ -36,6 +36,8 @@ import com.techwadh.stockfinderpro.providers.Provider
 @Composable
 fun Explore(session:SearchSession,loader:ImageLoader,modifier:Modifier=Modifier,openTransfers:()->Unit,openPreview:(PreviewRequest)->Unit,openSettings:()->Unit) {
     val context=LocalContext.current
+    var imagesOpen by rememberSaveable{mutableStateOf(false)}
+    if(imagesOpen){OpenverseImagesScreen(session.query,onClose={imagesOpen=false},modifier=modifier);return}
     var archiveOpen by rememberSaveable{mutableStateOf(false)}
     if(archiveOpen){ArchiveCatalogScreen(session.query,onClose={archiveOpen=false},modifier=modifier);return}
     var scienceOpen by rememberSaveable{mutableStateOf(false)}
@@ -97,6 +99,15 @@ fun Explore(session:SearchSession,loader:ImageLoader,modifier:Modifier=Modifier,
                             Text("Internet Archive · Prelinger · Rights review",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         TextButton(enabled=!session.busy,onClick={focus.clearFocus();keyboard?.hide();archiveOpen=true}){Text("Explore")}
+                    }
+                }
+                WorkspaceCard(compact=true){
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        Column(Modifier.weight(1f)){
+                            Text("Openverse image collections",style=MaterialTheme.typography.titleSmall)
+                            Text("Photographs · Illustrations · Attribution",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        TextButton(enabled=!session.busy,onClick={focus.clearFocus();keyboard?.hide();imagesOpen=true}){Text("Explore")}
                     }
                 }
                 Text(session.filters.source.label+" · "+session.filters.quality.label+" · "+session.filters.orientation.label,

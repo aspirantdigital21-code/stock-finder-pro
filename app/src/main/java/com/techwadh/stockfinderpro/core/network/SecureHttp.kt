@@ -18,7 +18,7 @@ class SecureHttp {
         require(NetworkPolicy.allowed(request.url, host))
         for (attempt in 0..2) {
             val response = execute(request)
-            if(host=="api.pexels.com"&&response.status==429)return response
+            if(host in setOf("api.pexels.com","api.openverse.org")&&response.status==429)return response
             val maxlag = response.body?.optJSONObject("error")?.optString("code") == "maxlag"
             if (response.status != 429 && response.status != 503 && !maxlag) return response
             val wait = NetworkPolicy.retryDelay(response.headers["Retry-After"], attempt) ?: return response

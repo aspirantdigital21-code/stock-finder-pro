@@ -60,3 +60,5 @@ B048: shared typed provider adapter contract and active video routing, in-memory
 B049: NASA Library and NASA SVS key-free catalog discovery/source review. No automatic rights clearance, download or Studio ingestion: catalog metadata does not establish item-level permissions. Direct creative integration remains a follow-up after a rights-evidence and safe-media retrieval design. B048 CI passed. B050 Internet Archive/Prelinger next subject to rights review.
 
 B050: Internet Archive/Prelinger key-free movie catalog search and on-demand item rights metadata refresh. Source review only; no media download, preview or Studio ingestion. B049 CI passed. B051 Openverse images next; direct NASA/Archive creative integration remains open pending safe retrieval and rights evidence.
+
+B051: Openverse image discovery, anonymous search, conservative CC metadata filtering, bounded thumbnail gallery and attribution copy. B050 CI passed. B052 image-to-video and safe full-image import next. NASA/Archive direct ingestion and all device gates remain open.

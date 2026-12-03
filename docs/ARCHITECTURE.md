@@ -24,3 +24,6 @@ ScienceCatalogAdapter implements the B048 typed adapter contract for ScienceItem
 
 ## B050 archive discovery
 ArchiveCatalogAdapter uses the typed B048 contract; globally scoped Archive identity is distinct from collection membership. Search and partial item metadata requests are bounded and use exact archive.org HTTPS endpoint; ArchiveItem is review-only and never enters the persisted Footage model. ArchiveCatalogScreen refreshes item rights on user request and opens validated source links. Existing provider registry and legacy storage unchanged.
+
+## B051 image discovery
+OpenverseImageAdapter follows the typed provider contract; OpenverseImage is review-only metadata. A dedicated OpenverseThumbnailClient restricts host/path, redirects, body size, raster MIME and pixel dimensions. Separate Coil loader does not alter existing video thumbnail policies. No raw upstream image URLs enter transfer or Studio storage. Image-to-video import is subsequent work.
