@@ -27,3 +27,6 @@ ArchiveCatalogAdapter uses the typed B048 contract; globally scoped Archive iden
 
 ## B051 image discovery
 OpenverseImageAdapter follows the typed provider contract; OpenverseImage is review-only metadata. A dedicated OpenverseThumbnailClient restricts host/path, redirects, body size, raster MIME and pixel dimensions. Separate Coil loader does not alter existing video thumbnail policies. No raw upstream image URLs enter transfer or Studio storage. Image-to-video import is subsequent work.
+
+## B052 local image pipeline
+ImageVideoPolicy, LocalImageImport, ImageVideoEngine, ImageVideoEditor and ImageVideoPlayer separate policy, normalization, Media3 still-image rendering, UI and playback. Existing geometry, visual effects, encoder capability checks and output probe reused; no fake provider or transfer record. Session-only local inputs/output, user-chosen document export. Existing Studio footage pipeline unchanged.

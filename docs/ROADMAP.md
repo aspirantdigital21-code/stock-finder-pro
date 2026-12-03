@@ -62,3 +62,5 @@ B049: NASA Library and NASA SVS key-free catalog discovery/source review. No aut
 B050: Internet Archive/Prelinger key-free movie catalog search and on-demand item rights metadata refresh. Source review only; no media download, preview or Studio ingestion. B049 CI passed. B051 Openverse images next; direct NASA/Archive creative integration remains open pending safe retrieval and rights evidence.
 
 B051: Openverse image discovery, anonymous search, conservative CC metadata filtering, bounded thumbnail gallery and attribution copy. B050 CI passed. B052 image-to-video and safe full-image import next. NASA/Archive direct ingestion and all device gates remain open.
+
+B052: local image-to-video editor with bounded user-selected image import, motion, slideshow order, export validation and credits. B051 CI passed. No direct remote full-image retrieval or mixed Studio image/video timeline yet. B053 Openverse audio + Citizen DJ next subject to API/rights review.

@@ -12,7 +12,7 @@ import kotlinx.coroutines.*
 /** Only abandoned, named editor workspaces in private cache. Never follows symbolic links. */
 internal object StaleSessionCleanup {
     const val MIN_AGE_MS=24L*60*60*1000
-    private val name=Regex("^(render|voice|music|local_edit|local_merge)_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+    private val name=Regex("^(render|voice|music|local_edit|local_merge|image_video)_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
     private val started=AtomicBoolean(false)
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
     fun eligible(directoryName:String,modifiedMs:Long,nowMs:Long):Boolean =

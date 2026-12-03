@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import com.techwadh.stockfinderpro.feature.library.LibraryScreen
 import com.techwadh.stockfinderpro.feature.library.LocalClipEditor
 import com.techwadh.stockfinderpro.feature.library.LocalMergeEditor
+import com.techwadh.stockfinderpro.feature.library.ImageVideoEditor
 import com.techwadh.stockfinderpro.core.transfer.TransferRecord
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +59,7 @@ fun StockFinderWorkspace(search: SearchSession, studio: com.techwadh.stockfinder
     BackHandler(enabled = selected != Destination.EXPLORE) { selectedName = Destination.EXPLORE.name }
     var preview by remember { mutableStateOf<PreviewRequest?>(null) }
     var editRecord by remember { mutableStateOf<TransferRecord?>(null) }
+    var imageVideoOpen by remember{mutableStateOf(false)}
     var mergeRecords by remember { mutableStateOf<List<TransferRecord>?>(null) }
     Box(Modifier.fillMaxSize()) {
     Scaffold(
@@ -82,7 +84,7 @@ fun StockFinderWorkspace(search: SearchSession, studio: com.techwadh.stockfinder
         } else if(selected==Destination.LIBRARY||selected==Destination.TRANSFERS) {
             holder.SaveableStateProvider(selected.name) {
                 val modifier=Modifier.widthIn(max=1000.dp).fillMaxSize()
-                if(selected==Destination.LIBRARY) LibraryScreen(catalog,modifier,openPreview={preview=it},openEditor={editRecord=it},openMerge={mergeRecords=it}) { selectedName=Destination.TRANSFERS.name }
+                if(selected==Destination.LIBRARY) LibraryScreen(catalog,modifier,openPreview={preview=it},openEditor={editRecord=it},openMerge={mergeRecords=it},openImageVideo={imageVideoOpen=true}) { selectedName=Destination.TRANSFERS.name }
                 else TransferScreen(catalog,modifier)
             }
         } else if(selected==Destination.SETTINGS) {
@@ -106,6 +108,7 @@ fun StockFinderWorkspace(search: SearchSession, studio: com.techwadh.stockfinder
     studioOverlay.content?.invoke()
     editRecord?.let { record -> LocalClipEditor(record,onClose={editRecord=null}) }
     mergeRecords?.let { records -> LocalMergeEditor(records,onClose={mergeRecords=null}) }
+    if(imageVideoOpen)ImageVideoEditor(loader,onClose={imageVideoOpen=false})
     preview?.let { request ->
         ClipPreview(request.clip,localFile=request.localFile,
             onDownload=request.onDownload?.let { action -> { variant -> preview=null;action(variant) } },

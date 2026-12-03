@@ -144,7 +144,7 @@ internal fun OpenverseImagesScreen(initialQuery:String,onClose:()->Unit,modifier
                     Text("License URL: "+item.evidence.licenseUrl,style=MaterialTheme.typography.bodySmall)
                     Text("Original page: "+item.evidence.sourceUrl,style=MaterialTheme.typography.bodySmall)
                     Text(item.evidence.credit,style=MaterialTheme.typography.bodySmall)
-                    Text("Review the original item via Openverse before reuse. No direct import or commercial clearance.",style=MaterialTheme.typography.labelSmall)
+                    Text("Review the original item via Openverse before reuse. If you have rights, save the original separately, then use Library > Image to video. No automatic import or commercial clearance.",style=MaterialTheme.typography.labelSmall)
                     OutlinedButton(onClick={
                         val clipboard=context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         clipboard.setPrimaryClip(ClipData.newPlainText("Image attribution",item.evidence.credit+"\n"+item.evidence.sourceUrl+"\n"+item.evidence.licenseUrl))
