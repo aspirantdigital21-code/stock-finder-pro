@@ -100,7 +100,7 @@ private fun SettingsContent(section:Int,mode:ThemeMode,onThemeChange:(ThemeMode)
             }
             WorkspaceCard(compact=true){
                 Text("Release readiness",style=MaterialTheme.typography.titleMedium)
-                Text("Phase 4 internal validation candidate. Live provider, device and security testing plus distribution approval remain required.",style=MaterialTheme.typography.bodySmall)
+                Text("Phase 5 reliability candidate. Live provider, device and security testing plus distribution approval remain required.",style=MaterialTheme.typography.bodySmall)
                 PlannedRow("Build evidence","CI artifacts include unit-test counts, mandatory regression-suite evidence, pinned signature, checksum, permission checks, dependency inventory and expanded device acceptance checklist.")
                 PlannedRow("Distribution","Not approved for public release. Use the existing signed update path; do not uninstall to upgrade.")
                 HorizontalDivider()

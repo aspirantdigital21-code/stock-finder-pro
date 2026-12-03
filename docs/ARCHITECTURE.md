@@ -45,3 +45,6 @@ AssetReference/Policy and AssetReferenceStore are independent versioned bookmark
 
 ## B057 regression boundary
 CombinedCatalogSearch.runLanes isolates timeouts/provider errors, publishes completed lanes and propagates cancellation. Combined catalog ranking retains unmatched records with explicit review, while saved-reference search retains filtering. CI verifies critical JVM suite XML completeness and includes regression evidence and device checklist in the checksummed artifact. Not an instrumentation test or security scan.
+
+## B058 catalog diagnostics
+CatalogDiagnostics and CatalogCheckPolicy reuse the existing read-only discovery adapters and SecureHttp. Fixed error categories, elapsed time, and reviewable count only; no response body, URL, credential, or query from user in copyable report. CatalogDiagnosticsPanel is a separate Compose settings card, single active check, explicit cancellation, session-only state. Combined search retains progressive publication and uses sanitized failure categories. No transport allowlist, dependency or persistent schema change.

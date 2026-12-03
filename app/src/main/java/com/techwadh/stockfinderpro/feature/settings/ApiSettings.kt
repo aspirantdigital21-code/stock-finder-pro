@@ -29,6 +29,7 @@ fun ApiSettings() {
         key(provider) { ProviderCard(provider, store, diagnostics) }
     }
     EuropeanaConnection(store)
+    CatalogDiagnosticsPanel(store)
     CoverrApprovalCard()
 }
 

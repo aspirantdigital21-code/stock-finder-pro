@@ -162,9 +162,11 @@ internal fun OpenverseImagesScreen(initialQuery:String,onClose:()->Unit,modifier
 private fun OpenverseThumb(item:OpenverseImage,loader:ImageLoader,modifier:Modifier){
     Surface(shape=MaterialTheme.shapes.medium,color=MaterialTheme.colorScheme.surfaceVariant,modifier=modifier){
         Box(contentAlignment=Alignment.Center){
-            Text("Image preview",style=MaterialTheme.typography.labelSmall)
-            AsyncImage(model=ImageRequest.Builder(LocalContext.current).data(item.thumbnail).size(480).crossfade(false).build(),
-                imageLoader=loader,contentDescription=item.title,modifier=Modifier.fillMaxSize().clip(MaterialTheme.shapes.medium),contentScale=ContentScale.Crop)
+            var failed by remember(item.thumbnail){mutableStateOf(false)}
+            Text(if(failed || item.thumbnail.isBlank())"Preview unavailable" else "Image preview",style=MaterialTheme.typography.labelSmall)
+            if(item.thumbnail.isNotBlank()) AsyncImage(model=ImageRequest.Builder(LocalContext.current).data(item.thumbnail).size(480).crossfade(false).build(),
+                imageLoader=loader,contentDescription=item.title,modifier=Modifier.fillMaxSize().clip(MaterialTheme.shapes.medium),contentScale=ContentScale.Crop,
+                onError={failed=true},onSuccess={failed=false})
         }
     }
 }

@@ -1,0 +1,11 @@
+# B058 — Phase 5 reliability checkpoint
+
+Baseline B057 commit a1f643e174199a57c53fbf26ca13fa8742a1a598, Actions 47177990478 completed success; verified before editing. B058 0.58.0 (58).
+
+## Implemented
+Settings > Providers > Discovery diagnostics, below existing key controls: explicit individual sample search for NASA Library, NASA SVS, Internet Archive, Prelinger, Openverse images/audio, LoC images and Europeana images. Existing adapter filters and endpoints reused; fixed landscape/piano query, one first page, no automatic paging; 75s operation ceiling with existing HTTP retry limits. Europeana uses existing encrypted saved key only, missing/unreadable key skips network. Only one active probe per panel; cancellation propagated; navigation disposes the Compose scope. Session-only results, copyable fixed source/status/count/elapsed summary. No keys, URLs, raw server bodies, user search terms or exception strings in the report. Accepted response with zero reviewable records is not a connectivity failure or proof of catalog absence; current parser filtering still applies. Status categories are conservative; unknown provider errors may be classified as response errors and no invented HTTP code is displayed.
+
+Combined search remains sequential and progressive; per-lane elapsed time and safe fixed error category added; existing cancellation/skip semantics retained. Openverse thumbnail placeholders explicitly show unavailable preview when missing or load fails; no host/redirect policy change.
+
+## Verification
+CatalogDiagnosticsTest covers safe failure classification, no exception text leakage, count/empty distinction, timeout, parent cancellation and missing/unreadable Europeana key without network. Required JVM suites increased from 19 to 20; all earlier gates retained. CI pending at commit. Device checklist expanded to 47 manual rows, all NOT RUN. No live endpoint requests or physical device testing performed by developer in this build. No verified parser defect changed, no upstream sample captured; diagnose on device before adjusting parsers or security. Legacy provider connection checks retained. No new dependencies, permissions, storage/schema, app ID, signing, release or ingestion changes. Existing Phase 4 report retained in artifact, Phase 5 report included and checksummed. No claim of legal clearance or public release readiness.

@@ -4,7 +4,7 @@ import com.techwadh.stockfinderpro.core.assets.*
 import com.techwadh.stockfinderpro.core.network.SecureHttp
 import kotlinx.coroutines.*
 
-internal data class CatalogLane(val name:String,val items:List<AssetReference>,val note:String)
+internal data class CatalogLane(val name:String,val items:List<AssetReference>,val note:String,val elapsedMs:Long=0)
 internal object CombinedCatalogSearch{
     /** One explicit first-page request per eligible lane; no automatic continuation. */
     suspend fun search(kind:MediaKind,query:String,europeanaKey:String?,http:SecureHttp=SecureHttp(),onLane:suspend (CatalogLane)->Unit={}):List<CatalogLane> = supervisorScope{
@@ -32,6 +32,7 @@ internal object CombinedCatalogSearch{
         val results=mutableListOf<CatalogLane>()
         for((name,load) in lanes){
             currentCoroutineContext().ensureActive()
+            val start=System.nanoTime()
             val lane=if(name in skipped)CatalogLane(name,emptyList(),"Skipped · API key required")else try{
                 val items=withTimeout(timeoutMs){load()}
                 CatalogLane(name,items,items.size.toString()+" reviewable records")
@@ -40,10 +41,10 @@ internal object CombinedCatalogSearch{
                 currentCoroutineContext().ensureActive()
                 CatalogLane(name,emptyList(),"Request timed out")
             }catch(e:CancellationException){throw e}
-            catch(e:ProviderFailure){CatalogLane(name,emptyList(),e.safeMessage)}
-            catch(_:Exception){CatalogLane(name,emptyList(),"Catalog unavailable or invalid response")}
-            results+=lane
-            onLane(lane)
+            catch(e:Exception){CatalogLane(name,emptyList(),CatalogCheckPolicy.failure(e).status.label)}
+            val measured=lane.copy(elapsedMs=((System.nanoTime()-start)/1_000_000L).coerceAtLeast(0))
+            results+=measured
+            onLane(measured)
         }
         return results
     }

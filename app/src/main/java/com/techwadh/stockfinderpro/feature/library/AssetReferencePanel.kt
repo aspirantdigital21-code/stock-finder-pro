@@ -127,7 +127,7 @@ internal fun AssetReferencePanel(combined:Boolean,initialQuery:String,onClose:()
             if(combined&&lanes.isNotEmpty())item{
                 WorkspaceCard(compact=true){
                     Text("Source results",style=MaterialTheme.typography.titleSmall)
-                    lanes.forEach{Text(it.name+" · "+it.note,style=MaterialTheme.typography.labelSmall)}
+                    lanes.forEach{Text(it.name+" · "+it.note+" · "+it.elapsedMs+" ms",style=MaterialTheme.typography.labelSmall)}
                 }
             }
             item{Text(if(combined)matches.size.toString()+" catalog results · "+matches.count{it.score>0}+" with matching text" else matches.size.toString()+" matches · "+records.size+" references",style=MaterialTheme.typography.labelMedium)}
