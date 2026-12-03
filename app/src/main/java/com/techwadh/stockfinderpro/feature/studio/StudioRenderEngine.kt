@@ -64,7 +64,7 @@ internal object RenderInputs {
 }
 internal object RenderGeometry {
     fun size(edge:Int,ratio:String):Pair<Int,Int> {
-        require(edge in listOf(480,720,1080))
+        require(edge in listOf(480,720,1080,2160))
         val long=if(edge==480)854 else edge*16/9
         return when(ratio){"9:16"->edge to long;"1:1"->edge to edge;"16:9"->long to edge;else->error("Invalid ratio")}
     }
@@ -81,12 +81,17 @@ internal fun editEffects(width:Int,height:Int,fill:Boolean,rotation:Int,mirror:B
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal suspend fun renderMovie(context:Context,segments:List<RenderInputs.Segment>,output:File,
-    width:Int,height:Int,fill:Boolean,mute:Boolean,videoBitrate:Int?=null,rotation:Int=0,mirror:Boolean=false,backgroundAudio:Uri?=null,narration:NarrationAsset?=null,mix:StudioAudioMix?=null,visual:VisualEffectSettings=VisualEffectSettings(),captions:CaptionRender?=null,progress:(Int?)->Unit) = withContext(Dispatchers.Main.immediate) {
+    width:Int,height:Int,fill:Boolean,mute:Boolean,videoBitrate:Int?=null,rotation:Int=0,mirror:Boolean=false,backgroundAudio:Uri?=null,narration:NarrationAsset?=null,mix:StudioAudioMix?=null,visual:VisualEffectSettings=VisualEffectSettings(),captions:CaptionRender?=null,exportSettings:ExportSettings?=null,onExportStats:(ExportStats)->Unit={},progress:(Int?)->Unit) = withContext(Dispatchers.Main.immediate) {
     require(segments.isNotEmpty())
     require(rotation in listOf(0,90,180,270))
     require(mix!=null||(backgroundAudio==null&&narration==null)||mute){"Mute source audio to use replacement audio"}
     require(backgroundAudio==null||(narration==null&&mix==null)){"Choose one audio workflow"}
     val expected=segments.sumOf{it.endMs-it.startMs}
+    val profile=exportSettings
+    if(profile!=null){
+        val capability=withContext(Dispatchers.IO){EncoderCapabilities.check(width,height,profile)}
+        check(capability.supported||!ExportPolicy.strict(minOf(width,height),profile)){capability.error?:"Unsupported export profile"}
+    }
     require(mix!=null||mute||segments.all{it.probe.audio}||segments.none{it.probe.audio}){"Mixed audio sources: use Mute"}
     val levels=mix?.levels
     val headroom=if(levels==null)1f else AudioMixPolicy.headroom(if(!mute&&segments.any{it.probe.audio})levels.source.percent else 0,if(narration!=null)levels.voice.percent else 0,if(mix?.music!=null)levels.music.percent else 0)
@@ -124,23 +129,29 @@ internal suspend fun renderMovie(context:Context,segments:List<RenderInputs.Segm
     val expectAudio=backgroundAudio!=null||narration!=null||mix?.music!=null||(!mute&&segments.any{it.probe.audio})
     val composition=Composition.Builder(sequences).experimentalSetForceAudioTrack(mix!=null&&expectAudio)
         .setEffects(Effects(emptyList(),StudioVideoEffects.build(visual,segments.map{it.endMs-it.startMs})+
-            StudioCaptionEffects.build(captions,segments.map{it.endMs-it.startMs},width,height))).build()
-    val complete=CompletableDeferred<Unit>()
-    val builder=Transformer.Builder(context).setVideoMimeType(MimeTypes.VIDEO_H264).setAudioMimeType(MimeTypes.AUDIO_AAC)
-    if(videoBitrate!=null){
-        require(videoBitrate in 250_000..20_000_000)
-        builder.setEncoderFactory(DefaultEncoderFactory.Builder(context)
-            .setRequestedVideoEncoderSettings(VideoEncoderSettings.Builder().setBitrate(videoBitrate).build()).build())
+            StudioCaptionEffects.build(captions,segments.map{it.endMs-it.startMs},width,height)+
+            (profile?.fps?.takeIf{it>0}?.let{listOf(androidx.media3.effect.FrameDropEffect.createDefaultFrameDropEffect(it.toFloat()))}?:emptyList()))).build()
+    val complete=CompletableDeferred<ExportResult>()
+    val builder=Transformer.Builder(context).setVideoMimeType(profile?.codec?.mime?:MimeTypes.VIDEO_H264).setAudioMimeType(MimeTypes.AUDIO_AAC)
+    val targetBitrate=profile?.bitrate?:videoBitrate
+    if(profile!=null||targetBitrate!=null){
+        val factory=DefaultEncoderFactory.Builder(context)
+        if(profile!=null)factory.setEnableFallback(!ExportPolicy.strict(minOf(width,height),profile))
+        if(targetBitrate!=null){
+            require(targetBitrate in 250_000..(if(profile!=null)60_000_000 else 20_000_000))
+            factory.setRequestedVideoEncoderSettings(VideoEncoderSettings.Builder().setBitrate(targetBitrate).build())
+        }
+        builder.setEncoderFactory(factory.build())
     }
     val transformer=builder.addListener(object:Transformer.Listener{
-            override fun onCompleted(composition:Composition,exportResult:ExportResult){complete.complete(Unit)}
+            override fun onCompleted(composition:Composition,exportResult:ExportResult){complete.complete(exportResult)}
             override fun onError(composition:Composition,exportResult:ExportResult,exportException:ExportException){complete.completeExceptionally(IllegalStateException("Encoder or decoder failed (${exportException.errorCode})"))}
         }).build()
     var success=false
     try {
         transformer.start(composition,output.absolutePath)
         val holder=ProgressHolder()
-        withTimeout(20*60*1000L){
+        val exportResult=withTimeout(20*60*1000L){
             while(!complete.isCompleted){
                 progress(if(transformer.getProgress(holder)==Transformer.PROGRESS_STATE_AVAILABLE)holder.progress else null)
                 delay(250)
@@ -151,6 +162,13 @@ internal suspend fun renderMovie(context:Context,segments:List<RenderInputs.Segm
         check(RenderGeometry.durationValid(actual.durationMs,expected,segments.size)){"Output duration validation failed"}
         check(actual.width==width&&actual.height==height){"Output dimensions differ from request"}
         check(if(mix!=null)actual.audio==expectAudio else if(backgroundAudio!=null||narration!=null)actual.audio else !mute||!actual.audio){"Output audio validation failed"}
+        if(profile!=null){
+            val mime=withContext(Dispatchers.IO){EncoderCapabilities.videoMime(output)}
+            check(mime==profile.codec.mime){"Output codec differs from selected profile"}
+            val fps=ExportPolicy.averageFps(exportResult.videoFrameCount,actual.durationMs)
+            if(profile.fps>0&&fps!=null&&actual.durationMs>=2000L)check(fps<=profile.fps+maxOf(2.0,profile.fps*.1)){"Output FPS exceeds selected cap"}
+            onExportStats(ExportStats(mime,exportResult.videoFrameCount,fps,exportResult.averageVideoBitrate.takeIf{it>0},exportResult.videoEncoderName))
+        }
         success=true
     }finally{
         if(!success){runCatching{transformer.cancel()};output.delete()}

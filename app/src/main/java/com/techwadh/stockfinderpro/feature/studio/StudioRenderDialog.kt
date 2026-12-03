@@ -40,6 +40,14 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
     var message by remember{mutableStateOf("")}
     var ratio by remember{mutableStateOf("16:9")}
     var edge by remember{mutableIntStateOf(720)}
+    var exportProfile by remember{mutableStateOf(ExportSettings())}
+    var capability by remember{mutableStateOf<EncoderCapabilities.Check?>(null)}
+    var stats by remember{mutableStateOf<ExportStats?>(null)}
+    LaunchedEffect(edge,ratio,exportProfile){
+        capability=null;delay(180)
+        val (width,height)=RenderGeometry.size(edge,ratio)
+        capability=withContext(Dispatchers.IO){EncoderCapabilities.check(width,height,exportProfile)}
+    }
     var fill by remember{mutableStateOf(false)}
     var mute by remember{mutableStateOf(true)}
     var approved by remember{mutableStateOf(false)}
@@ -105,6 +113,8 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
                         appendLine("Visual effects: "+visual.transition.label+"; fade "+visual.fadeMs+" ms; intro="+visual.intro+"; outro="+visual.outro+"; motion="+visual.zoom.label+" "+visual.zoomPercent+"%; brightness="+visual.brightness+"; contrast="+visual.contrast+"; saturation="+visual.saturation)
                         appendLine("Burned captions: "+captions.enabled+"; font="+captions.style.font.label+"; color="+captions.style.color.label+"; position="+captions.style.position.label+"; size="+captions.style.sizePercent+"%; bold="+captions.style.bold+"; background="+captions.style.background)
                         if(captions.title.isNotBlank())appendLine("Opening title: "+captions.title+" · "+captions.titleSeconds+"s")
+                        appendLine("Export profile: "+ratio+" · "+edge+"p · "+exportProfile.codec.label+" · FPS cap "+exportProfile.fps+" · target Mbps "+exportProfile.bitrateMbps+" (0=automatic/source)")
+                        stats?.let{appendLine("Actual output: "+it.codec+" · "+(it.averageFps?.let{v->String.format(java.util.Locale.ROOT,"%.2f fps",v)}?:"FPS unknown")+" · bitrate "+(it.videoBitrate?.toString()?:"unknown")+" bps · encoder "+(it.encoder?:"unknown"))}
                         appendLine("Rendered sources:")
                         rendered.forEachIndexed{i,s->
                             appendLine("Scene "+(i+1)+": "+s.record.title)
@@ -171,6 +181,8 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
     }
     fun render(){
         if(busy||!approved||!allSelected||ready!=count)return
+        if(ExportPolicy.strict(edge,exportProfile)&&capability?.supported!=true){message="Choose a supported export profile first.";return}
+        stats=null
         narration.stopPlayback();music.stopPlayback();running=true;progress=null;message="";section=RenderSection.RANGES
         val output=File(folder,"storyboard.mp4")
         val (w,h)=RenderGeometry.size(edge,ratio)
@@ -180,9 +192,10 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
                 local=checked
                 val inputs=project.scenes.indices.mapNotNull{checked.byScene[it]?:prepared[it]?.segment?.takeIf{s->s.file.isFile}}
                 check(inputs.size==count){"Some source ranges are missing; prepare again"}
-                check(folder.isDirectory&&folder.usableSpace>64L*1024*1024){"Insufficient free storage"}
+                val budget=ExportPolicy.minimumFree(inputs.sumOf{it.endMs-it.startMs}.coerceIn(0,600000),edge,exportProfile)
+                check(folder.isDirectory&&folder.usableSpace>=budget){"Insufficient storage for estimated output and safety reserve. Lower bitrate or resolution."}
                 output.delete()
-                renderMovie(context,inputs,output,w,h,fill,mute,narration=narration.asset,mix=StudioAudioMix(levels,music.asset),visual=visual,captions=CaptionRender(captions,project.scenes.map{it.text})){progress=it}
+                renderMovie(context,inputs,output,w,h,fill,mute,narration=narration.asset,mix=StudioAudioMix(levels,music.asset),visual=visual,captions=CaptionRender(captions,project.scenes.map{it.text}),exportSettings=exportProfile,onExportStats={stats=it}){progress=it}
                 val actual=withContext(Dispatchers.IO){RenderInputs.probe(output)}
                 val plannedMs=project.scenes.sumOf{it.seconds*1000L}
                 check(RenderGeometry.durationValid(actual.durationMs,plannedMs,count)){"Final timeline duration differs: "+actual.durationMs+" ms vs "+plannedMs+" ms planned. Review source ranges."}
@@ -203,7 +216,7 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
         LinearProgressIndicator(progress={if(count==0)0f else ready.toFloat()/count},modifier=Modifier.fillMaxWidth())
         if(!allSelected)Text("Select every scene. Maximum storyboard duration: 10 minutes.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            Text(ratio+" · "+edge+"p · "+(if(fill)"Crop" else "Fit")+" · "+(if(mute)"Mute" else "Audio"),Modifier.weight(1f),style=MaterialTheme.typography.labelMedium)
+            Text(ratio+" · "+edge+"p · "+exportProfile.codec.label.substringBefore(" /")+" · "+(if(fill)"Crop" else "Fit"),Modifier.weight(1f),style=MaterialTheme.typography.labelMedium)
             TextButton(enabled=!busy&&result==null,onClick={section=RenderSection.RANGES;narration.stopPlayback();music.stopPlayback();showOptions=!showOptions}){Text(if(showOptions)"Hide settings" else "Settings")}
         }
         if(result==null)RenderSectionNav(section,!busy){next->
@@ -236,15 +249,9 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
             }
         }
         val optionsContent:@Composable ()->Unit={
-            Text("MP4 · H.264 · selected ranges",style=MaterialTheme.typography.titleSmall)
             val editable=!busy&&result==null
-            Text("Aspect ratio",style=MaterialTheme.typography.labelMedium)
-            Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                listOf("16:9","9:16","1:1").forEach{v->FilterChip(selected=ratio==v,onClick={if(ratio!=v){ratio=v}},label={Text(v)},enabled=editable)}
-            }
-            Text("Resolution",style=MaterialTheme.typography.labelMedium)
-            Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                listOf(480,720,1080).forEach{v->FilterChip(selected=edge==v,onClick={if(edge!=v){edge=v}},label={Text(v.toString()+"p")},enabled=editable)}
+            ExportSettingsPanel(edge,ratio,exportProfile,capability,project.scenes.sumOf{it.seconds*1000L},editable){e,r,p->
+                if(edge!=e||ratio!=r||exportProfile!=p){edge=e;ratio=r;exportProfile=p;capability=null}
             }
             Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
                 FilterChip(selected=!fill,onClick={if(fill){fill=false}},label={Text("Fit")},enabled=editable)
@@ -291,6 +298,7 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
             resultProbe?.let{Text("${it.width}×${it.height} · "+StudioTimeline.seconds(it.durationMs)+"s",Modifier.weight(1f),style=MaterialTheme.typography.labelMedium)}
             TextButton(enabled=!busy,onClick={previewResult=true}){Text("Preview MP4")}
         }
+        if(result!=null)stats?.let{info->Text(info.codec+" · "+(info.averageFps?.let{String.format(java.util.Locale.ROOT,"%.1f fps",it)}?:"FPS unknown")+" · "+(info.videoBitrate?.let{String.format(java.util.Locale.ROOT,"%.1f Mbps",it/1_000_000.0)}?:"bitrate unknown"),style=MaterialTheme.typography.labelMedium)}
         if(result!=null&&project.scenes.any{it.text.isNotBlank()})OutlinedButton(enabled=!busy,onClick={subtitleExport.launch("StockFinder_rendered.srt")},modifier=Modifier.fillMaxWidth()){Text("Save timed SRT")}
         if(message.isNotBlank())Text(message,maxLines=3,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodySmall)
         HorizontalDivider()
@@ -306,7 +314,7 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
                 ready<count->Button(enabled=!busy&&approved&&allSelected,onClick={prepareMissing()},modifier=Modifier.fillMaxWidth()){
                     Text(if(failures.isEmpty())"Prepare "+(count-ready)+" missing ranges" else "Retry "+(count-ready)+" missing ranges")
                 }
-                else->Button(enabled=!busy&&approved&&allSelected,onClick={render()},modifier=Modifier.fillMaxWidth()){Text("Render MP4")}
+                else->Button(enabled=!busy&&approved&&allSelected&&(!ExportPolicy.strict(edge,exportProfile)||capability?.supported==true),onClick={render()},modifier=Modifier.fillMaxWidth()){Text("Render MP4")}
             }
         }
     }

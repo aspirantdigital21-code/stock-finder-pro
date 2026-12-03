@@ -1,0 +1,15 @@
+# B039 — Professional Studio export
+
+B038 CI passed; previous full device acceptance not independently verified. Studio > Timeline & export > Prepare / render > Settings. Export profile card: Compatible 720p source FPS/automatic bitrate AVC, Social 1080p 30 cap/8 Mbps, Cinema 1080p 24 cap/12 Mbps, 4K detail 2160p 30 cap/35 Mbps. Presets retain chosen aspect ratio. Manual 480/720/1080/2160p, landscape/portrait/square, AVC/HEVC MP4, AAC audio, source or 24/25/30/50/60 FPS cap, auto or 1–60 Mbps. 4K means 3840x2160 landscape or corresponding portrait/square geometry. Upscaling does not create source detail.
+
+EncoderCapabilities queries Android MediaCodecList regular encoders for MIME, surface input, exact size, requested rate and bitrate. Explicit profiles (4K, HEVC, FPS cap or custom bitrate) require advertised support and disable Media3 encoder fallback; renderer rechecks. Default compatible path retains existing fallback and validates dimensions/codec. Advertised support is not proof of device GPU, decoder, thermal or encoder performance; actual export may fail. FrameDropEffect reduces average frame rate toward cap; lower-rate sources are not interpolated or duplicated, output may be variable FPS. Actual average estimated from ExportResult frame count / probed duration; check upper cap with bounded tolerance for clips >=2s when count available. No guarantee of exact constant FPS. Output video MIME verified by MediaExtractor, dimensions/duration/audio via existing checks. Actual bitrate and encoder reported when available; bitrate is a target not guaranteed. Estimated storage budget uses chosen or conservative automatic bitrate, audio allowance, 20% overhead and 64 MiB reserve; not a hard file size cap. Existing timeout/cancellation and temporary cleanup retained. No changes to library render defaults, source bytes, project schema, signing, providers, captions or audio policy. Export profile session-only.
+
+Pinned references:
+- https://developer.android.com/reference/android/media/MediaCodecInfo.VideoCapabilities
+- https://developer.android.com/reference/android/media/MediaCodecList
+- https://developer.android.com/reference/android/media/MediaExtractor
+- https://github.com/androidx/media/blob/1.5.1/libraries/effect/src/main/java/androidx/media3/effect/FrameDropEffect.java
+- https://github.com/androidx/media/blob/1.5.1/libraries/transformer/src/main/java/androidx/media3/transformer/DefaultEncoderFactory.java
+- https://github.com/androidx/media/blob/1.5.1/libraries/transformer/src/main/java/androidx/media3/transformer/ExportResult.java
+
+Acceptance: CI policy tests, device AVC/HEVC supported and unsupported combinations, 4K landscape/portrait, low/high FPS sources, actual output codec/FPS/bitrate, size/duration/audio, low storage, cancellation/thermal and combined B033–B038 workflows. No real-device 4K or HEVC success claimed. True cross-dissolve and prior mobile regression remain open. B040 release gate requires actual device acceptance, provider policy approval and explicit release authorization.

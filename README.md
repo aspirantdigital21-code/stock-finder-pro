@@ -1,7 +1,7 @@
 # StockFinder Pro
 TechWadh Media Tools — Native Android Creative Media Studio.
 
-**Status: B038 contextual footage matching, 0.38.0 (build 38).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection management, legacy migration and creative engines remain pending. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
+**Status: B039 professional Studio export, 0.39.0 (build 39).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection management, legacy migration and creative engines remain pending. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
 
 ## Build
 JDK 17, Android SDK 35, build tools 35.0.0, Gradle 8.9. Run:
@@ -86,3 +86,6 @@ Script-derived timed caption chunks, configurable burned-in subtitles, opening t
 
 ## B038
 Context-aware metadata ranking, expanded local vocabulary, evidence cards, unused eligible footage first and explicit reuse confirmation, off-main active ranking. See docs/B038_CONTEXT_MATCHING.md. CI/device testing pending.
+
+## B039
+Device-advertised AVC/HEVC surface encoder checks, 480–2160p output, FPS caps, custom bitrate and presets, estimated storage budget and actual output codec/statistics. See docs/B039_EXPORT.md. CI/device acceptance pending.
