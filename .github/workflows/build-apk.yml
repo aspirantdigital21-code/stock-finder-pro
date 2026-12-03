@@ -125,7 +125,25 @@ jobs:
             git log -1 --format=%s
             printf '\nSee repository docs for feature notes and device acceptance criteria.\n'
           } > dist/CHANGELOG.md
-          printf '%s\n' 'CI Gradle unit tests, lint and assembleDebug succeeded; APK package, SDK, version and pinned signature verified.' 'Device and live provider tests not run.' > dist/TEST_REPORT.txt
+          python3 - <<'PY' > dist/TEST_REPORT.txt
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          reports = list(Path("app/build/test-results/testDebugUnitTest").glob("TEST-*.xml"))
+          totals = dict(tests=0, failures=0, errors=0, skipped=0)
+          for report in reports:
+              suite = ET.parse(report).getroot()
+              for key in totals:
+                  totals[key] += int(suite.attrib.get(key, "0"))
+          if not reports or totals["tests"] <= totals["skipped"] or totals["failures"] or totals["errors"]:
+              raise SystemExit("Missing or unsuccessful unit test results")
+          print("CI Gradle unit tests, lint and assembleDebug succeeded.")
+          print("APK package, SDK, version and pinned signature verified.")
+          print("Test report files:", len(reports))
+          for key, value in totals.items():
+              print(f"{key.capitalize()}: {value}")
+          print("Device, performance and live provider tests not run.")
+          print("Internal development-signed APK; not approved for public distribution.")
+          PY
           (cd dist && sha256sum StockFinderPro.apk BUILD_INFO.txt CHANGELOG.md TEST_REPORT.txt SIGNATURE.txt > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'pull_request'

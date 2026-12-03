@@ -31,6 +31,6 @@ CI artifacts derive version and build number from the signed APK rather than har
 | B037 | Text & subtitles | Script-derived cue timing, burned captions, opening title, style/placement, rendered-range SRT and device visual validation |
 | B038 | Intelligent footage matching | Context-aware metadata ranking, exact identity reuse warning, evidence cards, off-main ranking and device review |
 | B039 | Professional export engine | AVC/HEVC, 4K capability, FPS cap (not interpolation), bitrate presets, storage estimates, output codec/geometry/duration/audio validation and real-device tests |
-| B040 | Production release | Full device regression, profiling, policy approval and explicit release authorization |
+| B040 | Internal release candidate | Stale-session cleanup, CI test evidence, architecture/security review, consolidated device acceptance; public release blocked on device results, profiling, provider approval and explicit authorization |
 
 Premium adaptive UI, official version-matched API references, tests, documentation and signed CI required at every stage. B031/B032 were targeted post-B030 corrections. B032 CI passed; full device regression still outstanding. Phase 2 source work does not waive release gates.

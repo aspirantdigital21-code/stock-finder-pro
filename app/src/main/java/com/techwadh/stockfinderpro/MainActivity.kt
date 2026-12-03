@@ -18,6 +18,7 @@ class MainActivity : ComponentActivity() {
     private val studioModel: com.techwadh.stockfinderpro.feature.studio.StudioViewModel by viewModels()
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.techwadh.stockfinderpro.core.media.StaleSessionCleanup.start(applicationContext.cacheDir)
         val prefs = getSharedPreferences("workspace_preferences", MODE_PRIVATE)
         setContent {
             var mode by remember { mutableStateOf(ThemeMode.fromStorage(prefs.getString("theme", null))) }

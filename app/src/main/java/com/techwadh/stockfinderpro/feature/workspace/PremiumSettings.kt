@@ -95,8 +95,16 @@ private fun SettingsContent(section:Int,mode:ThemeMode,onThemeChange:(ThemeMode)
                 Text("Native creative media workspace",style=MaterialTheme.typography.bodySmall)
                 HorizontalDivider()
                 PlannedRow("Version","v"+BuildConfig.VERSION_NAME+" · Build "+BuildConfig.VERSION_CODE)
-                PlannedRow("Release channel","Development preview")
+                PlannedRow("Release channel",if(BuildConfig.DEBUG)"Internal release candidate · debug APK" else "Release build · approval required")
                 PlannedRow("Privacy","Local project and credential storage. No external AI processing.")
+            }
+            WorkspaceCard(compact=true){
+                Text("Release readiness",style=MaterialTheme.typography.titleMedium)
+                Text("Device validation and provider approval are required before public distribution.",style=MaterialTheme.typography.bodySmall)
+                HorizontalDivider()
+                PlannedRow("Creative tools","Narration, mixer, timeline, effects, text and export")
+                PlannedRow("Temporary files","Abandoned editor sessions older than 24h are checked at app startup. Saved media and projects are excluded.")
+                PlannedRow("Known limits","Cross-dissolve pending; FPS caps do not interpolate frames; audio and effects settings are session-only.")
             }
             WorkspaceCard(compact=true){
                 Text("Media & attribution",style=MaterialTheme.typography.titleMedium)

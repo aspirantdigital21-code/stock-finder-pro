@@ -9,3 +9,6 @@
 - Downloads use scoped storage and user-selected legacy folder migration; retain credit and license provenance.
 - Main is not advanced until verified; develop is integration branch. All features need tests, CI and device acceptance.
 - Build 1 is a launchable foundation candidate, not functional feature parity. Debug signing is temporary. Configure stable development/release signing before upgrade tests.
+
+## B040 review
+Single app Gradle module remains intentional; package-level boundaries are in place (77 Kotlin source files and 31 test files at B039, before B040). StudioScreen.kt (~36 KB) and StudioRenderDialog.kt (~26 KB) still coordinate many responsibilities; further extraction is desirable, but avoid broad behavior-changing refactors in the release candidate. Feature UI and caption, export, audio, timeline, and matching policies already live in separate files. Manifest disables backups and cleartext traffic; CredentialStore uses AndroidKeyStore AES-GCM with provider AAD; SecureHttp disables redirects and bounds response size/timeouts. This is a targeted source review, not a comprehensive penetration test or dependency vulnerability scan. B040 adds private-cache orphan cleanup and CI test-result accounting. Existing development signing remains pinned; public release is not authorized.
