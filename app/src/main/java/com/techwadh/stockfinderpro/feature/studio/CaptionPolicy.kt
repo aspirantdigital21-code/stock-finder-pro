@@ -3,15 +3,15 @@ package com.techwadh.stockfinderpro.feature.studio
 import java.text.BreakIterator
 import java.util.Locale
 
-internal enum class CaptionPosition(val label:String){ BOTTOM("Bottom"), CENTER("Center"), TOP("Top") }
-internal enum class CaptionFont(val label:String){ SANS("Sans"), SERIF("Serif"), MONO("Mono") }
-internal enum class CaptionColor(val label:String){ WHITE("White"), YELLOW("Yellow"), BLACK("Black") }
-internal data class CaptionStyle(val position:CaptionPosition=CaptionPosition.BOTTOM,
+enum class CaptionPosition(val label:String){ BOTTOM("Bottom"), CENTER("Center"), TOP("Top") }
+enum class CaptionFont(val label:String){ SANS("Sans"), SERIF("Serif"), MONO("Mono") }
+enum class CaptionColor(val label:String){ WHITE("White"), YELLOW("Yellow"), BLACK("Black") }
+data class CaptionStyle(val position:CaptionPosition=CaptionPosition.BOTTOM,
     val font:CaptionFont=CaptionFont.SANS,val color:CaptionColor=CaptionColor.WHITE,
     val sizePercent:Int=5,val bold:Boolean=true,val background:Boolean=true){
     init{require(sizePercent in 3..8)}
 }
-internal data class CaptionSettings(val enabled:Boolean=false,val style:CaptionStyle=CaptionStyle(),
+data class CaptionSettings(val enabled:Boolean=false,val style:CaptionStyle=CaptionStyle(),
     val title:String="",val titleSeconds:Int=3){
     init{require(title.length<=100&&titleSeconds in 1..10)}
     val active get()=enabled||title.isNotBlank()

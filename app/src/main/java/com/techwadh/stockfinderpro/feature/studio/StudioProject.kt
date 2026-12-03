@@ -7,7 +7,7 @@ import kotlin.math.ceil
 
 data class StudioClip(val key:String,val title:String,val provider:String,val creator:String,val source:String,val license:String,val credit:String,val restrictions:String,val thumbnail:String?=null,val durationMs:Long?=null)
 data class StudioScene(val text:String,val keyword:String,val seconds:Int,val clip:StudioClip?=null,val sourceStartMs:Long=0)
-data class StudioProject(val title:String="",val script:String="",val scenes:List<StudioScene> = emptyList(),val source:Source=Source.ALL,val orientation:Orientation=Orientation.ANY,val quality:Quality=Quality.ANY)
+data class StudioProject(val title:String="",val script:String="",val scenes:List<StudioScene> = emptyList(),val source:Source=Source.ALL,val orientation:Orientation=Orientation.ANY,val quality:Quality=Quality.ANY,val creative:CreativeSettings=CreativeSettings())
 
 object ScenePlanner {
     const val MAX_SCRIPT=6000
@@ -23,6 +23,7 @@ object ScenePlanner {
 object StudioCodec {
     fun encode(p:StudioProject):String=JSONObject().put("version",1).put("title",p.title).put("script",p.script)
         .put("source",p.source.name).put("orientation",p.orientation.name).put("quality",p.quality.name)
+        .put("creative",CreativeSettingsCodec.encode(p.creative))
         .put("scenes",JSONArray(p.scenes.map{s->JSONObject().put("text",s.text).put("keyword",s.keyword).put("seconds",s.seconds).put("sourceStartMs",s.sourceStartMs)
             .put("clip",s.clip?.let{JSONObject().put("key",it.key).put("title",it.title).put("provider",it.provider)
                 .put("creator",it.creator).put("source",it.source).put("license",it.license).put("credit",it.credit).put("restrictions",it.restrictions).put("thumbnail",it.thumbnail.orEmpty()).put("durationMs",it.durationMs ?: JSONObject.NULL)} ?: JSONObject.NULL)})).toString()
@@ -38,7 +39,8 @@ object StudioCodec {
                         it.getString("source"),it.getString("license"),it.optString("credit"),it.optString("restrictions"),it.optString("thumbnail").ifBlank{null},it.optLong("durationMs",0).takeIf{d->d>0})},s.optLong("sourceStartMs",0).coerceIn(0,StudioTimeline.MAX_START_MS))
             },Source.entries.firstOrNull{it.name==o.optString("source")} ?: Source.ALL,
             Orientation.entries.firstOrNull{it.name==o.optString("orientation")} ?: Orientation.ANY,
-            Quality.entries.firstOrNull{it.name==o.optString("quality")} ?: Quality.ANY)
+            Quality.entries.firstOrNull{it.name==o.optString("quality")} ?: Quality.ANY,
+            CreativeSettingsCodec.decode(o.optJSONObject("creative")))
     }
     fun report(p:StudioProject):String=buildString {
         appendLine(p.title.ifBlank{"Storyboard"});appendLine("Estimated timeline; review source licenses before use.");appendLine()

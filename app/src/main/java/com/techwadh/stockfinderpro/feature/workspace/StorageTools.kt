@@ -106,7 +106,7 @@ internal fun StorageTools(studio:StudioWorkspace,catalog:MediaCatalog){
             Text("Project slots full. Back up the unsaved draft separately.",style=MaterialTheme.typography.bodySmall)
             OutlinedButton(enabled=!busy,onClick={draftOnly=true;export.launch("StockFinder_draft.json")},modifier=Modifier.fillMaxWidth()){Text("Backup unsaved draft")}
         }
-        Text("Backs up scripts, scenes, timings and source references. No media bytes or API keys. Imports create new copies; existing projects stay intact. Missing media must be downloaded again.",style=MaterialTheme.typography.bodySmall)
+        Text("Backs up scripts, scenes, timings, source references and saved creative settings. No media bytes, audio files or API keys. Imports create new copies; existing projects stay intact. Missing media must be downloaded again.",style=MaterialTheme.typography.bodySmall)
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodySmall)
     }

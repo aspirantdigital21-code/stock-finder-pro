@@ -34,3 +34,7 @@ CI artifacts derive version and build number from the signed APK rather than har
 | B040 | Internal release candidate | Stale-session cleanup, CI test evidence, architecture/security review, consolidated device acceptance; public release blocked on device results, profiling, provider approval and explicit authorization |
 
 Premium adaptive UI, official version-matched API references, tests, documentation and signed CI required at every stage. B031/B032 were targeted post-B030 corrections. B032 CI passed; full device regression still outstanding. Phase 2 source work does not waive release gates.
+
+## Phase 3 — Professional Polish & Finalization (proposed sequence)
+
+B041: persistent creative settings (project metadata). Proposed subsequent work: durable project audio assets with explicit ownership and cleanup, synchronized preview, true cross-dissolve, targeted architecture/UI/performance refinement, and consolidated release validation. Sequence beyond B041 is proposed, not a public release commitment. B040 CI passed; its device and policy gates remain open.

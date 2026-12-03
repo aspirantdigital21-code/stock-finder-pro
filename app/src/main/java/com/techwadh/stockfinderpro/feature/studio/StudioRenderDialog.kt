@@ -19,7 +19,7 @@ import kotlinx.coroutines.*
 import java.io.File
 
 @Composable
-fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
+fun StudioRenderDialog(project:StudioProject,onClose:()->Unit,onSaveCreative:(CreativeSettings)->Boolean){
     val context=LocalContext.current.applicationContext
     val scope=rememberCoroutineScope()
     var local by remember{mutableStateOf<RenderInputs.Plan?>(null)}
@@ -38,9 +38,9 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
     var previewResult by remember{mutableStateOf(false)}
     var rendered by remember{mutableStateOf<List<RenderInputs.Segment>>(emptyList())}
     var message by remember{mutableStateOf("")}
-    var ratio by remember{mutableStateOf("16:9")}
-    var edge by remember{mutableIntStateOf(720)}
-    var exportProfile by remember{mutableStateOf(ExportSettings())}
+    var ratio by remember{mutableStateOf(project.creative.ratio)}
+    var edge by remember{mutableIntStateOf(project.creative.edge)}
+    var exportProfile by remember{mutableStateOf(project.creative.export)}
     var capability by remember{mutableStateOf<EncoderCapabilities.Check?>(null)}
     var stats by remember{mutableStateOf<ExportStats?>(null)}
     LaunchedEffect(edge,ratio,exportProfile){
@@ -48,14 +48,14 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
         val (width,height)=RenderGeometry.size(edge,ratio)
         capability=withContext(Dispatchers.IO){EncoderCapabilities.check(width,height,exportProfile)}
     }
-    var fill by remember{mutableStateOf(false)}
-    var mute by remember{mutableStateOf(true)}
+    var fill by remember{mutableStateOf(project.creative.fill)}
+    var mute by remember{mutableStateOf(project.creative.mute)}
     var approved by remember{mutableStateOf(false)}
     var showOptions by remember{mutableStateOf(true)}
     var section by remember{mutableStateOf(RenderSection.RANGES)}
-    var captions by remember{mutableStateOf(CaptionSettings())}
-    var visual by remember{mutableStateOf(VisualEffectSettings())}
-    var levels by remember{mutableStateOf(MixLevels())}
+    var captions by remember{mutableStateOf(project.creative.captions)}
+    var visual by remember{mutableStateOf(project.creative.visual)}
+    var levels by remember{mutableStateOf(project.creative.mix)}
     val folder=remember{File(context.cacheDir,"render_"+java.util.UUID.randomUUID()).apply{mkdirs()}}
     val segmentEngine=remember(context){StudioSegmentEngine(context)}
     val narration=remember(folder){NarrationSession(context,File(context.cacheDir,"voice_"+java.util.UUID.randomUUID()),scope)}
@@ -83,7 +83,13 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
         catch(e:CancellationException){throw e}catch(_:Exception){local=null;message="Could not inspect local files. Recheck."}
         finally{checking=false}
     }
-    LaunchedEffect(project){checkInputs()}
+    LaunchedEffect(project.scenes){checkInputs()}
+    fun currentCreative()=CreativeSettings(ratio,edge,fill,mute,exportProfile,levels,visual,captions)
+    fun saveCreative(notify:Boolean=false){
+        val current=currentCreative()
+        val saved=onSaveCreative(current)
+        if(notify||!saved)message=if(saved)"Creative settings saved to project. Audio files remain temporary." else "Settings retained in draft only; project slots full. Back up the draft."
+    }
     val export=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/mp4")){uri->
         val file=result
         if(uri!=null&&file!=null){
@@ -157,7 +163,7 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
     val mixed=currentSegments.any{it.probe.audio}&&currentSegments.any{!it.probe.audio}
     fun prepareMissing(){
         if(busy||!approved||!allSelected)return
-        narration.stopPlayback();music.stopPlayback();preparing=true;message="";progress=null;showOptions=false;section=RenderSection.RANGES
+        saveCreative();narration.stopPlayback();music.stopPlayback();preparing=true;message="";progress=null;showOptions=false;section=RenderSection.RANGES
         segmentEngine.startBatch()
         job=scope.launch{
             try{
@@ -182,7 +188,7 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
     fun render(){
         if(busy||!approved||!allSelected||ready!=count)return
         if(ExportPolicy.strict(edge,exportProfile)&&capability?.supported!=true){message="Choose a supported export profile first.";return}
-        stats=null
+        saveCreative();stats=null
         narration.stopPlayback();music.stopPlayback();running=true;progress=null;message="";section=RenderSection.RANGES
         val output=File(folder,"storyboard.mp4")
         val (w,h)=RenderGeometry.size(edge,ratio)
@@ -208,7 +214,7 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
         }
     }
 
-    StudioPanel("Prepare & render",if(result!=null)"Discard / back" else "Back",onClose,!busy){
+    StudioPanel("Prepare & render",if(result!=null)"Discard / back" else "Back",{saveCreative();onClose()},!busy){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Text(ready.toString()+"/"+count+" scenes ready",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
             TextButton(enabled=!busy&&result==null,onClick={scope.launch{checkInputs()}}){Text("Recheck")}
@@ -222,6 +228,12 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
         if(result==null)RenderSectionNav(section,!busy){next->
             narration.stopPlayback();music.stopPlayback();section=next;showOptions=next==RenderSection.RANGES
         }
+        if(result==null)CreativeSettingsBar(currentCreative()!=project.creative,!busy,onSave={saveCreative(true)},onReset={
+            val d=CreativeSettings()
+            if(mute!=d.mute)resetPrepared()
+            ratio=d.ratio;edge=d.edge;fill=d.fill;mute=d.mute;exportProfile=d.export;levels=d.mix;visual=d.visual;captions=d.captions
+            approved=false;saveCreative(true)
+        })
         val statusContent:@Composable ()->Unit={
             Text("Source ranges",style=MaterialTheme.typography.titleSmall)
             project.scenes.forEachIndexed{i,scene->
@@ -310,7 +322,7 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
                     OutlinedButton(enabled=!busy,onClick={credits.launch("StockFinder_credits.txt")},modifier=Modifier.weight(1f)){Text("Save credits")}
                     Button(enabled=!busy,onClick={export.launch("StockFinder_storyboard.mp4")},modifier=Modifier.weight(1f)){Text("Save MP4")}
                 }
-                section!=RenderSection.RANGES->Button(enabled=!busy,onClick={narration.stopPlayback();music.stopPlayback();section=RenderSection.RANGES;showOptions=true},modifier=Modifier.fillMaxWidth()){Text("Review & continue")}
+                section!=RenderSection.RANGES->Button(enabled=!busy,onClick={saveCreative();narration.stopPlayback();music.stopPlayback();section=RenderSection.RANGES;showOptions=true},modifier=Modifier.fillMaxWidth()){Text("Review & continue")}
                 ready<count->Button(enabled=!busy&&approved&&allSelected,onClick={prepareMissing()},modifier=Modifier.fillMaxWidth()){
                     Text(if(failures.isEmpty())"Prepare "+(count-ready)+" missing ranges" else "Retry "+(count-ready)+" missing ranges")
                 }

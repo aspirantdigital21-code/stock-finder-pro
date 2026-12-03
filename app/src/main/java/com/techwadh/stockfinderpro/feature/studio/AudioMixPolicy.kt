@@ -1,9 +1,9 @@
 package com.techwadh.stockfinderpro.feature.studio
 
-internal data class TrackLevel(val percent:Int=100,val fadeInMs:Long=0,val fadeOutMs:Long=0){
+data class TrackLevel(val percent:Int=100,val fadeInMs:Long=0,val fadeOutMs:Long=0){
     init{require(percent in 0..100&&fadeInMs in 0..5000&&fadeOutMs in 0..5000)}
 }
-internal data class MixLevels(val source:TrackLevel=TrackLevel(),val voice:TrackLevel=TrackLevel(),
+data class MixLevels(val source:TrackLevel=TrackLevel(),val voice:TrackLevel=TrackLevel(),
     val music:TrackLevel=TrackLevel(25,500,500),val loopMusic:Boolean=false)
 internal data class StudioAudioMix(val levels:MixLevels,val music:NarrationAsset?=null)
 internal object AudioMixPolicy {

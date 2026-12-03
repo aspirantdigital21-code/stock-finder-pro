@@ -1,9 +1,9 @@
 package com.techwadh.stockfinderpro.feature.studio
 
-internal enum class ExportCodec(val label:String,val mime:String){
+enum class ExportCodec(val label:String,val mime:String){
     AVC("H.264 / AVC","video/avc"), HEVC("H.265 / HEVC","video/hevc")
 }
-internal data class ExportSettings(val codec:ExportCodec=ExportCodec.AVC,val fps:Int=0,val bitrateMbps:Int=0){
+data class ExportSettings(val codec:ExportCodec=ExportCodec.AVC,val fps:Int=0,val bitrateMbps:Int=0){
     init{require(fps in listOf(0,24,25,30,50,60)&&bitrateMbps in 0..60)}
     val bitrate get()=bitrateMbps.takeIf{it>0}?.times(1_000_000)
 }

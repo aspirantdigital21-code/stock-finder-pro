@@ -80,7 +80,7 @@ internal fun CaptionsPanel(project:StudioProject,settings:CaptionSettings,ratio:
         }
     }
     OutlinedButton(enabled=enabled&&settings!=CaptionSettings(),onClick={onChange(CaptionSettings())},modifier=Modifier.fillMaxWidth()){Text("Reset text settings")}
-    Text("Layout preview is illustrative. Check actual fonts, wrapping and timing in the rendered MP4. Settings are temporary for this render session.",style=MaterialTheme.typography.bodySmall)
+    Text("Layout preview is illustrative. Check actual fonts, wrapping and timing in the rendered MP4. Text settings can be saved to this project.",style=MaterialTheme.typography.bodySmall)
 }
 @Composable
 private fun CaptionSample(value:String,style:CaptionStyle,modifier:Modifier){

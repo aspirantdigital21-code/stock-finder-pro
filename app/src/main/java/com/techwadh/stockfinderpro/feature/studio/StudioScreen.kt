@@ -416,7 +416,11 @@ fun StudioScreen(workspace:StudioWorkspace,loader:ImageLoader,openPreview:(Previ
         onJson={if(workspace.project.scenes.isNotEmpty()){jsonText=StudioTimeline.json(workspace.project);jsonExport.launch("storyboard-timeline.json")}},
         onSrt={if(workspace.project.scenes.any{it.text.isNotBlank()}){subtitleText=StudioTimeline.srt(workspace.project);subtitleExport.launch("storyboard.srt")}},
         onRender={timelineOpen=false;renderOpen=true})
-    if(renderOpen)StudioRenderDialog(project,onClose={renderOpen=false;timelineOpen=true})
+    if(renderOpen)StudioRenderDialog(project,onClose={renderOpen=false;timelineOpen=true},onSaveCreative={settings->
+        val current=workspace.project
+        if(current.creative!=settings)save(current.copy(creative=settings))
+        workspace.activeId!=null
+    })
     }
     val latestOverlay by rememberUpdatedState(overlay)
     val overlayActive=timelineOpen||renderOpen

@@ -1,8 +1,8 @@
 package com.techwadh.stockfinderpro.feature.studio
 
-internal enum class SceneTransition(val label:String){ CUT("Cut"), DIP_BLACK("Fade through black") }
-internal enum class ZoomMotion(val label:String){ OFF("Off"), IN("Zoom in"), OUT("Zoom out") }
-internal data class VisualEffectSettings(
+enum class SceneTransition(val label:String){ CUT("Cut"), DIP_BLACK("Fade through black") }
+enum class ZoomMotion(val label:String){ OFF("Off"), IN("Zoom in"), OUT("Zoom out") }
+data class VisualEffectSettings(
     val transition:SceneTransition=SceneTransition.CUT,val fadeMs:Long=500,
     val intro:Boolean=false,val outro:Boolean=false,val zoom:ZoomMotion=ZoomMotion.OFF,
     val zoomPercent:Int=10,val brightness:Int=0,val contrast:Int=0,val saturation:Int=0
