@@ -42,3 +42,6 @@ SourceDirectory separates catalog capabilities (creative, discovery, external li
 
 ## B056 asset references
 AssetReference/Policy and AssetReferenceStore are independent versioned bookmark metadata, validated canonical provider URLs and kind-scoped identities. CombinedCatalogSearch uses existing discovery adapters, sequential explicit first pages with per-lane failure isolation. AssetReferenceMatcher reuses VisualMatcher concepts for local metadata relevance only. AssetReferencePanel supports source directory discovery and persistent reference browsing; no transfer or Studio schema migration.
+
+## B057 regression boundary
+CombinedCatalogSearch.runLanes isolates timeouts/provider errors, publishes completed lanes and propagates cancellation. Combined catalog ranking retains unmatched records with explicit review, while saved-reference search retains filtering. CI verifies critical JVM suite XML completeness and includes regression evidence and device checklist in the checksummed artifact. Not an instrumentation test or security scan.

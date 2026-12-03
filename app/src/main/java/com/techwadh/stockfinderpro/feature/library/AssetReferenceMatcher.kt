@@ -6,7 +6,7 @@ import com.techwadh.stockfinderpro.feature.studio.VisualMatcher
 internal data class ReferenceMatch(val reference:AssetReference,val matched:Int,val total:Int,val score:Int,val evidence:List<String>)
 /** Local title and description evidence only; never used as a rights or Studio eligibility decision. */
 internal object AssetReferenceMatcher{
-    fun rank(items:List<AssetReference>,query:String,kind:MediaKind?):List<ReferenceMatch>{
+    fun rank(items:List<AssetReference>,query:String,kind:MediaKind?,includeUnmatched:Boolean=false):List<ReferenceMatch>{
         val q=query.trim().take(300)
         val groups=if(q.isBlank())emptyList()else VisualMatcher.intent(q).concepts
         val clean=VisualMatcher.normalize(q)
@@ -23,7 +23,7 @@ internal object AssetReferenceMatcher{
             ReferenceMatch(r,hit.size,groups.size,score,hit.map{it.first}.distinct()).let{
                 if(literal&&it.matched==0)it.copy(score=1,evidence=listOf(q))else it
             }
-        }.filter{q.isBlank()||it.score>0}.sortedWith(compareByDescending<ReferenceMatch>{it.score}
+        }.filter{includeUnmatched||q.isBlank()||it.score>0}.sortedWith(compareByDescending<ReferenceMatch>{it.score}
             .thenByDescending{it.matched}.thenByDescending{it.reference.savedAt}.thenBy{it.reference.key}).toList()
     }
 }

@@ -81,16 +81,21 @@ internal fun AssetReferencePanel(combined:Boolean,initialQuery:String,onClose:()
             try{
                 val result=withContext(Dispatchers.IO){
                     val key=runCatching{CredentialStore(context).read(HeritageParser.EUROPEANA_KEY)}.getOrNull()
-                    CombinedCatalogSearch.search(requested,keyword,key)
+                    CombinedCatalogSearch.search(requested,keyword,key,onLane={lane->
+                        withContext(Dispatchers.Main.immediate){
+                            lanes=lanes+lane
+                            records=(records+lane.items).distinctBy{it.key}
+                        }
+                    })
                 }
                 lanes=result;records=result.flatMap{it.items}.distinctBy{it.key}
                 if(records.isEmpty())message="No reviewable records returned. See source statuses."
-            }catch(e:CancellationException){message="Search cancelled";throw e}
+            }catch(e:CancellationException){message="Search cancelled · completed results retained";throw e}
             catch(_:Exception){message="Combined catalog search failed"}
             finally{busy=false;task=null}
         }
     }
-    val matches=remember(records,query,activeQuery,kind,combined){AssetReferenceMatcher.rank(records,if(combined)activeQuery else query,kind)}
+    val matches=remember(records,query,activeQuery,kind,combined){AssetReferenceMatcher.rank(records,if(combined)activeQuery else query,kind,includeUnmatched=combined)}
     Column(modifier.fillMaxSize().padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f)){
@@ -125,7 +130,7 @@ internal fun AssetReferencePanel(combined:Boolean,initialQuery:String,onClose:()
                     lanes.forEach{Text(it.name+" · "+it.note,style=MaterialTheme.typography.labelSmall)}
                 }
             }
-            item{Text(matches.size.toString()+" matches · "+records.size+" references",style=MaterialTheme.typography.labelMedium)}
+            item{Text(if(combined)matches.size.toString()+" catalog results · "+matches.count{it.score>0}+" with matching text" else matches.size.toString()+" matches · "+records.size+" references",style=MaterialTheme.typography.labelMedium)}
             items(matches,key={it.reference.key}){m->
                 val r=m.reference
                 WorkspaceCard(compact=true){
@@ -133,6 +138,7 @@ internal fun AssetReferencePanel(combined:Boolean,initialQuery:String,onClose:()
                     Text(r.title,style=MaterialTheme.typography.titleMedium,maxLines=3,overflow=TextOverflow.Ellipsis)
                     Text(r.creator.ifBlank{"Creator not supplied"},style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis)
                     if(m.evidence.isNotEmpty())Text("Metadata evidence: "+m.evidence.joinToString(", "),style=MaterialTheme.typography.labelMedium)
+                    else if(combined)Text("No local text evidence · review relevance",style=MaterialTheme.typography.labelSmall)
                     Text("Review required",style=MaterialTheme.typography.labelSmall)
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                         OutlinedButton(onClick={detail=r},modifier=Modifier.weight(1f)){Text("Details")}

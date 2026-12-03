@@ -1,7 +1,7 @@
 # StockFinder Pro
 TechWadh Media Tools — Native Android Creative Media Studio.
 
-**Status: B056 saved asset references and combined discovery, 0.56.0 (build 56).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
+**Status: B057 Phase 4 internal regression candidate, 0.57.0 (build 57).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
 
 ## Build
 JDK 17, Android SDK 35, build tools 35.0.0, Gradle 8.9. Run:
@@ -140,3 +140,6 @@ Coverr license reviewed 2026-12-03; integration remains inactive pending explici
 
 ## B056
 Combined first-page discovery by media kind, saved catalog references in Library, local multilingual metadata matching and per-source results. No remote media transfer or automatic Studio selection. See docs/B056_ASSET_LIBRARY.md.
+
+## B057
+Incremental combined-search results retained on cancellation, unmatched catalog records visible with explicit relevance warning, cross-feature regression tests and mandatory JVM suite evidence. Expanded device acceptance matrix and phase validation included in checksummed APK artifacts. No public release approval. See docs/B057_PHASE4_VALIDATION.md.
