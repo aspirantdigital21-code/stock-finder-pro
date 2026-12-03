@@ -40,3 +40,5 @@ Premium adaptive UI, official version-matched API references, tests, documentati
 B041: persistent creative settings (project metadata). Proposed subsequent work: durable project audio assets with explicit ownership and cleanup, synchronized preview, true cross-dissolve, targeted architecture/UI/performance refinement, and consolidated release validation. Sequence beyond B041 is proposed, not a public release commitment. B040 CI passed; its device and policy gates remain open.
 
 B042: persistent project audio attachments and reference-safe duplicate/delete operations. B041 CI passed. Next proposed B043 synchronized preview; B044 true cross-dissolve, B045 UI refinement, B046 architecture/performance, B047 release validation. Device acceptance and provider approval remain open.
+
+B043: synchronized on-demand proxy preview (not live real-time composition); B042 CI passed. True overlapping dissolve, premium UI refinement, performance and release validation remain proposed. Live multi-track editing preview remains open.

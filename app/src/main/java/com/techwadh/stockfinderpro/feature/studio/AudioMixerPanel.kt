@@ -58,7 +58,7 @@ internal fun AudioMixerPanel(voice:NarrationSession,music:NarrationSession,level
         }
     }
     Text("Auto headroom · "+(headroom*100).toInt()+"% master gain",style=MaterialTheme.typography.titleSmall)
-    Text("Listen previews one track; final mixed playback is available after rendering. Mixer settings can be saved to the project. Audio attachments persist for saved projects; unsaved drafts remain temporary.",style=MaterialTheme.typography.bodySmall)
+    Text("Listen previews one track; use Preview to generate combined audio and video before final export. Mixer settings can be saved to the project. Audio attachments persist for saved projects; unsaved drafts remain temporary.",style=MaterialTheme.typography.bodySmall)
 }
 @Composable
 private fun TrackControls(level:TrackLevel,enabled:Boolean,onChange:(TrackLevel)->Unit){

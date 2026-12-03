@@ -36,6 +36,8 @@ internal fun StudioRenderDialog(project:StudioProject,onClose:()->Unit,onSaveCre
     var result by remember{mutableStateOf<File?>(null)}
     var resultProbe by remember{mutableStateOf<RenderInputs.Probe?>(null)}
     var previewResult by remember{mutableStateOf(false)}
+    var proxyResult by remember{mutableStateOf<StudioProxyResult?>(null)}
+    var proxyRendering by remember{mutableStateOf(false)}
     var rendered by remember{mutableStateOf<List<RenderInputs.Segment>>(emptyList())}
     var message by remember{mutableStateOf("")}
     var ratio by remember{mutableStateOf(project.creative.ratio)}
@@ -187,32 +189,49 @@ internal fun StudioRenderDialog(project:StudioProject,onClose:()->Unit,onSaveCre
             finally{preparing=false;active=-1;job=null;progress=null}
         }
     }
-    fun render(){
-        if(busy||!approved||!allSelected||ready!=count||missingAudio)return
-        if(ExportPolicy.strict(edge,exportProfile)&&capability?.supported!=true){message="Choose a supported export profile first.";return}
-        saveCreative();stats=null
-        narration.stopPlayback();music.stopPlayback();running=true;progress=null;message="";section=RenderSection.RANGES
-        val output=File(folder,"storyboard.mp4")
-        val (w,h)=RenderGeometry.size(edge,ratio)
+    fun render(proxy:Boolean=false){
+        if(!StudioProxyPolicy.canGenerate(ready,count,approved,missingAudio,busy,allSelected))return
+        if(!proxy&&ExportPolicy.strict(edge,exportProfile)&&capability?.supported!=true){message="Choose a supported export profile first.";return}
+        saveCreative()
+        if(!proxy)stats=null
+        proxyResult=null
+        narration.stopPlayback();music.stopPlayback();running=true;proxyRendering=proxy;progress=null;message=""
+        section=if(proxy)RenderSection.PREVIEW else RenderSection.RANGES
+        val output=File(folder,if(proxy)"review_preview.mp4" else "storyboard.mp4")
+        val (w,h)=if(proxy)StudioProxyPolicy.size(ratio) else RenderGeometry.size(edge,ratio)
         job=scope.launch{
             try{
                 val checked=withContext(Dispatchers.IO){RenderInputs.plan(context,project)}
                 local=checked
                 val inputs=project.scenes.indices.mapNotNull{checked.byScene[it]?:prepared[it]?.segment?.takeIf{s->s.file.isFile}}
                 check(inputs.size==count){"Some source ranges are missing; prepare again"}
-                val budget=ExportPolicy.minimumFree(inputs.sumOf{it.endMs-it.startMs}.coerceIn(0,600000),edge,exportProfile)
+                val duration=inputs.sumOf{it.endMs-it.startMs}.coerceIn(0,600000)
+                val budget=if(proxy)StudioProxyPolicy.minimumFree(duration) else ExportPolicy.minimumFree(duration,edge,exportProfile)
                 check(folder.isDirectory&&folder.usableSpace>=budget){"Insufficient storage for estimated output and safety reserve. Lower bitrate or resolution."}
                 output.delete()
-                renderMovie(context,inputs,output,w,h,fill,mute,narration=narration.asset,mix=StudioAudioMix(levels,music.asset),visual=visual,captions=CaptionRender(captions,project.scenes.map{it.text}),exportSettings=exportProfile,onExportStats={stats=it}){progress=it}
+                renderMovie(context,inputs,output,w,h,fill,mute,
+                    videoBitrate=if(proxy)StudioProxyPolicy.BITRATE else null,
+                    narration=narration.asset,mix=StudioAudioMix(levels,music.asset),visual=visual,
+                    captions=CaptionRender(captions,project.scenes.map{it.text}),
+                    exportSettings=if(proxy)StudioProxyPolicy.profile else exportProfile,
+                    onExportStats={if(!proxy)stats=it}){progress=it}
                 val actual=withContext(Dispatchers.IO){RenderInputs.probe(output)}
                 val plannedMs=project.scenes.sumOf{it.seconds*1000L}
                 check(RenderGeometry.durationValid(actual.durationMs,plannedMs,count)){"Final timeline duration differs: "+actual.durationMs+" ms vs "+plannedMs+" ms planned. Review source ranges."}
-                rendered=inputs;resultProbe=actual;result=output
-                message="Render complete. Save the MP4 before closing."+if(kotlin.math.abs(actual.durationMs-plannedMs)>150L)" Actual "+StudioTimeline.seconds(actual.durationMs)+"s / planned "+StudioTimeline.seconds(plannedMs)+"s." else ""
-            }catch(e:TimeoutCancellationException){message="Render timed out; partial output removed."}
-            catch(e:CancellationException){message="Render cancelled";throw e}
-            catch(e:Exception){message=e.message?.take(160)?:"Render failed"}
-            finally{if(result==null)output.delete();running=false;job=null}
+                if(proxy){
+                    proxyResult=StudioProxyResult(output,actual,inputs.first().record)
+                    message="Combined preview ready. Close playback to return to editing."
+                }else{
+                    rendered=inputs;resultProbe=actual;result=output
+                    message="Render complete. Save the MP4 before closing."+if(kotlin.math.abs(actual.durationMs-plannedMs)>150L)" Actual "+StudioTimeline.seconds(actual.durationMs)+"s / planned "+StudioTimeline.seconds(plannedMs)+"s." else ""
+                }
+            }catch(e:TimeoutCancellationException){message=if(proxy)"Preview timed out; partial output removed." else "Render timed out; partial output removed."}
+            catch(e:CancellationException){message=if(proxy)"Preview cancelled" else "Render cancelled";throw e}
+            catch(e:Exception){message=e.message?.take(160)?:if(proxy)"Preview failed" else "Render failed"}
+            finally{
+                if((proxy&&proxyResult==null)||(!proxy&&result==null))output.delete()
+                running=false;proxyRendering=false;job=null
+            }
         }
     }
 
@@ -295,6 +314,8 @@ internal fun StudioRenderDialog(project:StudioProject,onClose:()->Unit,onSaveCre
                 CaptionsPanel(project,captions,ratio,!busy&&result==null){captions=it}
             }else if(section==RenderSection.EFFECTS) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 VideoEffectsPanel(visual,!busy&&result==null){visual=it}
+            }else if(section==RenderSection.PREVIEW) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                StudioProxyPanel(currentCreative(),ready,count,approved,missingAudio,narration.asset,music.asset,proxyRendering,project.scenes.sumOf{it.seconds*1000L})
             }else if(section==RenderSection.MIX) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 AudioMixerPanel(narration,music,levels,!mute,project.scenes.sumOf{it.seconds*1000L},!renderBusy,
                     onSourceEnabled={if(mute==it){mute=!it;resetPrepared()}},onLevels={levels=it},onVoice={music.stopPlayback();section=RenderSection.VOICE})
@@ -308,7 +329,7 @@ internal fun StudioRenderDialog(project:StudioProject,onClose:()->Unit,onSaveCre
         if(renderBusy){
             val p=progress
             if(p==null)LinearProgressIndicator(Modifier.fillMaxWidth())else LinearProgressIndicator(progress={p/100f},modifier=Modifier.fillMaxWidth())
-            Text(when{preparing->"Preparing scene "+(active+1)+" / "+count;running->"Rendering "+(p?.let{it.toString()+"%"}?:"…");saving->"Saving…";else->"Checking local sources…"},style=MaterialTheme.typography.labelSmall)
+            Text(when{preparing->"Preparing scene "+(active+1)+" / "+count;running->(if(proxyRendering)"Generating preview " else "Rendering ")+(p?.let{it.toString()+"%"}?:"…");saving->"Saving…";else->"Checking local sources…"},style=MaterialTheme.typography.labelSmall)
         }
         if(result!=null)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             resultProbe?.let{Text("${it.width}×${it.height} · "+StudioTimeline.seconds(it.durationMs)+"s",Modifier.weight(1f),style=MaterialTheme.typography.labelMedium)}
@@ -326,6 +347,11 @@ internal fun StudioRenderDialog(project:StudioProject,onClose:()->Unit,onSaveCre
                     OutlinedButton(enabled=!busy,onClick={credits.launch("StockFinder_credits.txt")},modifier=Modifier.weight(1f)){Text("Save credits")}
                     Button(enabled=!busy,onClick={export.launch("StockFinder_storyboard.mp4")},modifier=Modifier.weight(1f)){Text("Save MP4")}
                 }
+                section==RenderSection.PREVIEW->{
+                    if(StudioProxyPolicy.canGenerate(ready,count,approved,missingAudio,busy,allSelected))
+                        Button(onClick={render(true)},modifier=Modifier.fillMaxWidth()){Text("Generate combined preview")}
+                    else Button(enabled=!busy,onClick={section=RenderSection.RANGES;showOptions=true},modifier=Modifier.fillMaxWidth()){Text("Review source ranges")}
+                }
                 section!=RenderSection.RANGES->Button(enabled=!busy,onClick={saveCreative();narration.stopPlayback();music.stopPlayback();section=RenderSection.RANGES;showOptions=true},modifier=Modifier.fillMaxWidth()){Text("Review & continue")}
                 ready<count->Button(enabled=!busy&&approved&&allSelected,onClick={prepareMissing()},modifier=Modifier.fillMaxWidth()){
                     Text(if(failures.isEmpty())"Prepare "+(count-ready)+" missing ranges" else "Retry "+(count-ready)+" missing ranges")
@@ -333,6 +359,9 @@ internal fun StudioRenderDialog(project:StudioProject,onClose:()->Unit,onSaveCre
                 else->Button(enabled=!busy&&!missingAudio&&approved&&allSelected&&(!ExportPolicy.strict(edge,exportProfile)||capability?.supported==true),onClick={render()},modifier=Modifier.fillMaxWidth()){Text("Render MP4")}
             }
         }
+    }
+    proxyResult?.let{review->
+        StudioProxyPlayer(review,onClose={proxyResult=null;message="Preview closed. Generate a new preview after changes."})
     }
     if(previewResult){
         val file=result

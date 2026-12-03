@@ -8,7 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
-internal enum class RenderSection(val label:String){ RANGES("Ranges"), VOICE("Voiceover"), MIX("Audio mixer"), EFFECTS("Effects"), TEXT("Text") }
+internal enum class RenderSection(val label:String){ RANGES("Ranges"), VOICE("Voiceover"), MIX("Audio mixer"), EFFECTS("Effects"), TEXT("Text"), PREVIEW("Preview") }
 @Composable
 internal fun RenderSectionNav(section:RenderSection,enabled:Boolean,onSelect:(RenderSection)->Unit){
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)){
