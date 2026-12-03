@@ -34,12 +34,12 @@ internal object StudioCaptionEffects {
         }
         return if(overlays.isEmpty())emptyList() else listOf(OverlayEffect(overlays))
     }
-    private class CueBitmap(private val width:Int,private val height:Int,private val style:CaptionStyle,
+    private class CueBitmap(private val width:Int,private val height:Int,private val captionStyle:CaptionStyle,
         private val textAt:(Long)->String):BitmapOverlay(){
         private var last:String?=null
         private var bitmap:Bitmap?=null
         private val placement=OverlaySettings.Builder().apply{
-            when(style.position){
+            when(captionStyle.position){
                 CaptionPosition.TOP->{setBackgroundFrameAnchor(0f,.88f);setOverlayFrameAnchor(0f,1f)}
                 CaptionPosition.BOTTOM->{setBackgroundFrameAnchor(0f,-.88f);setOverlayFrameAnchor(0f,-1f)}
                 CaptionPosition.CENTER->{setBackgroundFrameAnchor(0f,0f);setOverlayFrameAnchor(0f,0f)}
@@ -59,11 +59,11 @@ internal object StudioCaptionEffects {
             val pad=(height*.012f).roundToInt().coerceAtLeast(4)
             val maxH=(height*.28f).roundToInt().coerceAtLeast(32)
             val paint=TextPaint(Paint.ANTI_ALIAS_FLAG).apply{
-                color=when(style.color){CaptionColor.WHITE->Color.WHITE;CaptionColor.YELLOW->Color.rgb(255,225,80);CaptionColor.BLACK->Color.BLACK}
-                val family=when(style.font){CaptionFont.SANS->"sans-serif";CaptionFont.SERIF->"serif";CaptionFont.MONO->"monospace"}
-                typeface=Typeface.create(family,if(style.bold)Typeface.BOLD else Typeface.NORMAL)
-                textSize=(height*style.sizePercent/100f).coerceAtLeast(10f)
-                if(!style.background)setShadowLayer(2f,0f,1f,if(style.color==CaptionColor.BLACK)Color.WHITE else Color.BLACK)
+                color=when(captionStyle.color){CaptionColor.WHITE->Color.WHITE;CaptionColor.YELLOW->Color.rgb(255,225,80);CaptionColor.BLACK->Color.BLACK}
+                val family=when(captionStyle.font){CaptionFont.SANS->"sans-serif";CaptionFont.SERIF->"serif";CaptionFont.MONO->"monospace"}
+                typeface=Typeface.create(family,if(captionStyle.bold)Typeface.BOLD else Typeface.NORMAL)
+                textSize=(height*captionStyle.sizePercent/100f).coerceAtLeast(10f)
+                if(!captionStyle.background)setShadowLayer(2f,0f,1f,if(captionStyle.color==CaptionColor.BLACK)Color.WHITE else Color.BLACK)
             }
             fun layout()=StaticLayout.Builder.obtain(text,0,text.length,paint,(w-2*pad).coerceAtLeast(8))
                 .setAlignment(Layout.Alignment.ALIGN_CENTER).setIncludePad(true).build()
@@ -73,8 +73,8 @@ internal object StudioCaptionEffects {
             val h=layout.height+2*pad
             val image=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
             val canvas=Canvas(image)
-            if(style.background){
-                val bg=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=if(style.color==CaptionColor.BLACK)0xDFFFFFFF.toInt() else 0xCC000000.toInt()}
+            if(captionStyle.background){
+                val bg=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=if(captionStyle.color==CaptionColor.BLACK)0xDFFFFFFF.toInt() else 0xCC000000.toInt()}
                 canvas.drawRoundRect(RectF(0f,0f,w.toFloat(),h.toFloat()),pad.toFloat(),pad.toFloat(),bg)
             }
             canvas.translate(pad.toFloat(),pad.toFloat());layout.draw(canvas)
