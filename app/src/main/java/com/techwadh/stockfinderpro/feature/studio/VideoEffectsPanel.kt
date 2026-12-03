@@ -11,16 +11,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun VideoEffectsPanel(settings:VisualEffectSettings,enabled:Boolean,onChange:(VisualEffectSettings)->Unit){
+internal fun VideoEffectsPanel(settings:VisualEffectSettings,enabled:Boolean,lengths:List<Long>,mute:Boolean,edge:Int,onChange:(VisualEffectSettings)->Unit){
     Text("Transitions & effects",style=MaterialTheme.typography.titleLarge)
     Text("Apply a consistent look to the storyboard. Source files stay unchanged.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     ElevatedCard(Modifier.fillMaxWidth()){
         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
             Text("Scene transitions",style=MaterialTheme.typography.titleMedium)
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
                 SceneTransition.entries.forEach{mode->
                     FilterChip(selected=settings.transition==mode,onClick={onChange(settings.copy(transition=mode))},
-                        label={Text(mode.label,style=MaterialTheme.typography.labelMedium)},modifier=Modifier.weight(if(mode==SceneTransition.CUT)1f else 2f),enabled=enabled)
+                        label={Text(mode.label,style=MaterialTheme.typography.labelSmall)},modifier=Modifier.weight(if(mode==SceneTransition.CUT)1f else 2f),enabled=enabled)
                 }
             }
             if(settings.transition==SceneTransition.DIP_BLACK){
@@ -30,6 +30,12 @@ internal fun VideoEffectsPanel(settings:VisualEffectSettings,enabled:Boolean,onC
                 }
                 Text("Dip to black at each cut · no overlapping clips or timeline shortening.",style=MaterialTheme.typography.labelSmall)
             }
+            if(settings.transition==SceneTransition.DISSOLVE){
+                val plan=if(lengths.size>1)runCatching{CrossDissolvePolicy.plan(lengths,settings.fadeMs)}.getOrNull() else null
+                if(plan!=null)Text("Moving clips blend · "+StudioTimeline.seconds(lengths.sum())+"s → "+StudioTimeline.seconds(plan.totalMs)+"s planned",style=MaterialTheme.typography.bodyMedium)
+                Text("Captions follow effective scene timing. Narration/music start at zero and are clipped to the shorter timeline. Original audio must be muted.",style=MaterialTheme.typography.labelSmall)
+                CrossDissolvePolicy.blocker(settings,lengths.size,mute,edge)?.let{Text(it,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.labelSmall)}
+            }
             Row(verticalAlignment=Alignment.CenterVertically){
                 Text("Fade in at start",Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
                 Switch(settings.intro,{onChange(settings.copy(intro=it))},enabled=enabled)
@@ -38,11 +44,11 @@ internal fun VideoEffectsPanel(settings:VisualEffectSettings,enabled:Boolean,onC
                 Text("Fade out at end",Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
                 Switch(settings.outro,{onChange(settings.copy(outro=it))},enabled=enabled)
             }
-            val hasFade=settings.transition==SceneTransition.DIP_BLACK||settings.intro||settings.outro
+            val hasFade=settings.transition!=SceneTransition.CUT||settings.intro||settings.outro
             if(hasFade){
-                Text("Fade per side · "+StudioTimeline.seconds(settings.fadeMs)+"s",style=MaterialTheme.typography.labelMedium)
+                Text((if(settings.transition==SceneTransition.DISSOLVE)"Overlap · " else "Fade per side · ")+StudioTimeline.seconds(settings.fadeMs)+"s",style=MaterialTheme.typography.labelMedium)
                 Slider(value=settings.fadeMs.toFloat(),onValueChange={onChange(settings.copy(fadeMs=it.toLong().coerceIn(100,2000)))},valueRange=100f..2000f,enabled=enabled)
-                Text("Short scenes automatically cap each fade at half their length.",style=MaterialTheme.typography.labelSmall)
+                Text(if(settings.transition==SceneTransition.DISSOLVE)"Each overlap is capped at one third of adjacent scene lengths; opening/closing fades still cap at half." else "Short scenes automatically cap each fade at half their length.",style=MaterialTheme.typography.labelSmall)
             }
         }
     }
@@ -71,7 +77,7 @@ internal fun VideoEffectsPanel(settings:VisualEffectSettings,enabled:Boolean,onC
         }
     }
     OutlinedButton(enabled=enabled&&settings!=VisualEffectSettings(),onClick={onChange(VisualEffectSettings())},modifier=Modifier.fillMaxWidth()){Text("Reset all effects")}
-    Text("Effects are applied at final render. Preview the rendered MP4 to check timing and appearance. No live effects preview or true overlapping dissolve in this build.",style=MaterialTheme.typography.bodySmall)
+    Text("Effects are applied during combined preview and final render. Cross-dissolve is experimental and requires two decoders; check the rendered result. No instantaneous live preview.",style=MaterialTheme.typography.bodySmall)
 }
 @Composable
 private fun EffectSlider(label:String,value:Int,range:IntRange,enabled:Boolean,onChange:(Int)->Unit){

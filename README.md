@@ -1,7 +1,7 @@
 # StockFinder Pro
 TechWadh Media Tools — Native Android Creative Media Studio.
 
-**Status: B043 combined Studio preview, 0.43.0 (build 43).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
+**Status: B044 experimental cross-dissolve, 0.44.0 (build 44).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
 
 ## Build
 JDK 17, Android SDK 35, build tools 35.0.0, Gradle 8.9. Run:
@@ -101,3 +101,6 @@ Saved project narration/music attachments, atomic private audio index, safe shar
 
 ## B043
 On-demand private 480p AVC/AAC combined preview with the existing audio mixer, effects, captions and timing. Uses already-ready ranges, no additional download, no preview export action, separate final output. Not instant live composition playback. See docs/B043_COMBINED_PREVIEW.md. CI/device acceptance pending.
+
+## B044
+Pairwise two-video cross-dissolve compositor, overlap schedule, effective caption/SRT timing and explicit original-audio mute / 1080p limit. Experimental, device verification pending. See docs/B044_CROSS_DISSOLVE.md.

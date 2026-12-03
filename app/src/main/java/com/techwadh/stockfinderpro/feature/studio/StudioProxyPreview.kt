@@ -34,6 +34,7 @@ internal fun StudioProxyPanel(settings:CreativeSettings,ready:Int,count:Int,appr
             ProxyTrack("Text / titles",if(settings.captions.active)"Enabled" else "Off")
         }
     }
+    CrossDissolvePolicy.blocker(settings.visual,count,settings.mute,StudioProxyPolicy.EDGE)?.let{Text(it,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)}
     if(missingAudio)Text("Replace or remove missing audio in Voiceover / Audio mixer.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
     if(ready!=count||!approved)Text("Return to Ranges to review rights and prepare all selected source ranges first.",style=MaterialTheme.typography.bodySmall)
     if(running)Text("Generating private preview…",style=MaterialTheme.typography.bodyMedium)

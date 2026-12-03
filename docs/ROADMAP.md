@@ -42,3 +42,5 @@ B041: persistent creative settings (project metadata). Proposed subsequent work:
 B042: persistent project audio attachments and reference-safe duplicate/delete operations. B041 CI passed. Next proposed B043 synchronized preview; B044 true cross-dissolve, B045 UI refinement, B046 architecture/performance, B047 release validation. Device acceptance and provider approval remain open.
 
 B043: synchronized on-demand proxy preview (not live real-time composition); B042 CI passed. True overlapping dissolve, premium UI refinement, performance and release validation remain proposed. Live multi-track editing preview remains open.
+
+B044: experimental true moving-video cross-dissolve via pairwise composition, shortened timeline and effective cue timing; original source audio muted, up to 1080p. B043 CI passed. Device verification remains open. B045 premium UI refinement next.

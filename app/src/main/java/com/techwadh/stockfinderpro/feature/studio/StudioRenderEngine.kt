@@ -81,12 +81,14 @@ internal fun editEffects(width:Int,height:Int,fill:Boolean,rotation:Int,mirror:B
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal suspend fun renderMovie(context:Context,segments:List<RenderInputs.Segment>,output:File,
-    width:Int,height:Int,fill:Boolean,mute:Boolean,videoBitrate:Int?=null,rotation:Int=0,mirror:Boolean=false,backgroundAudio:Uri?=null,narration:NarrationAsset?=null,mix:StudioAudioMix?=null,visual:VisualEffectSettings=VisualEffectSettings(),captions:CaptionRender?=null,exportSettings:ExportSettings?=null,onExportStats:(ExportStats)->Unit={},progress:(Int?)->Unit) = withContext(Dispatchers.Main.immediate) {
+    width:Int,height:Int,fill:Boolean,mute:Boolean,videoBitrate:Int?=null,rotation:Int=0,mirror:Boolean=false,backgroundAudio:Uri?=null,narration:NarrationAsset?=null,mix:StudioAudioMix?=null,visual:VisualEffectSettings=VisualEffectSettings(),captions:CaptionRender?=null,exportSettings:ExportSettings?=null,onExportStats:(ExportStats)->Unit={},timelineLengths:List<Long>?=null,progress:(Int?)->Unit) = withContext(Dispatchers.Main.immediate) {
     require(segments.isNotEmpty())
     require(rotation in listOf(0,90,180,270))
     require(mix!=null||(backgroundAudio==null&&narration==null)||mute){"Mute source audio to use replacement audio"}
     require(backgroundAudio==null||(narration==null&&mix==null)){"Choose one audio workflow"}
     val expected=segments.sumOf{it.endMs-it.startMs}
+    val effectLengths=timelineLengths?:segments.map{it.endMs-it.startMs}
+    require(effectLengths.all{it>0}&&effectLengths.sum()==expected)
     val profile=exportSettings
     if(profile!=null){
         val capability=withContext(Dispatchers.IO){EncoderCapabilities.check(width,height,profile)}
@@ -128,8 +130,8 @@ internal suspend fun renderMovie(context:Context,segments:List<RenderInputs.Segm
     }
     val expectAudio=backgroundAudio!=null||narration!=null||mix?.music!=null||(!mute&&segments.any{it.probe.audio})
     val composition=Composition.Builder(sequences).experimentalSetForceAudioTrack(mix!=null&&expectAudio)
-        .setEffects(Effects(emptyList(),StudioVideoEffects.build(visual,segments.map{it.endMs-it.startMs})+
-            StudioCaptionEffects.build(captions,segments.map{it.endMs-it.startMs},width,height)+
+        .setEffects(Effects(emptyList(),StudioVideoEffects.build(visual,effectLengths)+
+            StudioCaptionEffects.build(captions,effectLengths,width,height)+
             (profile?.fps?.takeIf{it>0}?.let{listOf(androidx.media3.effect.FrameDropEffect.createDefaultFrameDropEffect(it.toFloat()))}?:emptyList()))).build()
     val complete=CompletableDeferred<ExportResult>()
     val builder=Transformer.Builder(context).setVideoMimeType(profile?.codec?.mime?:MimeTypes.VIDEO_H264).setAudioMimeType(MimeTypes.AUDIO_AAC)
