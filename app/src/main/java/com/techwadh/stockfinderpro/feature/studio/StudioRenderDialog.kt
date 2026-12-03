@@ -115,28 +115,7 @@ internal fun StudioRenderDialog(project:StudioProject,onClose:()->Unit,onSaveCre
             saving=true
             scope.launch{
                 try{
-                    val report=buildString{
-                        appendLine(StudioCodec.report(project))
-                        narration.asset?.let{appendLine("Narration: "+it.name+" · "+StudioTimeline.seconds(it.durationMs)+"s; starts at timeline zero, trimmed to video if longer. User-provided audio.")}
-                        music.asset?.let{appendLine("Music: "+it.name+" · "+StudioTimeline.seconds(it.durationMs)+"s; loop="+levels.loopMusic+"; user-provided audio.")}
-                        appendLine("Audio mix: original "+(if(mute)0 else levels.source.percent)+"%, voice "+levels.voice.percent+"%, music "+levels.music.percent+"%; auto headroom; fades "+levels.source.fadeInMs+"/"+levels.source.fadeOutMs+", "+levels.voice.fadeInMs+"/"+levels.voice.fadeOutMs+", "+levels.music.fadeInMs+"/"+levels.music.fadeOutMs+" ms.")
-                        appendLine("Visual effects: "+visual.transition.label+"; fade "+visual.fadeMs+" ms; intro="+visual.intro+"; outro="+visual.outro+"; motion="+visual.zoom.label+" "+visual.zoomPercent+"%; brightness="+visual.brightness+"; contrast="+visual.contrast+"; saturation="+visual.saturation)
-                        appendLine("Burned captions: "+captions.enabled+"; font="+captions.style.font.label+"; color="+captions.style.color.label+"; position="+captions.style.position.label+"; size="+captions.style.sizePercent+"%; bold="+captions.style.bold+"; background="+captions.style.background)
-                        if(captions.title.isNotBlank())appendLine("Opening title: "+captions.title+" · "+captions.titleSeconds+"s")
-                        appendLine("Export profile: "+ratio+" · "+edge+"p · "+exportProfile.codec.label+" · FPS cap "+exportProfile.fps+" · target Mbps "+exportProfile.bitrateMbps+" (0=automatic/source)")
-                        stats?.let{appendLine("Actual output: "+it.codec+" · "+(it.averageFps?.let{v->String.format(java.util.Locale.ROOT,"%.2f fps",v)}?:"FPS unknown")+" · bitrate "+(it.videoBitrate?.toString()?:"unknown")+" bps · encoder "+(it.encoder?:"unknown"))}
-                        if(renderedCueLengths.isNotEmpty())appendLine("Effective scene timing (ms): "+renderedCueLengths.joinToString(", "))
-                        appendLine("Rendered sources:")
-                        rendered.forEachIndexed{i,s->
-                            appendLine("Scene "+(i+1)+": "+s.record.title)
-                            appendLine("Source: "+s.record.source)
-                            appendLine("Creator: "+s.record.creator)
-                            appendLine("License: "+s.record.license+" "+s.record.licenseUrl)
-                            appendLine("Credit: "+s.record.credit)
-                            appendLine("Restrictions: "+s.record.restrictions)
-                            appendLine("Source edit: "+StudioTimeline.seconds(project.scenes[i].sourceStartMs)+"–"+StudioTimeline.seconds(project.scenes[i].sourceStartMs+project.scenes[i].seconds*1000L)+"s")
-                        }
-                    }
+                    val report=StudioRenderReport.credits(project,currentCreative(),narration.asset,music.asset,stats,rendered,renderedCueLengths)
                     withContext(Dispatchers.IO){(context.contentResolver.openOutputStream(uri,"w")?:error("No stream")).use{it.write(report.toByteArray(Charsets.UTF_8))}}
                     message="Credits exported"
                 }catch(e:CancellationException){throw e}catch(_:Exception){message="Credits export failed"}
@@ -201,46 +180,25 @@ internal fun StudioRenderDialog(project:StudioProject,onClose:()->Unit,onSaveCre
         proxyResult=null
         narration.stopPlayback();music.stopPlayback();running=true;proxyRendering=proxy;progress=null;message=""
         section=if(proxy)RenderSection.PREVIEW else RenderSection.RANGES
-        val output=File(folder,if(proxy)"review_preview.mp4" else "storyboard.mp4")
-        val (w,h)=if(proxy)StudioProxyPolicy.size(ratio) else RenderGeometry.size(edge,ratio)
+        val request=StudioRenderRequest(project,currentCreative(),narration.asset,music.asset,proxy)
+        val preparedSnapshot=prepared.toMap()
         job=scope.launch{
             try{
-                val checked=withContext(Dispatchers.IO){RenderInputs.plan(context,project)}
+                val checked=withContext(Dispatchers.IO){RenderInputs.plan(context,request.project)}
                 local=checked
-                val inputs=project.scenes.indices.mapNotNull{checked.byScene[it]?:prepared[it]?.segment?.takeIf{s->s.file.isFile}}
-                check(inputs.size==count){"Some source ranges are missing; prepare again"}
-                val duration=inputs.sumOf{it.endMs-it.startMs}.coerceIn(0,600000)
-                val dissolve=CrossDissolvePolicy.active(visual,inputs.size)
-                val budget=(if(proxy)StudioProxyPolicy.minimumFree(duration) else ExportPolicy.minimumFree(duration,edge,exportProfile))*(if(dissolve)2 else 1)
-                check(folder.isDirectory&&folder.usableSpace>=budget){"Insufficient storage for estimated output and safety reserve. Lower bitrate or resolution."}
-                output.delete()
-                val assembled=if(dissolve)CrossDissolveEngine.assemble(context,inputs,folder,w,h,fill,visual.fadeMs){progress=it} else null
-                val pieces=assembled?.segments?:inputs
-                val cueLengths=assembled?.cueLengths?:inputs.map{it.endMs-it.startMs}
-                renderMovie(context,pieces,output,w,h,fill,mute,
-                    videoBitrate=if(proxy)StudioProxyPolicy.BITRATE else null,
-                    narration=narration.asset,mix=StudioAudioMix(levels,music.asset),visual=visual,
-                    captions=CaptionRender(captions,project.scenes.map{it.text}),
-                    exportSettings=if(proxy)StudioProxyPolicy.profile else exportProfile,
-                    onExportStats={if(!proxy)stats=it},timelineLengths=cueLengths){p->progress=if(dissolve)p?.let{50+it/2}else p}
-                val actual=withContext(Dispatchers.IO){RenderInputs.probe(output)}
-                val plannedMs=CrossDissolvePolicy.expected(project.scenes.map{it.seconds*1000L},visual)
-                check(RenderGeometry.durationValid(actual.durationMs,plannedMs,count)){"Final timeline duration differs: "+actual.durationMs+" ms vs "+plannedMs+" ms planned. Review source ranges."}
+                val inputs=request.project.scenes.indices.mapNotNull{checked.byScene[it]?:preparedSnapshot[it]?.segment?.takeIf{s->s.file.isFile}}
+                val outcome=StudioRenderPipeline.run(context,request,inputs,folder){progress=it}
                 if(proxy){
-                    proxyResult=StudioProxyResult(output,actual,inputs.first().record)
+                    proxyResult=StudioProxyResult(outcome.file,outcome.probe,outcome.sources.first().record)
                     message="Combined preview ready. Close playback to return to editing."
                 }else{
-                    rendered=inputs;renderedCueLengths=cueLengths;resultProbe=actual;result=output
-                    message="Render complete. Save the MP4 before closing."+if(kotlin.math.abs(actual.durationMs-plannedMs)>150L)" Actual "+StudioTimeline.seconds(actual.durationMs)+"s / planned "+StudioTimeline.seconds(plannedMs)+"s." else ""
+                    rendered=outcome.sources;renderedCueLengths=outcome.cueLengths;resultProbe=outcome.probe;result=outcome.file;stats=outcome.stats
+                    message="Render complete. Save the MP4 before closing."+if(kotlin.math.abs(outcome.probe.durationMs-outcome.plannedMs)>150L)" Actual "+StudioTimeline.seconds(outcome.probe.durationMs)+"s / planned "+StudioTimeline.seconds(outcome.plannedMs)+"s." else ""
                 }
             }catch(e:TimeoutCancellationException){message=if(proxy)"Preview timed out; partial output removed." else "Render timed out; partial output removed."}
             catch(e:CancellationException){message=if(proxy)"Preview cancelled" else "Render cancelled";throw e}
             catch(e:Exception){message=e.message?.take(160)?:if(proxy)"Preview failed" else "Render failed"}
-            finally{
-                if((proxy&&proxyResult==null)||(!proxy&&result==null))output.delete()
-                folder.listFiles()?.filter{it.name.startsWith("blend_")&&it.name.endsWith(".mp4")}?.forEach{it.delete()}
-                running=false;proxyRendering=false;job=null
-            }
+            finally{running=false;proxyRendering=false;job=null}
         }
     }
 
@@ -263,32 +221,7 @@ internal fun StudioRenderDialog(project:StudioProject,onClose:()->Unit,onSaveCre
             ratio=d.ratio;edge=d.edge;fill=d.fill;mute=d.mute;exportProfile=d.export;levels=d.mix;visual=d.visual;captions=d.captions
             approved=false;saveCreative(true)
         })
-        val statusContent:@Composable ()->Unit={
-            Text("Source ranges",style=MaterialTheme.typography.titleSmall)
-            project.scenes.forEachIndexed{i,scene->
-                val item=prepared[i]
-                val status=when{
-                    local?.byScene?.containsKey(i)==true->"Local copy ready · reuse"
-                    item!=null->{
-                        val length=item.segment.endMs-item.segment.startMs
-                        val delta=length-scene.seconds*1000L
-                        "Segment ready · "+(item.bytesRead/1048576.0).let{String.format(java.util.Locale.ROOT,"%.1f",it)}+" MiB read"+
-                            if(kotlin.math.abs(delta)>150L)" · "+StudioTimeline.seconds(length)+"s prepared (small timing difference)" else ""
-                    }
-                    active==i->"Preparing · "+(progress?.let{it.toString()+"%"}?:"connecting")+" · "+(bytes/1024)+" KiB read"
-                    failures.containsKey(i)->failures[i].orEmpty()
-                    scene.clip==null->"Select footage"
-                    else->"Needs selected range"
-                }
-                Surface(shape=MaterialTheme.shapes.medium,color=MaterialTheme.colorScheme.surfaceVariant){
-                    Column(Modifier.fillMaxWidth().padding(8.dp)){
-                        Text("Scene "+(i+1)+" · "+StudioTimeline.seconds(scene.sourceStartMs)+"–"+StudioTimeline.seconds(scene.sourceStartMs+scene.seconds*1000L)+"s",style=MaterialTheme.typography.titleSmall)
-                        scene.clip?.let{Text(it.title,maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelSmall)}
-                        Text(status,style=MaterialTheme.typography.bodySmall,color=if(failures.containsKey(i))MaterialTheme.colorScheme.error else if(item!=null||local?.byScene?.containsKey(i)==true)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-        }
+        val statusContent:@Composable ()->Unit={StudioSourceRanges(project,local,prepared,failures,active,progress,bytes)}
         val optionsContent:@Composable ()->Unit={
             val editable=!busy&&result==null
             ExportSettingsPanel(edge,ratio,exportProfile,capability,project.scenes.sumOf{it.seconds*1000L},editable){e,r,p->

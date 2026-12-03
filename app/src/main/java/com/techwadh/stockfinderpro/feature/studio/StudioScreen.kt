@@ -182,7 +182,8 @@ fun StudioScreen(workspace:StudioWorkspace,loader:ImageLoader,openPreview:(Previ
             var recovered=0
             try {
                 val store=com.techwadh.stockfinderpro.core.transfer.TransferStore(context)
-                val records=withContext(Dispatchers.IO){store.records().filter{store.verified(it)}}
+                val keys=pending.map{it.key}.toSet()
+                val records=withContext(Dispatchers.IO){store.records().filter{it.provider.name+":"+it.clipId in keys&&store.verified(it)}.groupBy{it.provider.name+":"+it.clipId}}
                 val apiKey=withContext(Dispatchers.IO){credentials.read(Provider.PIXABAY.name)}
                 val pexelsKey=withContext(Dispatchers.IO){credentials.read(Provider.PEXELS.name)}
                 for((i,ref) in pending.withIndex()) {
@@ -190,7 +191,7 @@ fun StudioScreen(workspace:StudioWorkspace,loader:ImageLoader,openPreview:(Previ
                     timingMessage="Checking duration ${i+1}/${pending.size}"
                     val length=try {
                         val local=withContext(Dispatchers.IO){
-                            records.filter{it.provider.name+":"+it.clipId==ref.key &&
+                            records[ref.key].orEmpty().filter{
                                 com.techwadh.stockfinderpro.core.media.PreviewPolicy.compatibleMime(it.mime)}
                                 .mapNotNull{runCatching{RenderInputs.probe(store.video(it)).durationMs}.getOrNull()}.maxOrNull()
                         }
@@ -359,7 +360,7 @@ fun StudioScreen(workspace:StudioWorkspace,loader:ImageLoader,openPreview:(Previ
                 Button(enabled=!busy&&scene.keyword.isNotBlank(),onClick={search(index)}){Text("Find footage")}
                 if(active!=index)batch[index]?.let{candidates->
                     Text("${candidates.size} suggested clips · review before selecting",style=MaterialTheme.typography.labelSmall)
-                    val ordered=remember(candidates,project,index){ContextualFootageMatcher.reviewOrder(candidates,project,index)}
+                    val ordered=remember(candidates,project.scenes,index){ContextualFootageMatcher.reviewOrder(candidates,project,index)}
                     ordered.take(8).chunked(2).forEach{pair->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                         pair.forEach{candidate->val clip=candidate.footage;Box(Modifier.weight(1f)){
                             StudioCandidate(candidate,loader,context,scene.clip?.key==clip.key,ContextualFootageMatcher.reusedIn(project,index,clip),
@@ -376,7 +377,7 @@ fun StudioScreen(workspace:StudioWorkspace,loader:ImageLoader,openPreview:(Previ
                         rankedBase.value=withContext(Dispatchers.Default){ContextualFootageMatcher.rank(state.items,rankingScene)}
                     }
                     val base=rankedBase.value.orEmpty()
-                    val ranked=remember(base,project,index){ContextualFootageMatcher.reviewOrder(base,project,index)}
+                    val ranked=remember(base,project.scenes,index){ContextualFootageMatcher.reviewOrder(base,project,index)}
                     if(rankedBase.value==null)LinearProgressIndicator(Modifier.fillMaxWidth())
                     val strong=ranked.count{it.strong}
                     val weak=ranked.count{!it.eligible}

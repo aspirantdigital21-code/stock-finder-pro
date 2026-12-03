@@ -46,3 +46,5 @@ B043: synchronized on-demand proxy preview (not live real-time composition); B04
 B044: experimental true moving-video cross-dissolve via pairwise composition, shortened timeline and effective cue timing; original source audio muted, up to 1080p. B043 CI passed. Device verification remains open. B045 premium UI refinement next.
 
 B045: premium shared design tokens and adaptive workspace chrome, Studio tool navigation, readiness/timeline summaries and candidate cards. B044 CI passed. B046 architecture/performance next; actual visual/accessibility checks remain open.
+
+B046: focused render pipeline and source inspection refactor, fewer redundant media probes and sort operations, caption lookup optimization. B045 CI passed. B047 final release validation next; device, performance, security and provider gates remain open.

@@ -47,7 +47,8 @@ internal object ContextualFootageMatcher {
         }
     }
     fun reviewOrder(candidates:List<MatchCandidate>,project:StudioProject,sceneIndex:Int):List<MatchCandidate> =
-        candidates.sortedWith(compareByDescending<MatchCandidate>{it.eligible}
-            .thenBy{reusedIn(project,sceneIndex,it.footage).isNotEmpty()}
-            .thenByDescending{it.score}.thenBy{it.footage.key})
+        candidates.map{it to reusedIn(project,sceneIndex,it.footage).isNotEmpty()}
+            .sortedWith(compareByDescending<Pair<MatchCandidate,Boolean>>{it.first.eligible}
+                .thenBy{it.second}.thenByDescending{it.first.score}.thenBy{it.first.footage.key})
+            .map{it.first}
 }

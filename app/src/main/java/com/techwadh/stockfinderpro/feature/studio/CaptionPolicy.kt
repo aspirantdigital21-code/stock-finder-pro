@@ -65,8 +65,21 @@ internal object CaptionPolicy {
             }
         }
     }
-    fun textAt(cues:List<CaptionCue>,timeUs:Long):String =
-        if(timeUs<0)"" else cues.firstOrNull{timeUs>=it.startMs*1000L&&timeUs<it.endMs*1000L}?.text.orEmpty()
+    /** Cues are ordered, non-overlapping output of cues(); gaps remain blank. */
+    fun textAt(cues:List<CaptionCue>,timeUs:Long):String {
+        if(timeUs<0)return ""
+        var lo=0;var hi=cues.lastIndex
+        while(lo<=hi){
+            val mid=lo+(hi-lo)/2
+            val cue=cues[mid]
+            when{
+                timeUs<cue.startMs*1000L->hi=mid-1
+                timeUs>=cue.endMs*1000L->lo=mid+1
+                else->return cue.text
+            }
+        }
+        return ""
+    }
     private fun stamp(ms:Long)=String.format(Locale.ROOT,"%02d:%02d:%02d,%03d",ms/3600000,(ms/60000)%60,(ms/1000)%60,ms%1000)
     fun srt(cues:List<CaptionCue>):String=buildString{
         cues.forEachIndexed{i,c->appendLine(i+1);appendLine(stamp(c.startMs)+" --> "+stamp(c.endMs));appendLine(c.text);appendLine()}

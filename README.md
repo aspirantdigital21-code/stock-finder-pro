@@ -1,7 +1,7 @@
 # StockFinder Pro
 TechWadh Media Tools — Native Android Creative Media Studio.
 
-**Status: B045 premium workspace UI, 0.45.0 (build 45).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
+**Status: B046 modular render pipeline and targeted performance, 0.46.0 (build 46).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
 
 ## Build
 JDK 17, Android SDK 35, build tools 35.0.0, Gradle 8.9. Run:
@@ -107,3 +107,6 @@ Pairwise two-video cross-dissolve compositor, overlap schedule, effective captio
 
 ## B045
 Shared typography, shape and spacing tokens, refined theme surface tiers, modular workspace header/bottom navigation, Studio readiness summary, auto-revealing tool tabs, timeline metrics, styled matching cards and compact-height panels. See docs/B045_PREMIUM_UI.md. Internal build; CI and device visual acceptance pending.
+
+## B046
+Immutable render requests, extracted source planner, pipeline, attribution report and range UI, single validated output probe, project-filtered local verification, precomputed reuse sort flags and binary caption lookup. No measured device speed claim. See docs/B046_ARCHITECTURE_PERFORMANCE.md. CI/device verification pending.

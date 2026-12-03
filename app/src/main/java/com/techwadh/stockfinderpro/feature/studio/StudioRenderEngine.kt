@@ -16,52 +16,6 @@ import kotlinx.coroutines.*
 import java.io.File
 import kotlin.math.abs
 
-/** Only locally verified downloads are eligible. Provider metadata is not proof of duration. */
-internal object RenderInputs {
-    data class Probe(val durationMs:Long,val audio:Boolean,val width:Int,val height:Int)
-    data class Segment(val file:File,val record:TransferRecord,val startMs:Long,val endMs:Long,val probe:Probe,val prepared:Boolean=false)
-    data class Plan(val segments:List<Segment>,val issues:List<String>,val byScene:Map<Int,Segment>)
-    fun probe(file:File):Probe {
-        require(file.isFile&&file.length()>0)
-        val r=MediaMetadataRetriever()
-        try {
-            r.setDataSource(file.absolutePath)
-            fun read(k:Int)=r.extractMetadata(k)
-            check(read(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO)=="yes"){"No readable video track"}
-            val duration=read(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-            check(duration>0){"Unknown local duration"}
-            val w=read(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
-            val h=read(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
-            check(w>0&&h>0){"Unknown video size"}
-            val rotate=read(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
-            return Probe(duration,read(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO)=="yes",if(rotate%180==0)w else h,if(rotate%180==0)h else w)
-        }finally{r.release()}
-    }
-    fun plan(context:Context,p:StudioProject):Plan {
-        val store=TransferStore(context)
-        val all=store.records().filter{store.verified(it)&&PreviewPolicy.compatibleMime(it.mime)}
-        val segments=mutableMapOf<Int,Segment>()
-        val issues=mutableListOf<String>()
-        val probes=mutableMapOf<String,Probe?>()
-        if(p.scenes.isEmpty())issues+="No scenes"
-        if(p.scenes.sumOf{it.seconds}>600)issues+="Render limit is 10 minutes per project"
-        p.scenes.forEachIndexed{i,scene->
-            val ref=scene.clip
-            val prefix="Scene ${i+1}: "
-            if(ref==null){issues+=prefix+"select footage";return@forEachIndexed}
-            val end=scene.sourceStartMs+scene.seconds*1000L
-            val candidates=all.filter{it.provider.name+":"+it.clipId==ref.key}.sortedByDescending{it.width.toLong()*it.height}
-            val match=candidates.firstNotNullOfOrNull{record->
-                val file=store.video(record)
-                val info=if(probes.containsKey(record.id))probes[record.id] else runCatching{probe(file)}.getOrNull().also{probes[record.id]=it}
-                info?.takeIf{scene.sourceStartMs>=0&&end<=it.durationMs&&end>scene.sourceStartMs}?.let{Segment(file,record,scene.sourceStartMs,end,it)}
-            }
-            if(match==null)issues+=prefix+if(candidates.isEmpty())"download a compatible MP4/WebM copy" else "local file unreadable or source range too long"
-            else segments[i]=match
-        }
-        return Plan(segments.toSortedMap().values.toList(),issues,segments.toMap())
-    }
-}
 internal object RenderGeometry {
     fun size(edge:Int,ratio:String):Pair<Int,Int> {
         require(edge in listOf(480,720,1080,2160))
@@ -81,7 +35,7 @@ internal fun editEffects(width:Int,height:Int,fill:Boolean,rotation:Int,mirror:B
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal suspend fun renderMovie(context:Context,segments:List<RenderInputs.Segment>,output:File,
-    width:Int,height:Int,fill:Boolean,mute:Boolean,videoBitrate:Int?=null,rotation:Int=0,mirror:Boolean=false,backgroundAudio:Uri?=null,narration:NarrationAsset?=null,mix:StudioAudioMix?=null,visual:VisualEffectSettings=VisualEffectSettings(),captions:CaptionRender?=null,exportSettings:ExportSettings?=null,onExportStats:(ExportStats)->Unit={},timelineLengths:List<Long>?=null,progress:(Int?)->Unit) = withContext(Dispatchers.Main.immediate) {
+    width:Int,height:Int,fill:Boolean,mute:Boolean,videoBitrate:Int?=null,rotation:Int=0,mirror:Boolean=false,backgroundAudio:Uri?=null,narration:NarrationAsset?=null,mix:StudioAudioMix?=null,visual:VisualEffectSettings=VisualEffectSettings(),captions:CaptionRender?=null,exportSettings:ExportSettings?=null,onExportStats:(ExportStats)->Unit={},timelineLengths:List<Long>?=null,onValidatedProbe:(RenderInputs.Probe)->Unit={},progress:(Int?)->Unit) = withContext(Dispatchers.Main.immediate) {
     require(segments.isNotEmpty())
     require(rotation in listOf(0,90,180,270))
     require(mix!=null||(backgroundAudio==null&&narration==null)||mute){"Mute source audio to use replacement audio"}
@@ -171,6 +125,7 @@ internal suspend fun renderMovie(context:Context,segments:List<RenderInputs.Segm
             if(profile.fps>0&&fps!=null&&actual.durationMs>=2000L)check(fps<=profile.fps+maxOf(2.0,profile.fps*.1)){"Output FPS exceeds selected cap"}
             onExportStats(ExportStats(mime,exportResult.videoFrameCount,fps,exportResult.averageVideoBitrate.takeIf{it>0},exportResult.videoEncoderName))
         }
+        onValidatedProbe(actual)
         success=true
     }finally{
         if(!success){runCatching{transformer.cancel()};output.delete()}
