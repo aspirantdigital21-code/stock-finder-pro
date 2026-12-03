@@ -44,9 +44,8 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
     var mute by remember{mutableStateOf(true)}
     var approved by remember{mutableStateOf(false)}
     var showOptions by remember{mutableStateOf(true)}
-    var showNarration by remember{mutableStateOf(false)}
-    var showMixer by remember{mutableStateOf(false)}
-    var showEffects by remember{mutableStateOf(false)}
+    var section by remember{mutableStateOf(RenderSection.RANGES)}
+    var captions by remember{mutableStateOf(CaptionSettings())}
     var visual by remember{mutableStateOf(VisualEffectSettings())}
     var levels by remember{mutableStateOf(MixLevels())}
     val folder=remember{File(context.cacheDir,"render_"+java.util.UUID.randomUUID()).apply{mkdirs()}}
@@ -104,6 +103,8 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
                         music.asset?.let{appendLine("Music: "+it.name+" · "+StudioTimeline.seconds(it.durationMs)+"s; loop="+levels.loopMusic+"; user-provided audio.")}
                         appendLine("Audio mix: original "+(if(mute)0 else levels.source.percent)+"%, voice "+levels.voice.percent+"%, music "+levels.music.percent+"%; auto headroom; fades "+levels.source.fadeInMs+"/"+levels.source.fadeOutMs+", "+levels.voice.fadeInMs+"/"+levels.voice.fadeOutMs+", "+levels.music.fadeInMs+"/"+levels.music.fadeOutMs+" ms.")
                         appendLine("Visual effects: "+visual.transition.label+"; fade "+visual.fadeMs+" ms; intro="+visual.intro+"; outro="+visual.outro+"; motion="+visual.zoom.label+" "+visual.zoomPercent+"%; brightness="+visual.brightness+"; contrast="+visual.contrast+"; saturation="+visual.saturation)
+                        appendLine("Burned captions: "+captions.enabled+"; font="+captions.style.font.label+"; color="+captions.style.color.label+"; position="+captions.style.position.label+"; size="+captions.style.sizePercent+"%; bold="+captions.style.bold+"; background="+captions.style.background)
+                        if(captions.title.isNotBlank())appendLine("Opening title: "+captions.title+" · "+captions.titleSeconds+"s")
                         appendLine("Rendered sources:")
                         rendered.forEachIndexed{i,s->
                             appendLine("Scene "+(i+1)+": "+s.record.title)
@@ -122,6 +123,20 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
             }
         }
     }
+    val subtitleExport=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/x-subrip")){uri->
+        if(uri!=null&&result!=null&&rendered.size==project.scenes.size){
+            saving=true
+            scope.launch{
+                try{
+                    val cues=CaptionPolicy.cues(project.scenes.map{it.text},rendered.map{it.endMs-it.startMs})
+                    withContext(Dispatchers.IO){
+                        (context.contentResolver.openOutputStream(uri,"w")?:error("No stream")).use{it.write(CaptionPolicy.srt(cues).toByteArray(Charsets.UTF_8))}
+                    }
+                    message="Rendered-range SRT exported"
+                }catch(e:CancellationException){throw e}catch(_:Exception){message="Subtitle export failed"}finally{saving=false}
+            }
+        }
+    }
     val renderBusy=running||preparing||checking||saving
     val busy=renderBusy||narration.busy||music.busy
     LaunchedEffect(music.asset){approved=false}
@@ -132,7 +147,7 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
     val mixed=currentSegments.any{it.probe.audio}&&currentSegments.any{!it.probe.audio}
     fun prepareMissing(){
         if(busy||!approved||!allSelected)return
-        narration.stopPlayback();music.stopPlayback();preparing=true;message="";progress=null;showOptions=false;showNarration=false;showMixer=false;showEffects=false
+        narration.stopPlayback();music.stopPlayback();preparing=true;message="";progress=null;showOptions=false;section=RenderSection.RANGES
         segmentEngine.startBatch()
         job=scope.launch{
             try{
@@ -156,7 +171,7 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
     }
     fun render(){
         if(busy||!approved||!allSelected||ready!=count)return
-        narration.stopPlayback();music.stopPlayback();running=true;progress=null;message="";showNarration=false;showMixer=false;showEffects=false
+        narration.stopPlayback();music.stopPlayback();running=true;progress=null;message="";section=RenderSection.RANGES
         val output=File(folder,"storyboard.mp4")
         val (w,h)=RenderGeometry.size(edge,ratio)
         job=scope.launch{
@@ -167,7 +182,7 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
                 check(inputs.size==count){"Some source ranges are missing; prepare again"}
                 check(folder.isDirectory&&folder.usableSpace>64L*1024*1024){"Insufficient free storage"}
                 output.delete()
-                renderMovie(context,inputs,output,w,h,fill,mute,narration=narration.asset,mix=StudioAudioMix(levels,music.asset),visual=visual){progress=it}
+                renderMovie(context,inputs,output,w,h,fill,mute,narration=narration.asset,mix=StudioAudioMix(levels,music.asset),visual=visual,captions=CaptionRender(captions,project.scenes.map{it.text})){progress=it}
                 val actual=withContext(Dispatchers.IO){RenderInputs.probe(output)}
                 val plannedMs=project.scenes.sumOf{it.seconds*1000L}
                 check(RenderGeometry.durationValid(actual.durationMs,plannedMs,count)){"Final timeline duration differs: "+actual.durationMs+" ms vs "+plannedMs+" ms planned. Review source ranges."}
@@ -189,18 +204,10 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
         if(!allSelected)Text("Select every scene. Maximum storyboard duration: 10 minutes.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Text(ratio+" · "+edge+"p · "+(if(fill)"Crop" else "Fit")+" · "+(if(mute)"Mute" else "Audio"),Modifier.weight(1f),style=MaterialTheme.typography.labelMedium)
-            TextButton(enabled=!busy&&result==null,onClick={showNarration=false;showMixer=false;showEffects=false;narration.stopPlayback();music.stopPlayback();showOptions=!showOptions}){Text(if(showOptions)"Hide settings" else "Settings")}
+            TextButton(enabled=!busy&&result==null,onClick={section=RenderSection.RANGES;narration.stopPlayback();music.stopPlayback();showOptions=!showOptions}){Text(if(showOptions)"Hide settings" else "Settings")}
         }
-        if(result==null) {
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-            OutlinedButton(enabled=!busy,onClick={
-                showNarration=!showNarration;showMixer=false;showEffects=false;showOptions=false;music.stopPlayback();if(!showNarration)narration.stopPlayback()
-            },modifier=Modifier.weight(1f)){
-                Text(if(showNarration)"Ranges" else "Voiceover",maxLines=1)
-            }
-            OutlinedButton(enabled=!busy,onClick={showMixer=!showMixer;showNarration=false;showEffects=false;showOptions=false;narration.stopPlayback();music.stopPlayback()},modifier=Modifier.weight(1f)){Text(if(showMixer)"Ranges" else "Audio mixer",maxLines=1)}
-            OutlinedButton(enabled=!busy,onClick={showEffects=!showEffects;showMixer=false;showNarration=false;showOptions=false;narration.stopPlayback();music.stopPlayback()},modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=4.dp,vertical=8.dp)){Text(if(showEffects)"Ranges" else "Effects",maxLines=1)}
-            }
+        if(result==null)RenderSectionNav(section,!busy){next->
+            narration.stopPlayback();music.stopPlayback();section=next;showOptions=next==RenderSection.RANGES
         }
         val statusContent:@Composable ()->Unit={
             Text("Source ranges",style=MaterialTheme.typography.titleSmall)
@@ -252,19 +259,22 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
             Text("Existing local copies are reused. Remote ranges are prepared temporarily; servers may send extra data. No automatic full-file download.",style=MaterialTheme.typography.bodySmall)
             if(narration.asset!=null||music.asset!=null)Text("Audio mixer settings apply to the final render. Use only audio you have rights to.",style=MaterialTheme.typography.bodySmall)
             if(visual.active)Text("Visual effects · "+visual.transition.label+" · "+visual.zoom.label,style=MaterialTheme.typography.labelMedium)
-            Text("Keep Studio open. Originals remain unchanged. No burned-in subtitles in this build.",style=MaterialTheme.typography.labelSmall)
+            if(captions.active)Text("Text · "+(if(captions.enabled)"Subtitles" else "No subtitles")+(if(captions.title.isNotBlank())" · Opening title" else ""),style=MaterialTheme.typography.labelMedium)
+            Text("Keep Studio open. Originals remain unchanged.",style=MaterialTheme.typography.labelSmall)
             if(result!=null)Text("Validated MP4 · "+(result?.length()?.div(1024))+" KiB",style=MaterialTheme.typography.titleSmall)
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()){
-            if(showNarration) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            if(section==RenderSection.VOICE) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 NarrationPanel(narration,project.scenes.sumOf{it.seconds*1000L},project.script,!renderBusy){
                     approved=false
                 }
-            }else if(showEffects) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            }else if(section==RenderSection.TEXT) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                CaptionsPanel(project,captions,ratio,!busy&&result==null){captions=it}
+            }else if(section==RenderSection.EFFECTS) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 VideoEffectsPanel(visual,!busy&&result==null){visual=it}
-            }else if(showMixer) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            }else if(section==RenderSection.MIX) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 AudioMixerPanel(narration,music,levels,!mute,project.scenes.sumOf{it.seconds*1000L},!renderBusy,
-                    onSourceEnabled={if(mute==it){mute=!it;resetPrepared()}},onLevels={levels=it},onVoice={music.stopPlayback();showMixer=false;showNarration=true})
+                    onSourceEnabled={if(mute==it){mute=!it;resetPrepared()}},onLevels={levels=it},onVoice={music.stopPlayback();section=RenderSection.VOICE})
             }else if(showOptions&&maxWidth>=600.dp)Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
                 Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)){statusContent()}
                 Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(4.dp)){optionsContent()}
@@ -281,6 +291,7 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
             resultProbe?.let{Text("${it.width}×${it.height} · "+StudioTimeline.seconds(it.durationMs)+"s",Modifier.weight(1f),style=MaterialTheme.typography.labelMedium)}
             TextButton(enabled=!busy,onClick={previewResult=true}){Text("Preview MP4")}
         }
+        if(result!=null&&project.scenes.any{it.text.isNotBlank()})OutlinedButton(enabled=!busy,onClick={subtitleExport.launch("StockFinder_rendered.srt")},modifier=Modifier.fillMaxWidth()){Text("Save timed SRT")}
         if(message.isNotBlank())Text(message,maxLines=3,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodySmall)
         HorizontalDivider()
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
@@ -291,7 +302,7 @@ fun StudioRenderDialog(project:StudioProject,onClose:()->Unit){
                     OutlinedButton(enabled=!busy,onClick={credits.launch("StockFinder_credits.txt")},modifier=Modifier.weight(1f)){Text("Save credits")}
                     Button(enabled=!busy,onClick={export.launch("StockFinder_storyboard.mp4")},modifier=Modifier.weight(1f)){Text("Save MP4")}
                 }
-                (showNarration||showMixer||showEffects)->Button(enabled=!busy,onClick={narration.stopPlayback();music.stopPlayback();showNarration=false;showMixer=false;showEffects=false;showOptions=true},modifier=Modifier.fillMaxWidth()){Text("Review & continue")}
+                section!=RenderSection.RANGES->Button(enabled=!busy,onClick={narration.stopPlayback();music.stopPlayback();section=RenderSection.RANGES;showOptions=true},modifier=Modifier.fillMaxWidth()){Text("Review & continue")}
                 ready<count->Button(enabled=!busy&&approved&&allSelected,onClick={prepareMissing()},modifier=Modifier.fillMaxWidth()){
                     Text(if(failures.isEmpty())"Prepare "+(count-ready)+" missing ranges" else "Retry "+(count-ready)+" missing ranges")
                 }
