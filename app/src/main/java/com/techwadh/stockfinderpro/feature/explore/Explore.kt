@@ -161,6 +161,7 @@ fun Explore(session:SearchSession,loader:ImageLoader,modifier:Modifier=Modifier,
                 Column(Modifier.heightIn(max=(LocalConfiguration.current.screenHeightDp.dp-160.dp).coerceIn(72.dp,300.dp)).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                     Text(clip.provider.label+" · "+clip.creator)
                     Text("License: "+clip.license)
+                    AssetRightsPanel(clip)
                     if(clip.credit.isNotBlank()) Text("Credit: "+clip.credit,maxLines=3,overflow=TextOverflow.Ellipsis)
                     if(clip.restrictions.isNotBlank()) Text("Restrictions: "+clip.restrictions,maxLines=3,overflow=TextOverflow.Ellipsis)
                     Text("Available renditions: "+clip.renditions.joinToString { "${it.width}×${it.height}" }.take(250))

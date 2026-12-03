@@ -1,7 +1,7 @@
 # StockFinder Pro
 TechWadh Media Tools — Native Android Creative Media Studio.
 
-**Status: B047 Phase 3 internal validation candidate, 0.47.0 (build 47).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
+**Status: B048 universal asset and rights foundation, 0.48.0 (build 48).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
 
 ## Build
 JDK 17, Android SDK 35, build tools 35.0.0, Gradle 8.9. Run:
@@ -113,3 +113,6 @@ Immutable render requests, extracted source planner, pipeline, attribution repor
 
 ## B047
 Internal validation candidate: automated source manifest/APK permission guard, runtime dependency inventory, expanded device acceptance checklist and checksum-protected validation evidence. No public release approval. See docs/B047_RELEASE_VALIDATION.md. Phase 4 proposed source integrations are documented separately and not enabled yet.
+
+## B048
+Typed media model and shared video provider adapter registry, conservative item-level rights assessment and opt-in strict open-rights Explore filter. Existing video workflows and persisted formats retained. New sources, image/audio search and universal asset storage are not enabled. See docs/B048_UNIVERSAL_ASSETS.md.

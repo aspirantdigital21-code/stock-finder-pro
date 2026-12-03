@@ -15,3 +15,6 @@ Single app Gradle module remains intentional; package-level boundaries are in pl
 
 ## B046 render separation
 StudioRenderDialog coordinates UI state and jobs; StudioRenderPipeline owns immutable render request/outcome, source pieces, storage checks, final timing validation and intermediate cleanup. RenderInputs owns local verified media inspection, StudioRenderEngine owns Media3 composition and validated output metadata, StudioRenderReport owns credits, StudioSourceRanges owns range cards. Single Gradle app module retained; StudioScreen remains a substantial coordinator. No broad module migration or dependency changes. See B046_ARCHITECTURE_PERFORMANCE.md.
+
+## B048 provider foundation
+core/assets holds AssetIdentity, MediaKind, MediaAsset, rights provenance and license policy. providers/MediaProviderAdapter.kt holds generic provider contract, existing video adapters and registry. Explore and Studio video search use the same adapters; existing typed Footage, Provider enum, TransferRecord and StudioCodec remain unchanged. New provider-specific parsers, host policies, durable asset schema, rights enforcement and media-type UI must be integrated in subsequent builds rather than pretending the legacy video path supports all assets.

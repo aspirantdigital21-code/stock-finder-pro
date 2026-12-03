@@ -12,6 +12,7 @@ import org.json.JSONArray
 class SearchSession(context:Context,private val scope:CoroutineScope) {
     private val credentials=CredentialStore(context)
     private val providers=FootageProviders(SecureHttp(),PixabayCache(context))
+    private val registry=VideoProviderRegistry(providers)
     private var lanes=emptyList<Lane>()
     private var task:Job?=null
     private var activeFilters=Filters()
@@ -71,7 +72,7 @@ class SearchSession(context:Context,private val scope:CoroutineScope) {
         historyPrefs.edit().putString("keywords",JSONArray(history).toString()).apply()
         query=q; activeFilters=filters; results=emptyList(); notices=emptyList(); started=true; failedPage=false;windowFull=false;providerSummary=""
         lanes=buildList {
-            if(filters.source in listOf(Source.ALL,Source.WIKIMEDIA) && filters.license in listOf(LicenseFilter.ALL,LicenseFilter.OPEN,LicenseFilter.REVIEW))
+            if(filters.source in listOf(Source.ALL,Source.WIKIMEDIA) && filters.license in listOf(LicenseFilter.ALL,LicenseFilter.OPEN,LicenseFilter.REVIEW,LicenseFilter.STRICT_OPEN))
                 SearchPolicy.variations(q).forEach { add(Lane(Provider.WIKIMEDIA,it)) }
             if(filters.source in listOf(Source.ALL,Source.PIXABAY) && filters.license in listOf(LicenseFilter.ALL,LicenseFilter.PIXABAY))
                 add(Lane(Provider.PIXABAY,q))
@@ -92,18 +93,10 @@ class SearchSession(context:Context,private val scope:CoroutineScope) {
                     ensureActive()
                     status="Searching ${lane.provider.label}…"
                     try {
-                        val page=withContext(Dispatchers.IO) { when(lane.provider) {
-                            Provider.WIKIMEDIA -> providers.wikimedia(lane.query,lane.cursor)
-                            Provider.PIXABAY -> {
-                                val key=withContext(Dispatchers.IO) { credentials.read(Provider.PIXABAY.name) }
-                                    ?: throw ProviderFailure("Add an API key in Settings")
-                                providers.pixabay(lane.query,key,lane.cursor["page"]?.toIntOrNull() ?: 1,activeFilters)
-                            }
-                            Provider.PEXELS -> {
-                                val key=credentials.read(Provider.PEXELS.name)?:throw ProviderFailure("Add an API key in Settings")
-                                providers.pexels(lane.query,key,lane.cursor["page"]?.toIntOrNull()?:1,activeFilters)
-                            }
-                        }
+                        val page=withContext(Dispatchers.IO) {
+                            val adapter=registry.adapter(lane.provider)
+                            val key=if(adapter.needsKey)credentials.read(lane.provider.name) else null
+                            adapter.search(ProviderQuery(com.techwadh.stockfinderpro.core.assets.MediaKind.VIDEO,lane.query,lane.cursor,activeFilters),key)
                         }
                         // Commit each successful lane immediately so cancellation cannot discard completed pages.
                         val previous=results

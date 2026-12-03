@@ -26,6 +26,7 @@ data class SceneSearch(val query:String,val queries:List<String>,val lanes:List<
 }
 
 class StudioSearchEngine(private val providers:FootageProviders) {
+    private val registry=VideoProviderRegistry(providers)
     suspend fun next(state:SceneSearch,key:String?,filters:Filters,pexelsKey:String?=null,onProgress:(SceneSearch)->Unit):SceneSearch {
         var current=state.copy(notices=emptyList())
         val notes=mutableListOf<String>()
@@ -36,11 +37,9 @@ class StudioSearchEngine(private val providers:FootageProviders) {
             val lane=current.lanes[index]
             if(lane.done||current.items.size>=SceneSearch.MAX_ITEMS)continue
             try {
-                val page=withContext(Dispatchers.IO) { when(lane.provider) {
-                    Provider.WIKIMEDIA->providers.wikimedia(lane.query,lane.cursor)
-                    Provider.PIXABAY->providers.pixabay(lane.query,key ?: error("Missing key"),lane.cursor["page"]?.toIntOrNull()?:1,filters)
-                    Provider.PEXELS->providers.pexels(lane.query,pexelsKey?:throw ProviderFailure("Missing Pexels key"),lane.cursor["page"]?.toIntOrNull()?:1,filters)
-                }
+                val page=withContext(Dispatchers.IO) {
+                    val token=when(lane.provider){Provider.WIKIMEDIA->null;Provider.PIXABAY->key;Provider.PEXELS->pexelsKey}
+                    registry.adapter(lane.provider).search(ProviderQuery(com.techwadh.stockfinderpro.core.assets.MediaKind.VIDEO,lane.query,lane.cursor,filters),token)
                 }
                 val next=page.next
                 val updated=if(next==null||next==lane.cursor)lane.copy(done=true) else lane.copy(cursor=next)

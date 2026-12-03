@@ -111,6 +111,9 @@ private fun SettingsContent(section:Int,mode:ThemeMode,onThemeChange:(ThemeMode)
             WorkspaceCard(compact=true){
                 Text("Media & attribution",style=MaterialTheme.typography.titleMedium)
                 Text("Review source licenses and preserve creator credits before exporting. Provider terms still apply.",style=MaterialTheme.typography.bodySmall)
+                PlannedRow("Rights assessment","Explore asset details distinguish open-rights candidates, review-required and restricted commercial edits.")
+                PlannedRow("Strict open rights","Optional Explore license filter uses matching CC0/CC BY evidence. Not a copyright clearance or export guarantee.")
+                PlannedRow("Media providers","Video: Wikimedia, Pixabay, Pexels. Image and audio provider architecture prepared; new sources not yet enabled.")
             }
         }
     }

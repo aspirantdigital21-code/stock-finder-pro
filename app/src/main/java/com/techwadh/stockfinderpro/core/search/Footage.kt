@@ -1,6 +1,8 @@
 package com.techwadh.stockfinderpro.core.search
 
 import com.techwadh.stockfinderpro.providers.Provider
+import com.techwadh.stockfinderpro.providers.rightsEvidence
+import com.techwadh.stockfinderpro.core.assets.LicensePolicy
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.util.Locale
 
@@ -21,7 +23,7 @@ enum class Quality(val label:String,val edge:Int) { ANY("Any",0), HD("720p+",720
 enum class DurationFilter(val label:String,val min:Double,val max:Double) {
     ANY("Any",0.0,Double.MAX_VALUE), SHORT("Up to 10s",0.0,10.0), MEDIUM("10–30s",10.0,30.0), LONG("30s+",30.0,Double.MAX_VALUE)
 }
-enum class LicenseFilter(val label:String) { ALL("All (review licenses)"), OPEN("CC BY / BY-SA / CC0"), REVIEW("Needs review"), PIXABAY("Pixabay license"), PEXELS("Pexels license") }
+enum class LicenseFilter(val label:String) { ALL("All (review licenses)"), OPEN("CC BY / BY-SA / CC0"), REVIEW("Needs review"), PIXABAY("Pixabay license"), PEXELS("Pexels license"), STRICT_OPEN("Open rights · strict") }
 enum class Sort(val label:String) { RELEVANCE("Relevance"), QUALITY("Quality"), DURATION("Duration") }
 
 data class Filters(val source:Source=Source.ALL,val orientation:Orientation=Orientation.ANY,
@@ -38,6 +40,7 @@ data class Filters(val source:Source=Source.ALL,val orientation:Orientation=Orie
             LicenseFilter.REVIEW -> f.provider == Provider.WIKIMEDIA && !open
             LicenseFilter.PIXABAY -> f.provider == Provider.PIXABAY
             LicenseFilter.PEXELS -> f.provider == Provider.PEXELS
+            LicenseFilter.STRICT_OPEN -> LicensePolicy.strictCommercialCandidate(f.provider.name,f.rightsEvidence())
         }
     }
 }
