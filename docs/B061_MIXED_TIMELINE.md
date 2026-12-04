@@ -13,3 +13,5 @@ RenderInputs checks local file hash and identity for image scenes; Segment carri
 
 ## Evidence
 MixedTimelineTest covers v1/v2 roundtrip, image timing, reordering, backup, blocked transitions/audio, identity/hash resolution and ownership callback. 23 mandatory suites, 61 manual scenarios NOT RUN. CI pending at commit. Real Android mixed render, encoder behavior, source availability, UI layout, playback and deletion protection across restart must be verified; no live API or device testing in this turn. No public release.
+
+Source review follow-up: use explicit labeled returns in synchronized expression-body workspace methods; no behavior or version change. Corrected CI remains required.

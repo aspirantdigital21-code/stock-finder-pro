@@ -39,9 +39,9 @@ class StudioWorkspace(context:Context) {
         require(next.scenes.all(StudioImagePolicy::valid))
         if(StudioImagePolicy.hasImages(next)&&activeId==null&&saved.size>=50){message="Save a project slot before linking vault images.";return@synchronized}
         project=next
-        if(activeId==null&&!hasContent(next))return
+        if(activeId==null&&!hasContent(next))return@synchronized
         val id=activeId ?: UUID.randomUUID().toString()
-        if(activeId==null&&saved.size>=50){message="50-project limit reached. Delete a saved project or export this draft.";return}
+        if(activeId==null&&saved.size>=50){message="50-project limit reached. Delete a saved project or export this draft.";return@synchronized}
         activeId=id
         prefs.edit().putString("saved_"+id,StudioCodec.encode(next)).putLong("time_"+id,System.currentTimeMillis()).apply()
         saved=listOf(SavedStudio(id,next))+saved.filterNot{it.id==id}
@@ -68,19 +68,19 @@ class StudioWorkspace(context:Context) {
     fun fresh() { project=StudioProject();activeId=null;message="" }
     fun open(id:String) { saved.firstOrNull{it.id==id}?.let{project=it.project;activeId=id;message=""} }
     fun duplicate():Unit = synchronized(VaultProjectOwnership.lock) {
-        if(!hasContent(project))return
-        if(saved.size>=50){message="50-project limit reached.";return}
+        if(!hasContent(project))return@synchronized
+        if(saved.size>=50){message="50-project limit reached.";return@synchronized}
         val copy=project.copy(title=(project.title.ifBlank{"Untitled"}+" copy").take(100))
-        val from=activeId?:return
+        val from=activeId?:return@synchronized
         val id=UUID.randomUUID().toString()
-        try{audioStore.duplicate(from,id)}catch(_:Exception){message="Could not duplicate audio attachments; original retained.";return}
+        try{audioStore.duplicate(from,id)}catch(_:Exception){message="Could not duplicate audio attachments; original retained.";return@synchronized}
         if(!prefs.edit().putString("saved_"+id,StudioCodec.encode(copy)).putLong("time_"+id,System.currentTimeMillis()).commit()){
-            runCatching{audioStore.deleteProject(id)};message="Could not save project copy.";return
+            runCatching{audioStore.deleteProject(id)};message="Could not save project copy.";return@synchronized
         }
         activeId=id;project=copy;reload();message=""
     }
     fun delete(id:String):Unit = synchronized(VaultProjectOwnership.lock) {
-        if(!prefs.edit().remove("saved_"+id).remove("time_"+id).commit()){message="Could not delete project.";return}
+        if(!prefs.edit().remove("saved_"+id).remove("time_"+id).commit()){message="Could not delete project.";return@synchronized}
         if(activeId==id)fresh()
         reload()
         if(runCatching{audioStore.deleteProject(id)}.isFailure)message="Project deleted; audio cleanup could not finish. Other projects retained."
