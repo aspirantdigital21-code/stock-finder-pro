@@ -81,3 +81,5 @@ B058 reliability checkpoint (authorized next build): explicit sample checks, saf
 B059: B058 CI passed. Secure local media foundation implemented as a separate persistent image vault with explicit local import, provenance, checksum and quota controls. Remote transport remains gated; no new provider media download. B060 next, subject to source-specific permission and retrieval verification. Mixed timeline ownership and migration are B061 scope. B059 device/CI evidence separate.
 
 B060: B059 CI success verified. Narrow original Commons image import from Openverse with explicit source review and persistent attribution; other source hosts remain discovery-only. Live/device acceptance pending. B061 mixed timeline next, subject to ownership protection and migration design.
+
+B061: corrected B060 CI passed. Mixed Studio image/video timeline, persistent refs, ownership guard and Media3 still export implemented. Device encoder/render proof pending; original audio mute, no image cross-dissolve, and rendered combined preview rather than live mixed playlist are explicit limits. B062 rights-reviewed audio next after CI pass.

@@ -29,12 +29,13 @@ fun StudioTimelineDialog(project:StudioProject,loader:ImageLoader,onClose:()->Un
             var start by remember{mutableStateOf(StudioTimeline.seconds(editing.sourceStartMs))}
             var length by remember{mutableStateOf(editing.seconds.toString())}
             val parsedStart=if(editing.clip==null)0L else StudioTimeline.parseStart(start)
-            val parsedLength=length.toIntOrNull()?.takeIf{it in 1..300}
+            val parsedLength=length.toIntOrNull()?.takeIf{it in 1..(if(editing.image!=null)StudioImagePolicy.MAX_SECONDS else 300)}
             val candidate=if(parsedStart!=null&&parsedLength!=null)editing.copy(sourceStartMs=parsedStart,seconds=parsedLength) else null
             val valid=candidate!=null&&StudioTimeline.status(candidate)!=StudioTimeline.Status.SHORT
             StudioPanel("Scene "+(index+1)+" · timing","Cancel",{editIndex=null}){
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
                     editing.clip?.let{TimelineThumbnail(it,loader,Modifier.fillMaxWidth().height(120.dp))}
+                    editing.image?.let{StudioStillThumbnail(it,loader,Modifier.fillMaxWidth().height(120.dp));Text("Still duration · 1–30 seconds")}
                     Text(editing.text,style=MaterialTheme.typography.bodyMedium)
                     editing.clip?.let{Text(it.title,maxLines=2,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodySmall)}
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -69,9 +70,10 @@ fun StudioTimelineDialog(project:StudioProject,loader:ImageLoader,onClose:()->Un
         if(entries.isNotEmpty()){
             val e=entries[selected]
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                OutlinedButton(enabled=!busy,onClick={playback=if(playback==1)0 else 1},modifier=Modifier.weight(1f),contentPadding=PaddingValues(6.dp)){Text(if(playback==1)"Close preview" else "Play timeline",maxLines=1)}
+                OutlinedButton(enabled=!busy&&!StudioImagePolicy.hasImages(project),onClick={playback=if(playback==1)0 else 1},modifier=Modifier.weight(1f),contentPadding=PaddingValues(6.dp)){Text(if(playback==1)"Close preview" else "Play timeline",maxLines=1)}
                 OutlinedButton(enabled=!busy&&e.scene.clip!=null,onClick={playback=if(playback==2)0 else 2},modifier=Modifier.weight(1f),contentPadding=PaddingValues(6.dp)){Text(if(playback==2)"Close preview" else "Play scene",maxLines=1)}
             }
+            if(StudioImagePolicy.hasImages(project))Text("For mixed timeline playback, use Prepare / render → Combined preview.",style=MaterialTheme.typography.labelSmall)
             if(playback!=0)key(playback,project,selected){
                 TimelinePlayback(project,selected,playback==2,Modifier.weight(1f).fillMaxWidth())
             }else Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
@@ -81,6 +83,7 @@ fun StudioTimelineDialog(project:StudioProject,loader:ImageLoader,onClose:()->Un
                     Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                         Text("Scene "+(selected+1)+" · "+StudioTimeline.seconds(e.startMs)+"–"+StudioTimeline.seconds(e.endMs)+"s",style=MaterialTheme.typography.titleMedium)
                         if(scene.clip!=null)TimelineThumbnail(scene.clip,loader,Modifier.fillMaxWidth().height(104.dp))
+                        scene.image?.let{StudioStillThumbnail(it,loader,Modifier.fillMaxWidth().height(104.dp));Text(it.title+" · still image",style=MaterialTheme.typography.bodySmall)}
                         Text(scene.text,maxLines=4,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodyMedium)
                         scene.clip?.let{c->
                             Text(c.title,maxLines=2,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodySmall)
@@ -109,7 +112,7 @@ fun StudioTimelineDialog(project:StudioProject,loader:ImageLoader,onClose:()->Un
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
             OutlinedButton(enabled=!busy&&entries.isNotEmpty(),onClick=onJson,modifier=Modifier.weight(1f),contentPadding=PaddingValues(4.dp)){Text("JSON")}
             OutlinedButton(enabled=!busy&&entries.any{it.scene.text.isNotBlank()},onClick=onSrt,modifier=Modifier.weight(1f),contentPadding=PaddingValues(4.dp)){Text("SRT")}
-            Button(enabled=!busy&&entries.isNotEmpty()&&entries.all{it.scene.clip!=null},onClick=onRender,modifier=Modifier.weight(2f),contentPadding=PaddingValues(4.dp)){Text("Prepare / render",maxLines=2)}
+            Button(enabled=!busy&&entries.isNotEmpty()&&entries.all{StudioImagePolicy.selected(it.scene)},onClick=onRender,modifier=Modifier.weight(2f),contentPadding=PaddingValues(4.dp)){Text("Prepare / render",maxLines=2)}
         }
     }
 }

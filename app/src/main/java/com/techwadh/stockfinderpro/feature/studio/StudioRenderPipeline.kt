@@ -17,6 +17,7 @@ internal object StudioRenderPipeline {
         val output=File(folder,if(proxy)"review_preview.mp4" else "storyboard.mp4")
         val (w,h)=if(proxy)StudioProxyPolicy.size(c.ratio) else RenderGeometry.size(c.edge,c.ratio)
         check(inputs.size==p.scenes.size&&inputs.isNotEmpty()){"Some source ranges are missing; prepare again"}
+        StudioImagePolicy.blocker(p,c.visual,c.mute)?.let{error(it)}
         CrossDissolvePolicy.blocker(c.visual,inputs.size,c.mute,if(proxy)StudioProxyPolicy.EDGE else c.edge)?.let{error(it)}
         val duration=inputs.sumOf{it.endMs-it.startMs}.coerceIn(0,600000)
         val dissolve=CrossDissolvePolicy.active(c.visual,inputs.size)

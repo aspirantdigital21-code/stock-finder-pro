@@ -23,12 +23,14 @@ internal fun StudioSourceRanges(project:StudioProject,local:RenderInputs.Plan?,p
                     }
                     active==i->"Preparing · "+(progress?.let{it.toString()+"%"}?:"connecting")+" · "+(bytes/1024)+" KiB read"
                     failures.containsKey(i)->failures[i].orEmpty()
-                    scene.clip==null->"Select footage"
+                    scene.image!=null->"Vault image missing or not verified"
+                    scene.clip==null->"Select media"
                     else->"Needs selected range"
                 }
                 Surface(shape=MaterialTheme.shapes.medium,color=MaterialTheme.colorScheme.surfaceVariant){
                     Column(Modifier.fillMaxWidth().padding(8.dp)){
                         Text("Scene "+(i+1)+" · "+StudioTimeline.seconds(scene.sourceStartMs)+"–"+StudioTimeline.seconds(scene.sourceStartMs+scene.seconds*1000L)+"s",style=MaterialTheme.typography.titleSmall)
+                        scene.image?.let{Text(it.title+" · still image",maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelSmall)}
                         scene.clip?.let{Text(it.title,maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelSmall)}
                         Text(status,style=MaterialTheme.typography.bodySmall,color=if(failures.containsKey(i))MaterialTheme.colorScheme.error else if(item!=null||local?.byScene?.containsKey(i)==true)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                     }

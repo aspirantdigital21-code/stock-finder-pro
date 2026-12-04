@@ -12,7 +12,7 @@ import com.techwadh.stockfinderpro.core.transfer.TransferRecord
 import com.techwadh.stockfinderpro.feature.player.ClipPreview
 import java.io.File
 
-internal data class StudioProxyResult(val file:File,val info:RenderInputs.Probe,val source:TransferRecord)
+internal data class StudioProxyResult(val file:File,val info:RenderInputs.Probe,val source:TransferRecord?)
 
 @Composable
 internal fun StudioProxyPanel(settings:CreativeSettings,ready:Int,count:Int,approved:Boolean,missingAudio:Boolean,
@@ -53,6 +53,7 @@ private fun ProxyTrack(name:String,value:String){
 @Composable
 internal fun StudioProxyPlayer(result:StudioProxyResult,onClose:()->Unit){
     val file=result.file;val info=result.info;val source=result.source
+    if(source==null){StudioRenderedLocalPlayer(file,info,"Combined review preview",onClose);return}
     val clip=Footage(source.provider,"studio-proxy","Combined review preview","",source.source,null,info.durationMs/1000.0,
         "",null,"","",listOf(Rendition(file.toURI().toString(),info.width,info.height,file.length(),"video/mp4")))
     ClipPreview(clip,localFile=file,showSource=false,onClose=onClose)

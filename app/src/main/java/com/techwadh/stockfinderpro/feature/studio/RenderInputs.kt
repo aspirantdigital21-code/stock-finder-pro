@@ -6,11 +6,13 @@ import com.techwadh.stockfinderpro.core.media.PreviewPolicy
 import com.techwadh.stockfinderpro.core.transfer.TransferStore
 import com.techwadh.stockfinderpro.core.transfer.TransferRecord
 import java.io.File
+import com.techwadh.stockfinderpro.core.assets.StoredMedia
+import com.techwadh.stockfinderpro.core.assets.StoredMediaStore
 
 /** Only locally verified downloads are eligible. Provider metadata is not proof of duration. */
 internal object RenderInputs {
     data class Probe(val durationMs:Long,val audio:Boolean,val width:Int,val height:Int)
-    data class Segment(val file:File,val record:TransferRecord,val startMs:Long,val endMs:Long,val probe:Probe,val prepared:Boolean=false)
+    data class Segment(val file:File,val record:TransferRecord?,val startMs:Long,val endMs:Long,val probe:Probe,val prepared:Boolean=false,val still:StoredMedia?=null)
     data class Plan(val segments:List<Segment>,val issues:List<String>,val byScene:Map<Int,Segment>)
     fun probe(file:File):Probe {
         require(file.isFile&&file.length()>0)
@@ -30,6 +32,7 @@ internal object RenderInputs {
     }
     fun plan(context:Context,p:StudioProject):Plan {
         val store=TransferStore(context)
+        val vault=StoredMediaStore(File(context.filesDir,"creative_media_v1"))
         val keys=p.scenes.mapNotNull{it.clip?.key}.toSet()
         val all=store.records().asSequence()
             .filter{it.provider.name+":"+it.clipId in keys&&PreviewPolicy.compatibleMime(it.mime)}
@@ -43,7 +46,15 @@ internal object RenderInputs {
         p.scenes.forEachIndexed{i,scene->
             val ref=scene.clip
             val prefix="Scene ${i+1}: "
-            if(ref==null){issues+=prefix+"select footage";return@forEachIndexed}
+            val image=scene.image
+            if(image!=null){
+                val resolved=if(StudioImagePolicy.valid(scene))runCatching{vault.verifiedImage(image.id,image.sha256)}.getOrNull() else null
+                if(resolved==null)issues+=prefix+"vault image missing, changed or invalid; reselect it"
+                else{val (meta,file)=resolved;val duration=scene.seconds*1000L
+                    segments[i]=Segment(file,null,0L,duration,Probe(duration,false,meta.width,meta.height),still=meta)}
+                return@forEachIndexed
+            }
+            if(ref==null){issues+=prefix+"select media";return@forEachIndexed}
             val end=scene.sourceStartMs+scene.seconds*1000L
             val candidates=all[ref.key].orEmpty()
             val match=candidates.firstNotNullOfOrNull{record->

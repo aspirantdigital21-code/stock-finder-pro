@@ -1,7 +1,7 @@
 # StockFinder Pro
 TechWadh Media Tools — Native Android Creative Media Studio.
 
-**Status: B060 reviewed Commons image integration, 0.60.0 (build 60).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
+**Status: B061 mixed Studio image/video timeline, 0.61.0 (build 61).** This is a development preview of a native stock-footage client. Five tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
 
 ## Build
 JDK 17, Android SDK 35, build tools 35.0.0, Gradle 8.9. Run:
@@ -152,3 +152,6 @@ Library > Media vault: persistent private normalized local images with UUID iden
 
 ## B060
 Openverse image details > Creative import: narrow Wikimedia Commons original-source review and individual import into Media vault, source metadata and attribution persisted. No other original host enabled. See docs/B060_COMMONS_IMAGE_IMPORT.md.
+
+## B061
+Studio scene editor > Choose image from Media vault, or select video as before. Image scenes have 1–30s duration, filmstrip image tiles, verified UUID/hash references, project persistence and mixed MP4/combined preview through Media3 still inputs. Source audio mute required for image timelines; no image cross-dissolve or live mixed playlist yet. Saved-project links protect vault removal. Metadata backups do not contain media. See docs/B061_MIXED_TIMELINE.md.

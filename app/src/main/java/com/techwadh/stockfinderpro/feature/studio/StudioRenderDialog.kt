@@ -143,9 +143,10 @@ internal fun StudioRenderDialog(project:StudioProject,onClose:()->Unit,onSaveCre
     val missingAudio=narration.missingSaved||music.missingSaved
     val count=project.scenes.size
     val ready=project.scenes.indices.count{local?.byScene?.containsKey(it)==true||prepared.containsKey(it)}
-    val allSelected=count>0&&project.scenes.all{it.clip!=null}&&project.scenes.sumOf{it.seconds}<=600
+    val allSelected=count>0&&project.scenes.all(StudioImagePolicy::selected)&&project.scenes.sumOf{it.seconds}<=600
     val currentSegments=project.scenes.indices.mapNotNull{local?.byScene?.get(it)?:prepared[it]?.segment}
     val mixed=currentSegments.any{it.probe.audio}&&currentSegments.any{!it.probe.audio}
+    fun transitionBlocker(targetEdge:Int)=StudioImagePolicy.blocker(project,visual,mute)?:CrossDissolvePolicy.blocker(visual,count,mute,targetEdge)
     fun prepareMissing(){
         if(busy||!approved||!allSelected)return
         saveCreative();narration.stopPlayback();music.stopPlayback();preparing=true;message="";progress=null;showOptions=false;section=RenderSection.RANGES
@@ -157,6 +158,7 @@ internal fun StudioRenderDialog(project:StudioProject,onClose:()->Unit,onSaveCre
                     ensureActive()
                     if(local?.byScene?.containsKey(i)==true||prepared.containsKey(i))continue
                     active=i;bytes=0;progress=null;failures.remove(i)
+                    if(project.scenes[i].image!=null){failures[i]="Vault image missing or failed integrity check. Reselect it in Studio.";continue}
                     try{
                         val file=File(folder,"segment_"+i+".mp4")
                         val item=segmentEngine.prepare(project.scenes[i],file,mute){p,n->progress=p;bytes=n}
@@ -172,7 +174,7 @@ internal fun StudioRenderDialog(project:StudioProject,onClose:()->Unit,onSaveCre
     }
     fun render(proxy:Boolean=false){
         if(!StudioProxyPolicy.canGenerate(ready,count,approved,missingAudio,busy,allSelected))return
-        val transitionError=CrossDissolvePolicy.blocker(visual,count,mute,if(proxy)StudioProxyPolicy.EDGE else edge)
+        val transitionError=transitionBlocker(if(proxy)StudioProxyPolicy.EDGE else edge)
         if(transitionError!=null){message=transitionError;return}
         if(!proxy&&ExportPolicy.strict(edge,exportProfile)&&capability?.supported!=true){message="Choose a supported export profile first.";return}
         saveCreative()
@@ -235,12 +237,12 @@ internal fun StudioRenderDialog(project:StudioProject,onClose:()->Unit,onSaveCre
             if(mixed&&!mute)Text("Missing original audio tracks will be silent.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
             Row(verticalAlignment=Alignment.CenterVertically){
                 Checkbox(checked=approved,onCheckedChange={approved=it},enabled=editable)
-                Text((if(project.scenes.any{it.clip?.key?.startsWith("PEXELS:")==true})"I reviewed licenses and will not redistribute standalone Pexels footage." else "I reviewed the footage and licenses and will export only permitted edits.")+(if(narration.asset!=null||music.asset!=null)" I have rights to the imported or recorded audio." else ""),style=MaterialTheme.typography.bodySmall,modifier=Modifier.weight(1f))
+                Text((if(project.scenes.any{it.clip?.key?.startsWith("PEXELS:")==true})"I reviewed licenses and will not redistribute standalone Pexels footage." else "I reviewed the media and licenses and will export only permitted edits.")+(if(narration.asset!=null||music.asset!=null)" I have rights to the imported or recorded audio." else ""),style=MaterialTheme.typography.bodySmall,modifier=Modifier.weight(1f))
             }
             Text("Existing local copies are reused. Remote ranges are prepared temporarily; servers may send extra data. No automatic full-file download.",style=MaterialTheme.typography.bodySmall)
             Text(if(narration.persistent)"Audio attachments are stored privately with this project." else "Unsaved draft: audio is temporary; save the project before attaching permanent audio.",style=MaterialTheme.typography.labelSmall)
             if(narration.asset!=null||music.asset!=null)Text("Audio mixer settings apply to the final render. Use only audio you have rights to.",style=MaterialTheme.typography.bodySmall)
-            CrossDissolvePolicy.blocker(visual,count,mute,edge)?.let{Text(it,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)}
+            transitionBlocker(edge)?.let{Text(it,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)}
             if(visual.active)Text("Visual effects · "+visual.transition.label+" · "+visual.zoom.label,style=MaterialTheme.typography.labelMedium)
             if(captions.active)Text("Text · "+(if(captions.enabled)"Subtitles" else "No subtitles")+(if(captions.title.isNotBlank())" · Opening title" else ""),style=MaterialTheme.typography.labelMedium)
             Text("Keep Studio open. Originals remain unchanged.",style=MaterialTheme.typography.labelSmall)
@@ -289,7 +291,7 @@ internal fun StudioRenderDialog(project:StudioProject,onClose:()->Unit,onSaveCre
                     Button(enabled=!busy,onClick={export.launch("StockFinder_storyboard.mp4")},modifier=Modifier.weight(1f)){Text("Save MP4")}
                 }
                 section==RenderSection.PREVIEW->{
-                    if(StudioProxyPolicy.canGenerate(ready,count,approved,missingAudio,busy,allSelected)&&CrossDissolvePolicy.blocker(visual,count,mute,StudioProxyPolicy.EDGE)==null)
+                    if(StudioProxyPolicy.canGenerate(ready,count,approved,missingAudio,busy,allSelected)&&transitionBlocker(StudioProxyPolicy.EDGE)==null)
                         Button(onClick={render(true)},modifier=Modifier.fillMaxWidth()){Text("Generate combined preview")}
                     else Button(enabled=!busy,onClick={section=RenderSection.RANGES;showOptions=true},modifier=Modifier.fillMaxWidth()){Text("Review source ranges")}
                 }
@@ -297,7 +299,7 @@ internal fun StudioRenderDialog(project:StudioProject,onClose:()->Unit,onSaveCre
                 ready<count->Button(enabled=!busy&&approved&&allSelected,onClick={prepareMissing()},modifier=Modifier.fillMaxWidth()){
                     Text(if(failures.isEmpty())"Prepare "+(count-ready)+" missing ranges" else "Retry "+(count-ready)+" missing ranges")
                 }
-                else->Button(enabled=!busy&&!missingAudio&&approved&&allSelected&&CrossDissolvePolicy.blocker(visual,count,mute,edge)==null&&(!ExportPolicy.strict(edge,exportProfile)||capability?.supported==true),onClick={render()},modifier=Modifier.fillMaxWidth()){Text("Render MP4")}
+                else->Button(enabled=!busy&&!missingAudio&&approved&&allSelected&&transitionBlocker(edge)==null&&(!ExportPolicy.strict(edge,exportProfile)||capability?.supported==true),onClick={render()},modifier=Modifier.fillMaxWidth()){Text("Render MP4")}
             }
         }
     }
@@ -308,7 +310,9 @@ internal fun StudioRenderDialog(project:StudioProject,onClose:()->Unit,onSaveCre
         val file=result
         val info=resultProbe
         val source=rendered.firstOrNull()?.record
-        if(file!=null&&info!=null&&source!=null){
+        if(file!=null&&info!=null&&source==null){
+            StudioRenderedLocalPlayer(file,info,"Rendered storyboard"){previewResult=false}
+        }else if(file!=null&&info!=null&&source!=null){
             val item=com.techwadh.stockfinderpro.core.search.Footage(source.provider,"rendered-storyboard","Rendered storyboard","",source.source,null,info.durationMs/1000.0,"",null,"","",listOf(com.techwadh.stockfinderpro.core.search.Rendition(file.toURI().toString(),info.width,info.height,file.length(),"video/mp4")))
             com.techwadh.stockfinderpro.feature.player.ClipPreview(item,localFile=file,showSource=false,onClose={previewResult=false})
         }

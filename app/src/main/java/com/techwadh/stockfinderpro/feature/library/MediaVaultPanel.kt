@@ -88,7 +88,7 @@ internal fun MediaVaultPanel(onClose:()->Unit,modifier:Modifier=Modifier){
                     if(busy){LinearProgressIndicator(Modifier.fillMaxWidth());TextButton(onClick={job?.cancel()}){Text("Cancel")}}
                     if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodySmall)
                     if((state?.unreadable?:0)>0)Text("Some records are unreadable. They are preserved, not deleted.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
-                    Text("Separate from downloaded footage and project backups. Studio linking will follow in a later build.",
+                    Text("Separate from downloaded footage. Studio links are protected; JSON backups contain references, not image bytes.",
                         style=MaterialTheme.typography.labelSmall)
                 }
             }
@@ -120,9 +120,14 @@ internal fun MediaVaultPanel(onClose:()->Unit,modifier:Modifier=Modifier){
         }
     }
     remove?.let{asset->
-        AlertDialog(onDismissRequest={remove=null},title={Text("Remove saved image?")},text={Text("Only the private vault copy is removed. The original image and existing projects are unchanged.")},
+        AlertDialog(onDismissRequest={remove=null},title={Text("Remove saved image?")},text={Text("Only the private vault copy is removed. Images linked to saved projects cannot be removed.")},
             confirmButton={TextButton(onClick={remove=null;perform{
-                withContext(Dispatchers.IO){check(store.remove(asset.id))}
+                val removed=withContext(Dispatchers.IO){
+                    synchronized(com.techwadh.stockfinderpro.feature.studio.VaultProjectOwnership.lock){
+                        store.remove(asset.id){com.techwadh.stockfinderpro.feature.studio.VaultProjectOwnership.referenced(context,asset.id)}
+                    }
+                }
+                if(!removed){message="Image is linked to a saved project or ownership cannot be verified. Remove project links first.";return@perform}
                 verified=verified-asset.id;reload();message="Vault image removed"
             }}){Text("Remove")}},dismissButton={TextButton(onClick={remove=null}){Text("Cancel")}})
     }

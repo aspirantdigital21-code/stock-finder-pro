@@ -22,6 +22,7 @@ object StudioTimeline {
         }
     }
     fun status(s:StudioScene):Status {
+        if(s.image!=null)return if(StudioImagePolicy.valid(s))Status.READY else Status.SHORT
         val c=s.clip ?: return Status.MISSING
         val duration=c.durationMs ?: return Status.UNKNOWN
         return if(s.sourceStartMs<0 || s.sourceStartMs+s.seconds*1000L>duration) Status.SHORT else Status.READY
@@ -49,13 +50,14 @@ object StudioTimeline {
             appendLine(e.scene.text.trim().replace(Regex("[\\r\\n]+")," "));appendLine()
         }
     }
-    fun json(p:StudioProject):String=JSONObject().put("format","stockfinder-timeline").put("version",1)
+    fun json(p:StudioProject):String=JSONObject().put("format","stockfinder-timeline").put("version",if(StudioImagePolicy.hasImages(p))2 else 1)
         .put("title",p.title).put("timeUnit","milliseconds").put("rendered",false)
         .put("totalMs",entries(p).lastOrNull()?.endMs ?: 0L)
         .put("scenes",JSONArray(entries(p).map{e->
             val s=e.scene
             JSONObject().put("scene",e.index+1).put("timelineInMs",e.startMs).put("timelineOutMs",e.endMs)
                 .put("narration",s.text).put("keyword",s.keyword).put("timingStatus",status(s).name)
+                .apply{s.image?.let{put("image",StudioImagePolicy.encode(it))}}
                 .put("footage",s.clip?.let{c->JSONObject().put("key",c.key).put("title",c.title)
                     .put("provider",c.provider).put("creator",c.creator).put("source",c.source)
                     .put("license",c.license).put("credit",c.credit).put("restrictions",c.restrictions)

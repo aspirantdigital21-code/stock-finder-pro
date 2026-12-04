@@ -24,12 +24,17 @@ internal object ProjectBackup {
         return (0 until items.length()).map{i->
             val p=items.getJSONObject(i)
             require(p.getString("title").length<=100&&p.getString("script").length<=ScenePlanner.MAX_SCRIPT)
+            val version=p.getInt("version");require(version in 1..2)
             val scenes=p.getJSONArray("scenes")
             require(scenes.length()<=ScenePlanner.MAX_SCENES)
             for(j in 0 until scenes.length()){
                 val s=scenes.getJSONObject(j)
                 require(s.getString("text").length<=ScenePlanner.MAX_SCRIPT&&s.getString("keyword").length<=100)
                 require(s.getInt("seconds") in 1..300&&s.optLong("sourceStartMs",0) in 0..StudioTimeline.MAX_START_MS)
+                if(s.has("image")){
+                    require(version==2&&s.isNull("clip")&&s.getInt("seconds") in 1..StudioImagePolicy.MAX_SECONDS&&s.optLong("sourceStartMs",0)==0L)
+                    StudioImagePolicy.decode(s.getJSONObject("image"))
+                }
                 val c=s.optJSONObject("clip") ?: continue
                 val key=c.getString("key")
                 val provider=Provider.entries.firstOrNull{key.startsWith(it.name+":")}

@@ -88,14 +88,15 @@ fun StudioScreen(workspace:StudioWorkspace,loader:ImageLoader,openPreview:(Previ
     fun update(index:Int,change:(StudioScene)->StudioScene) {
         val current=workspace.project
         val old=current.scenes[index];val changed=change(old)
-        val next=if(old.clip?.key!=changed.clip?.key)changed.copy(sourceStartMs=0) else changed
+        val next=if(changed.image!=null)changed.copy(clip=null,sourceStartMs=0,seconds=changed.seconds.coerceIn(1,StudioImagePolicy.MAX_SECONDS))
+            else if(old.clip?.key!=changed.clip?.key||old.image!=changed.image)changed.copy(sourceStartMs=0) else changed
         if(old.text!=next.text || old.keyword!=next.keyword || old.seconds!=next.seconds) {batch.remove(index);batchFailures.remove(index);if(active==index){searchState=null;active=-1}}
         save(current.copy(scenes=current.scenes.mapIndexed{i,s->if(i==index)next else s}))
     }
     fun selectFootage(index:Int,clip:Footage,confirmed:Boolean=false){
         if(busy||index !in workspace.project.scenes.indices)return
         if(!confirmed&&ContextualFootageMatcher.reusedIn(workspace.project,index,clip).isNotEmpty()){reuseRequest=index to clip;return}
-        update(index){it.copy(clip=StudioClip(clip.key,clip.title,clip.provider.label,clip.creator,clip.sourceUrl,clip.license,clip.credit,clip.restrictions,clip.thumbnail,StudioTimeline.durationMs(clip.duration)))}
+        update(index){it.copy(image=null,clip=StudioClip(clip.key,clip.title,clip.provider.label,clip.creator,clip.sourceUrl,clip.license,clip.credit,clip.restrictions,clip.thumbnail,StudioTimeline.durationMs(clip.duration)))}
     }
     fun resetSearch() { reuseRequest=null; active=-1;expanded=0;searchState=null;message="";visible=8;showWeak=false;batch.clear();batchFailures.clear();batchDone=0;batchTotal=0;batchProgress="";storyboard=false }
     fun generate() {
@@ -224,7 +225,7 @@ fun StudioScreen(workspace:StudioWorkspace,loader:ImageLoader,openPreview:(Previ
         if(busy || project.scenes.isEmpty())return
         val scenes=project.scenes.toList()
         val filters=Filters(source=project.source,orientation=project.orientation,quality=project.quality)
-        val indices=scenes.indices.filter{!retryMissing || (scenes[it].clip==null && (batch[it].isNullOrEmpty() || batchFailures.containsKey(it)))}
+        val indices=scenes.indices.filter{!retryMissing || (!StudioImagePolicy.selected(scenes[it]) && (batch[it].isNullOrEmpty() || batchFailures.containsKey(it)))}
         if(indices.isEmpty()){message="No unmatched or failed scene needs retry.";return}
         if(!retryMissing){batch.clear();batchFailures.clear()}
         active=-1;searchState=null;busy=true;message="";batchProgress=""
@@ -270,11 +271,12 @@ fun StudioScreen(workspace:StudioWorkspace,loader:ImageLoader,openPreview:(Previ
             OutlinedButton(enabled=!busy&&project.scenes.isNotEmpty(),onClick={exportText=StudioCodec.report(project);export.launch("storyboard.txt")}){Text("Export plan")}
         }
     }
+    OutlinedButton(enabled=!busy&&project.scenes.size<ScenePlanner.MAX_SCENES,onClick={save(project.copy(scenes=project.scenes+StudioScene("","",5)))},modifier=Modifier.fillMaxWidth()){Text("Add blank scene")}
     if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodySmall)
     if(busy){LinearProgressIndicator(Modifier.fillMaxWidth());TextButton(onClick={task?.cancel()}){Text("Cancel search")}}
     if(project.scenes.isNotEmpty()) {
         WorkspaceCard(compact=true) {
-            val selectedCount=project.scenes.count{it.clip!=null}
+            val selectedCount=project.scenes.count(StudioImagePolicy::selected)
             Text("$selectedCount/${project.scenes.size} selected · ~${project.scenes.sumOf{it.seconds}}s",style=MaterialTheme.typography.titleSmall)
             LinearProgressIndicator(progress={selectedCount.toFloat()/project.scenes.size},modifier=Modifier.fillMaxWidth())
             Text("Project filters · applies to all scene searches",style=MaterialTheme.typography.labelMedium)
@@ -292,7 +294,7 @@ fun StudioScreen(workspace:StudioWorkspace,loader:ImageLoader,openPreview:(Previ
                 if(batchTotal>0)LinearProgressIndicator(progress={batchDone.toFloat()/batchTotal},modifier=Modifier.fillMaxWidth())
                 Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
                     TextButton(enabled=!busy,onClick={
-                        val next=project.scenes.indices.firstOrNull{project.scenes[it].clip==null && !batch[it].isNullOrEmpty()}
+                        val next=project.scenes.indices.firstOrNull{!StudioImagePolicy.selected(project.scenes[it]) && !batch[it].isNullOrEmpty()}
                         if(next!=null){storyboard=false;expanded=next;active=-1;searchState=null}
                         else message="No unselected scene with review candidates."
                     }){Text("Review next")}
@@ -317,9 +319,15 @@ fun StudioScreen(workspace:StudioWorkspace,loader:ImageLoader,openPreview:(Previ
                     TextButton(onClick={if(storyboard){storyboard=false;expanded=index}else expanded=if(expanded==index)-1 else index}){Text(if(!storyboard&&expanded==index)"Collapse" else "Edit")}
                 }
                 if(storyboard || expanded!=index) {
-                    Text(scene.keyword+" · "+if(scene.clip!=null)"Selected" else "Not matched",style=MaterialTheme.typography.labelSmall)
+                    Text(scene.keyword+" · "+if(scene.image!=null)"Image selected" else if(scene.clip!=null)"Video selected" else "Not matched",style=MaterialTheme.typography.labelSmall)
                     batch[index]?.let{Text(if(it.isEmpty())"No eligible candidates · refine or load more" else "${it.size} review candidates",style=MaterialTheme.typography.labelSmall)}
                     batchFailures[index]?.let{Text(it,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)}
+                    scene.image?.let{image->
+                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                            StudioStillThumbnail(image,loader,Modifier.width(90.dp).aspectRatio(16f/9f))
+                            Text(image.title+" · "+scene.seconds+"s",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
+                        }
+                    }
                     if(storyboard)scene.clip?.let{clip->
                         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                             val provider=Provider.entries.firstOrNull{it.label==clip.provider}
@@ -356,6 +364,14 @@ fun StudioScreen(workspace:StudioWorkspace,loader:ImageLoader,openPreview:(Previ
                     Text("Selected: "+selected.title,style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis)
                     Text(selected.provider+" · "+selected.license,style=MaterialTheme.typography.labelSmall)
                     Row{TextButton(enabled=!busy,onClick={resolveSelected(index,false,true)}){Text("Trim range")};TextButton(enabled=!busy,onClick={update(index){it.copy(clip=null)}}){Text("Remove selection")}}
+                }
+                scene.image?.let{image->
+                    StudioStillThumbnail(image,loader,Modifier.fillMaxWidth().height(112.dp))
+                    Text("Image: "+image.title+" · "+scene.seconds+"s (1–30s)",style=MaterialTheme.typography.bodySmall)
+                    TextButton(enabled=!busy,onClick={update(index){it.copy(image=null)}}){Text("Remove image selection")}
+                }
+                StudioVaultPicker(enabled=!busy&&(workspace.activeId!=null||workspace.saved.size<50)){ref->
+                    update(index){it.copy(clip=null,image=ref,sourceStartMs=0,seconds=it.seconds.coerceIn(1,StudioImagePolicy.MAX_SECONDS))}
                 }
                 Button(enabled=!busy&&scene.keyword.isNotBlank(),onClick={search(index)}){Text("Find footage")}
                 if(active!=index)batch[index]?.let{candidates->

@@ -54,3 +54,6 @@ core/assets/StoredMedia, StoredMediaStore and MediaIngestionPolicy separate vers
 
 ## B060 reviewed source images
 CommonsImageResolver refreshes Openverse and exact Commons imageinfo, CommonsOriginalClient fetches only the verified original URL with bounded size, MIME and source SHA-1; normalized vault copy has independent SHA-256. StoredMedia v1 local records remain readable, v2 adds optional reviewed Commons provenance. No legacy project schema changes. Source review is not legal clearance.
+
+## B061 mixed Studio timeline
+StudioImageRef separates immutable local UUID/hash from video provider IDs. v1 video projects preserved; v2 image scenes include only bounded reference fields, no paths. Vault ownership checks serialized with project writes. RenderInputs resolves and hashes local images; Segment has exactly one video record or still record. Media3 still input uses explicit duration and frame rate; existing local/remote video inputs remain unchanged. Rendered preview is available without synthetic provider identity. Image timelines require muted source audio and no cross-dissolve; raw mixed playlist is deferred. Attribution comes from verified stored metadata.

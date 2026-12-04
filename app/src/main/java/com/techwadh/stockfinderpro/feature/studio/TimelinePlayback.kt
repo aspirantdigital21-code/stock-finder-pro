@@ -38,6 +38,7 @@ internal fun TimelinePlayback(project:StudioProject,startIndex:Int,selectedOnly:
         catch(e:CancellationException){throw e}
         catch(_:Exception){failure="Could not verify local source files."}
     }
+    if(StudioImagePolicy.hasImages(requested)){Text("Use the rendered combined preview for image scenes.",modifier=modifier);return}
     val resolved=plan
     if(failure!=null)Column(modifier){Text(failure!!,color=MaterialTheme.colorScheme.error)}
     else if(resolved==null)Column(modifier,verticalArrangement=Arrangement.Center){

@@ -35,7 +35,9 @@ class StudioWorkspace(context:Context) {
             runCatching{SavedStudio(id,StudioCodec.decode(prefs.getString(key,"").orEmpty()))}.getOrNull()
         }.sortedByDescending{prefs.getLong("time_"+it.id,0)}
     }
-    fun save(next:StudioProject) {
+    fun save(next:StudioProject):Unit = synchronized(VaultProjectOwnership.lock) {
+        require(next.scenes.all(StudioImagePolicy::valid))
+        if(StudioImagePolicy.hasImages(next)&&activeId==null&&saved.size>=50){message="Save a project slot before linking vault images.";return@synchronized}
         project=next
         if(activeId==null&&!hasContent(next))return
         val id=activeId ?: UUID.randomUUID().toString()
@@ -50,7 +52,7 @@ class StudioWorkspace(context:Context) {
         val draft=unsavedDraft()
         if(draft!=null&&items.size<ProjectBackup.MAX_PROJECTS)items+draft else items
     }
-    internal fun importCopies(projects:List<StudioProject>):Int {
+    internal fun importCopies(projects:List<StudioProject>):Int = synchronized(VaultProjectOwnership.lock) {
         require(projects.isNotEmpty()&&saved.size+projects.size<=ProjectBackup.MAX_PROJECTS){"Not enough project slots (50 maximum). Export or remove projects first."}
         val editor=prefs.edit()
         val now=System.currentTimeMillis()
@@ -61,11 +63,11 @@ class StudioWorkspace(context:Context) {
         }
         check(editor.commit()){"Could not save imported projects"}
         saved=copies.reversed()+saved
-        return copies.size
+        copies.size
     }
     fun fresh() { project=StudioProject();activeId=null;message="" }
     fun open(id:String) { saved.firstOrNull{it.id==id}?.let{project=it.project;activeId=id;message=""} }
-    fun duplicate() {
+    fun duplicate():Unit = synchronized(VaultProjectOwnership.lock) {
         if(!hasContent(project))return
         if(saved.size>=50){message="50-project limit reached.";return}
         val copy=project.copy(title=(project.title.ifBlank{"Untitled"}+" copy").take(100))
@@ -77,7 +79,7 @@ class StudioWorkspace(context:Context) {
         }
         activeId=id;project=copy;reload();message=""
     }
-    fun delete(id:String) {
+    fun delete(id:String):Unit = synchronized(VaultProjectOwnership.lock) {
         if(!prefs.edit().remove("saved_"+id).remove("time_"+id).commit()){message="Could not delete project.";return}
         if(activeId==id)fresh()
         reload()

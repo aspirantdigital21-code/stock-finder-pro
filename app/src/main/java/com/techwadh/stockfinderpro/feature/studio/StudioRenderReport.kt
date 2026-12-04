@@ -19,13 +19,24 @@ internal object StudioRenderReport {
                         if(renderedCueLengths.isNotEmpty())appendLine("Effective scene timing (ms): "+renderedCueLengths.joinToString(", "))
                         appendLine("Rendered sources:")
                         rendered.forEachIndexed{i,s->
-                            appendLine("Scene "+(i+1)+": "+s.record.title)
-                            appendLine("Source: "+s.record.source)
-                            appendLine("Creator: "+s.record.creator)
-                            appendLine("License: "+s.record.license+" "+s.record.licenseUrl)
-                            appendLine("Credit: "+s.record.credit)
-                            appendLine("Restrictions: "+s.record.restrictions)
-                            appendLine("Source edit: "+StudioTimeline.seconds(project.scenes[i].sourceStartMs)+"–"+StudioTimeline.seconds(project.scenes[i].sourceStartMs+project.scenes[i].seconds*1000L)+"s")
+                            val still=s.still
+                            if(still!=null){
+                                appendLine("Scene "+(i+1)+": "+still.title+" · still image")
+                                appendLine(still.provenance+" · "+still.rights)
+                                appendLine("Vault SHA-256: "+still.sha256)
+                                if(still.credit.isNotBlank())appendLine("Credit: "+still.credit)
+                                still.origin?.let{appendLine(it.attribution())}
+                                appendLine("Still duration: "+project.scenes[i].seconds+"s")
+                            }else{
+                                val record=checkNotNull(s.record)
+                                appendLine("Scene "+(i+1)+": "+record.title)
+                                appendLine("Source: "+record.source)
+                                appendLine("Creator: "+record.creator)
+                                appendLine("License: "+record.license+" "+record.licenseUrl)
+                                appendLine("Credit: "+record.credit)
+                                appendLine("Restrictions: "+record.restrictions)
+                                appendLine("Source edit: "+StudioTimeline.seconds(project.scenes[i].sourceStartMs)+"–"+StudioTimeline.seconds(project.scenes[i].sourceStartMs+project.scenes[i].seconds*1000L)+"s")
+                            }
                         }
                     }
     }

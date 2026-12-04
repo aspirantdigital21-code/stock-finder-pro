@@ -112,8 +112,17 @@ internal class StoredMediaStore(private val root:File){
         checkActive()
         count==record.bytes&&hex(digest)==record.sha256
     }
-    /** B059 has no project references. Future project integration must add ownership checks before deletion. */
-    fun remove(id:String):Boolean=synchronized(LOCK){
+    /** Resolve only a verified immutable asset matching the saved identity and digest. */
+    fun verifiedImage(id:String,sha256:String,checkActive:()->Unit={}):Pair<StoredMedia,File>?=synchronized(LOCK){
+        ensureRoot()
+        val f=folder(id)
+        val record=runCatching{read(f)}.getOrNull()?:return@synchronized null
+        if(record.sha256!=sha256||!verify(id,checkActive))return@synchronized null
+        record to media(f)
+    }
+    /** Caller must serialize project ownership checks with project writes. */
+    fun remove(id:String,isReferenced:()->Boolean={false}):Boolean=synchronized(LOCK){
+        if(isReferenced())return@synchronized false
         ensureRoot()
         val f=folder(id)
         if(!dir(f))return@synchronized false

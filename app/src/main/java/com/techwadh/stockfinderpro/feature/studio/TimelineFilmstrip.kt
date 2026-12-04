@@ -65,7 +65,8 @@ internal fun TimelineFilmstrip(entries:List<StudioTimeline.Entry>,selected:Int,e
                             if(selected==entry.index||dragging)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)){
                         Column(Modifier.fillMaxWidth()){
                             Box(Modifier.fillMaxWidth().height(62.dp).clickable(enabled=enabled){currentSelect(entry.index)},contentAlignment=Alignment.Center){
-                                TimelineThumbnail(entry.scene.clip,loader,Modifier.fillMaxSize())
+                                if(entry.scene.image!=null)StudioStillThumbnail(entry.scene.image,loader,Modifier.fillMaxSize())
+                                else TimelineThumbnail(entry.scene.clip,loader,Modifier.fillMaxSize())
                             }
                             Row(Modifier.fillMaxWidth().padding(horizontal=5.dp),verticalAlignment=Alignment.CenterVertically){
                                 Text(if(dragging)"→ "+(target+1) else "#"+(entry.index+1)+" · "+entry.scene.seconds+"s",Modifier.weight(1f),style=MaterialTheme.typography.labelSmall,maxLines=1)

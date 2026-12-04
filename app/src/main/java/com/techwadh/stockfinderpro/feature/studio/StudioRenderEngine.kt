@@ -37,6 +37,8 @@ internal fun editEffects(width:Int,height:Int,fill:Boolean,rotation:Int,mirror:B
 internal suspend fun renderMovie(context:Context,segments:List<RenderInputs.Segment>,output:File,
     width:Int,height:Int,fill:Boolean,mute:Boolean,videoBitrate:Int?=null,rotation:Int=0,mirror:Boolean=false,backgroundAudio:Uri?=null,narration:NarrationAsset?=null,mix:StudioAudioMix?=null,visual:VisualEffectSettings=VisualEffectSettings(),captions:CaptionRender?=null,exportSettings:ExportSettings?=null,onExportStats:(ExportStats)->Unit={},timelineLengths:List<Long>?=null,onValidatedProbe:(RenderInputs.Probe)->Unit={},progress:(Int?)->Unit) = withContext(Dispatchers.Main.immediate) {
     require(segments.isNotEmpty())
+    require(segments.all{(it.still!=null)!=(it.record!=null)}){"Invalid source type"}
+    require(segments.none{it.still!=null}||mute){"Mute original audio for image timelines"}
     require(rotation in listOf(0,90,180,270))
     require(mix!=null||(backgroundAudio==null&&narration==null)||mute){"Mute source audio to use replacement audio"}
     require(backgroundAudio==null||(narration==null&&mix==null)){"Choose one audio workflow"}
@@ -54,11 +56,16 @@ internal suspend fun renderMovie(context:Context,segments:List<RenderInputs.Segm
     fun processors(level:TrackLevel?,duration:Long):List<androidx.media3.common.audio.AudioProcessor> = if(level==null)emptyList() else listOf(TrackGainProcessor(level,headroom,duration))
     check(segments.all{it.file.isFile})
     val items=segments.map{s->
-        val media=MediaItem.Builder().setUri(Uri.fromFile(s.file)).setClippingConfiguration(
-            MediaItem.ClippingConfiguration.Builder().setStartPositionMs(s.startMs).setEndPositionMs(s.endMs).build()).build()
+        val media=if(s.still!=null)MediaItem.Builder().setUri(Uri.fromFile(s.file)).setMimeType("image/jpeg")
+            .setImageDurationMs(s.endMs-s.startMs).build()
+            else MediaItem.Builder().setUri(Uri.fromFile(s.file)).setClippingConfiguration(
+                MediaItem.ClippingConfiguration.Builder().setStartPositionMs(s.startMs).setEndPositionMs(s.endMs).build()).build()
         val effects=editEffects(width,height,fill,rotation,mirror,
             !s.prepared||s.probe.width!=width||s.probe.height!=height||mirror||rotation!=0)
-        EditedMediaItem.Builder(media).setRemoveAudio(mute).setEffects(Effects(if(mute||!s.probe.audio)emptyList() else processors(levels?.source,s.endMs-s.startMs),effects)).build()
+        EditedMediaItem.Builder(media).apply{
+            if(s.still!=null){setDurationUs((s.endMs-s.startMs)*1000L);setFrameRate(profile?.fps?.takeIf{it>0}?.coerceAtMost(30)?:30)}
+            else setRemoveAudio(mute)
+        }.setEffects(Effects(if(mute||!s.probe.audio)emptyList() else processors(levels?.source,s.endMs-s.startMs),effects)).build()
     }
     val videoSequence=EditedMediaItemSequence.Builder(items).build()
     val sequences=buildList {
