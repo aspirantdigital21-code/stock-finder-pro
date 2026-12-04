@@ -5,7 +5,6 @@ import kotlinx.coroutines.*
 import okhttp3.*
 import java.io.File
 import java.io.FileOutputStream
-import java.net.InetAddress
 import java.net.Proxy
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
@@ -16,18 +15,7 @@ import kotlin.coroutines.resumeWithException
 internal object CommonsOriginalClient{
     private val client=OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
         .retryOnConnectionFailure(false).proxy(Proxy.NO_PROXY)
-        .dns(Dns{host->
-            require(host=="upload.wikimedia.org")
-            Dns.SYSTEM.lookup(host).filter(::publicAddress).also{require(it.isNotEmpty())}
-        }).connectTimeout(12,TimeUnit.SECONDS).readTimeout(15,TimeUnit.SECONDS).callTimeout(60,TimeUnit.SECONDS).build()
-    private fun publicAddress(a:InetAddress):Boolean{
-        val b=a.address
-        // Initial route is deliberately IPv4-only, deny non-global ranges (including carrier NAT).
-        if(b.size!=4||a.isAnyLocalAddress||a.isLoopbackAddress||a.isLinkLocalAddress||a.isSiteLocalAddress||a.isMulticastAddress)return false
-        val x=b[0].toInt() and 255;val y=b[1].toInt() and 255
-        return x in 1..223&&x!=127&&!(x==100&&y in 64..127)&&!(x==192&&y in setOf(0,2))&&
-            !(x==198&&y in setOf(18,19,51))&&!(x==203&&y==0)
-    }
+        .dns(CommonsOriginalDns()).connectTimeout(12,TimeUnit.SECONDS).readTimeout(15,TimeUnit.SECONDS).callTimeout(60,TimeUnit.SECONDS).build()
     suspend fun fetch(candidate:CommonsImageCandidate,destination:File)=suspendCancellableCoroutine<Unit>{cont->
         require(CommonsImagePolicy.valid(candidate.origin))
         val route=MediaIngestionPolicy.route(AssetIdentity("WIKIMEDIA",candidate.origin.fileName),MediaKind.IMAGE,candidate.origin.originalUrl)

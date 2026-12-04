@@ -21,6 +21,26 @@ class CommonsImageImportTest{
         return JSONObject().put("query",JSONObject().put("pages",org.json.JSONArray().put(JSONObject().put("ns",6).put("title","File:"+name).put("imageinfo",org.json.JSONArray().put(info)))))
     }
     private fun info(o:JSONObject)=o.getJSONObject("query").getJSONArray("pages").getJSONObject(0).getJSONArray("imageinfo").getJSONObject(0)
+    @Test fun originalDnsFiltersAndFailsClosed(){
+        fun ip(value:String)=java.net.InetAddress.getByName(value)
+        val allowed=ip("185.15.58.240")
+        val rejected=listOf(ip("127.0.0.1"),ip("10.0.0.1"),ip("169.254.1.2"),ip("100.64.0.1"),ip("::1"))
+        var calls=0
+        val delegate=object:okhttp3.Dns{
+            override fun lookup(hostname:String):List<java.net.InetAddress>{
+                calls++
+                return rejected+allowed
+            }
+        }
+        val dns=CommonsOriginalDns(delegate)
+        assertEquals(listOf(allowed),dns.lookup("upload.wikimedia.org"))
+        try{dns.lookup("example.org");fail("Unexpected host resolved")}catch(_:java.net.UnknownHostException){}
+        assertEquals(1,calls)
+        val blocked=CommonsOriginalDns(object:okhttp3.Dns{
+            override fun lookup(hostname:String)=rejected
+        })
+        try{blocked.lookup("upload.wikimedia.org");fail("Non-public addresses accepted")}catch(_:java.net.UnknownHostException){}
+    }
     @Test fun exactSourceAndRoute(){
         val c=requireNotNull(CommonsImageResolver.parse(item,body(),1))
         assertEquals(name,c.origin.fileName)
