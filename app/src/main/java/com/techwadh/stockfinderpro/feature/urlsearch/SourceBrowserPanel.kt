@@ -127,6 +127,8 @@ internal fun SourceBrowserPanel(
         val next = downloadTasks.firstOrNull { it.state == DownloadTaskState.QUEUED }; if (next == null) { delay(300); continue }
 
         downloadTasks = downloadTasks.map {
+                SniffedDownloadForegroundService.clearCancelled(next.id)
+                SniffedDownloadForegroundService.updateOrStart(appContext, next.id, next.title, "Starting...", -1)
             if (it.id == next.id) it.copy(state = DownloadTaskState.RUNNING, statusText = "Starting...") else it
         }
         val parts = next.clipLabel.split("-")
@@ -142,6 +144,11 @@ internal fun SourceBrowserPanel(
                 clipEndMs = clipEnd
             ) { msg ->
                 downloadTasks = downloadTasks.map {
+                                    if (SniffedDownloadForegroundService.isCancelled(next.id)) {
+                                        throw IllegalStateException("Download cancelled")
+                                    }
+                                    val pct = Regex("(\\d{1,3})%").find(msg)?.groupValues?.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 100) ?: -1
+                                    SniffedDownloadForegroundService.updateOrStart(appContext, next.id, next.title, msg, pct)
                     if (it.id == next.id) it.copy(statusText = msg) else it
                 }
             }

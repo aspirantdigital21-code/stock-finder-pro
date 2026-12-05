@@ -526,7 +526,6 @@ internal fun SniffedMediaPlayerPanel(
                             enabled = validClip,
                             onClick = {
                                 onQueueClipDownload(media, markInMs!!, markOutMs!!)
-                                onClose()
                             },
                             modifier = Modifier.weight(1.3f)
                         ) { Text("Clip MP4") }
@@ -537,6 +536,147 @@ internal fun SniffedMediaPlayerPanel(
 
         if (message.isNotBlank()) {
             Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
+    }
+}
+
+internal class SniffedDownloadKeepAliveWorker(
+    appContext: android.content.Context,
+    workerParams: androidx.work.WorkerParameters
+) : androidx.work.Worker(appContext, workerParams) {
+    override fun doWork(): Result = Result.success()
+}
+
+internal class SniffedDownloadForegroundService : android.app.Service() {
+    private var currentTaskId: String = ""
+
+    override fun onBind(intent: android.content.Intent?): android.os.IBinder? = null
+
+    override fun onStartCommand(intent: android.content.Intent?, flags: Int, startId: Int): Int {
+        ensureChannel()
+        val action = intent?.action.orEmpty()
+        if (action == ACTION_CANCEL) {
+            val cancelId = intent?.getStringExtra(EXTRA_TASK_ID).orEmpty().ifBlank { currentTaskId }
+            if (cancelId.isNotBlank()) {
+                cancelledTaskIds.add(cancelId)
+            }
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        val taskId = intent?.getStringExtra(EXTRA_TASK_ID).orEmpty()
+        if (taskId.isNotBlank()) {
+            currentTaskId = taskId
+            cancelledTaskIds.remove(taskId)
+        }
+        val title = intent?.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { "Downloading media" }
+        val status = intent?.getStringExtra(EXTRA_STATUS).orEmpty().ifBlank { "Downloading..." }
+        val progress = intent?.getIntExtra(EXTRA_PROGRESS, -1) ?: -1
+
+        val notification = buildNotification(taskId.ifBlank { currentTaskId }, title, status, progress)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+        return START_STICKY
+    }
+
+    private fun buildNotification(taskId: String, title: String, status: String, progress: Int): android.app.Notification {
+        val cancelIntent = android.content.Intent(this, SniffedDownloadForegroundService::class.java).apply {
+            action = ACTION_CANCEL
+            putExtra(EXTRA_TASK_ID, taskId)
+        }
+        val cancelPendingIntent = android.app.PendingIntent.getService(
+            this,
+            NOTIFICATION_ID + 1,
+            cancelIntent,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val builder = androidx.core.app.NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle(title)
+            .setContentText(status)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Cancel", cancelPendingIntent)
+
+        if (progress in 0..100) {
+            builder.setProgress(100, progress, false)
+        } else {
+            builder.setProgress(0, 0, true)
+        }
+        return builder.build()
+    }
+
+    private fun ensureChannel() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            val mgr = getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            val channel = android.app.NotificationChannel(
+                CHANNEL_ID,
+                "Media Downloads",
+                android.app.NotificationManager.IMPORTANCE_LOW
+            )
+            mgr.createNotificationChannel(channel)
+        }
+    }
+
+    companion object {
+        private const val CHANNEL_ID = "sfp_sniffed_downloads_fg"
+        private const val NOTIFICATION_ID = 7901
+        private const val ACTION_CANCEL = "com.techwadh.stockfinderpro.action.CANCEL_SNIFFED_DOWNLOAD"
+        private const val EXTRA_TASK_ID = "extra_task_id"
+        private const val EXTRA_TITLE = "extra_title"
+        private const val EXTRA_STATUS = "extra_status"
+        private const val EXTRA_PROGRESS = "extra_progress"
+
+        @Volatile
+        private var cancelledTaskIds = mutableSetOf<String>()
+
+        fun isCancelled(taskId: String): Boolean = cancelledTaskIds.contains(taskId)
+
+        fun clearCancelled(taskId: String) {
+            cancelledTaskIds.remove(taskId)
+        }
+
+        fun updateOrStart(context: android.content.Context, taskId: String, title: String, status: String, progress: Int = -1) {
+            runCatching {
+                val workReq = androidx.work.OneTimeWorkRequestBuilder<SniffedDownloadKeepAliveWorker>().build()
+                androidx.work.WorkManager.getInstance(context.applicationContext)
+                    .enqueueUniqueWork("sniffed_dl_$taskId", androidx.work.ExistingWorkPolicy.REPLACE, workReq)
+            }
+            runCatching {
+                val intent = android.content.Intent(context.applicationContext, SniffedDownloadForegroundService::class.java).apply {
+                    putExtra(EXTRA_TASK_ID, taskId)
+                    putExtra(EXTRA_TITLE, title)
+                    putExtra(EXTRA_STATUS, status)
+                    putExtra(EXTRA_PROGRESS, progress)
+                }
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                    context.applicationContext.startForegroundService(intent)
+                } else {
+                    context.applicationContext.startService(intent)
+                }
+            }
+        }
+
+        fun stop(context: android.content.Context, taskId: String? = null) {
+            if (taskId != null) {
+                cancelledTaskIds.remove(taskId)
+                runCatching {
+                    androidx.work.WorkManager.getInstance(context.applicationContext).cancelUniqueWork("sniffed_dl_$taskId")
+                }
+            }
+            runCatching {
+                val stopIntent = android.content.Intent(context.applicationContext, SniffedDownloadForegroundService::class.java)
+                context.applicationContext.stopService(stopIntent)
+            }
         }
     }
 }
