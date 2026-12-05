@@ -34,6 +34,7 @@ internal fun UrlCreativeEditor(media:PreparedLocalMedia,onClose:()->Unit){
     var quality by remember{mutableStateOf(CompressionPolicy.Mode.BALANCED)}
     var speedPercent by remember{mutableIntStateOf(SpeedExportPolicy.NORMAL)}
     var approved by remember{mutableStateOf(false)}
+    var audioOpen by remember{mutableStateOf(false)}
     var section by remember{mutableIntStateOf(0)}
     var busy by remember{mutableStateOf(false)}
     var job by remember{mutableStateOf<Job?>(null)}
@@ -117,8 +118,13 @@ internal fun UrlCreativeEditor(media:PreparedLocalMedia,onClose:()->Unit){
             }
         }
     }
+    if(audioOpen){
+        AudioExtractionPanel(media,a,b,onClose={audioOpen=false})
+        return
+    }
     StudioPanel("URL creative editor",if(result!=null)"Discard / back" else "Back",onClose,!busy){
         Text(p.width.toString()+" × "+p.height+" · "+LocalEditPolicy.seconds(p.durationMs)+"s",style=MaterialTheme.typography.labelMedium)
+        if(result==null)OutlinedButton(enabled=editable&&p.audio,onClick={audioOpen=true},modifier=Modifier.fillMaxWidth()){Text("Extract original audio · M4A / MP3 copy")}
         if(result==null)EditorSections(listOf("Trim","Size","Rotate","Quality","Speed","Review"),section,!busy){section=it}
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
             if(result==null)when(section){

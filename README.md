@@ -1,7 +1,7 @@
 # StockFinder Pro
 TechWadh Media Tools — Native Android Creative Media Studio.
 
-**Status: B072 direct DASH VOD and browser analytics privacy, 0.72.0 (build 72).** This is a development preview of a native stock-footage client. Six tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
+**Status: B073 audio extraction, 0.73.0 (build 73).** This is a development preview of a native stock-footage client. Six tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
 
 ## Build
 JDK 17, Android SDK 35, build tools 35.0.0, Gradle 8.9. Run:
@@ -188,3 +188,6 @@ Search adds an inline WebView for eligible public pages, with normal source play
 
 ## B072 — DASH VOD and browser privacy
 Adds a narrow direct static MPD SegmentList playback/full MP4 export profile, optional analytics-only request blocking and explicit denial of third-party WebView cookies. No arbitrary runtime media sniffer, ad-stream filtering or credential transfer. See docs/B072_DASH_PRIVACY.md. Audio extraction and effects deferred.
+
+## B073 — audio extraction
+URL creative editor adds audio-only M4A/AAC range export and lossless full MP3 track copy when the verified local source already contains a single MP3 track. No general MP3 encoder or AAC/Opus-to-MP3 conversion. See docs/B073_AUDIO_EXTRACTION.md.
