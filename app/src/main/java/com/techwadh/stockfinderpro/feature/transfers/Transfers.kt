@@ -99,36 +99,81 @@ fun TransferScreen(catalog:MediaCatalog,modifier:Modifier=Modifier) {
     var pending by remember { mutableStateOf<File?>(null) }
     var filter by rememberSaveable { mutableStateOf("All") }
     val browserItems = com.techwadh.stockfinderpro.feature.urlsearch.BrowserTransferBridge.items
-    if (filter == "Browser") {
-        val grouped = browserItems.groupBy { it.sourceKey }
-        Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                listOf("All","Browser","Active","Completed","Failed / paused").forEach { tab ->
-                    FilterChip(selected = filter == tab, onClick = { filter = tab }, label = { Text(tab, style = MaterialTheme.typography.labelSmall) })
-                }
+    } else {
+        val visible=records.filter { r ->
+            val state=infoById[r.workId]?.state
+            val done=r.id in complete
+            (showHidden||r.id !in hidden||!done)&&when(filter){
+                "Active" -> !done&&state!=null&&!state.isFinished
+                "Completed" -> done
+                "Failed / paused" -> !done&&(state==null||state.isFinished)
+                else -> true
             }
-            if (grouped.isEmpty()) {
-                WorkspaceCard { Text("No browser videos or clips saved yet. Clip or download in Search Browser to group into a video folder.") }
-            } else {
-                grouped.forEach { (groupName, groupList) ->
-                    WorkspaceCard {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Video Folder: " + groupName, style = MaterialTheme.typography.titleSmall)
-                            groupList.forEach { item ->
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(size(item.bytes) + if (item.clipLabel.isNotBlank()) " · " + item.clipLabel else "", style = MaterialTheme.typography.bodySmall)
-                                    }
-                                    TextButton(onClick = { pending = item.file; mp4.launch(item.file.name) }) { Text("Save/Export") }
-                                }
-                            }
-                        }
+        }
+        LazyColumn(modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=20.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            item("transfer-header") { Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        Text("Downloads",style=MaterialTheme.typography.titleLarge)
+        Text("One clip per confirmation · Pexels originals stay in the private creative Library.",style=MaterialTheme.typography.bodySmall)
+        if(message.isNotBlank()) Text(message,color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.bodySmall)
+        if(!snapshot.ready) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if(snapshot.ready&&records.isEmpty()) WorkspaceCard {
+            Text("No transfers yet",style=MaterialTheme.typography.titleMedium)
+            Text("Search for footage and choose Download in clip details.")
+        }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+            listOf("All","Browser","Active","Completed","Failed / paused").forEach { option ->
+                FilterChip(selected=filter==option,onClick={filter=option},label={Text(option,style=MaterialTheme.typography.labelSmall)})
+            }
+        }
+        if(hidden.isNotEmpty())TextButton(onClick={showHidden=!showHidden}){Text(if(showHidden)"Hide archived history" else "Show hidden history ("+hidden.size+")")}
+        if(records.isNotEmpty()&&visible.isEmpty())Text("No transfers in this view.")
+            } }
+            items(visible,key={it.id},contentType={"transfer-clip"}) { r ->
+            val info=infoById[r.workId]
+            val done=r.id in complete
+            val active=info!=null && !info.state.isFinished && !done
+            val downloaded=info?.progress?.getLong("done",0) ?: 0L
+            val total=info?.progress?.getLong("total",0) ?: 0L
+            val speed=info?.progress?.getLong("speed",0) ?: 0L
+            WorkspaceCard(compact=true) {
+                Text(r.title,style=MaterialTheme.typography.titleSmall,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(r.provider.label+" · ${r.width}×${r.height} · "+r.extension,style=MaterialTheme.typography.bodySmall)
+                Text(when {
+                    done -> "Completed · integrity checked"
+                    info?.state==WorkInfo.State.RUNNING -> "Downloading"
+                    info?.state==WorkInfo.State.ENQUEUED -> "Queued / waiting for network"
+                    info?.state==WorkInfo.State.CANCELLED -> "Paused or cancelled"
+                    info?.state==WorkInfo.State.FAILED -> info.outputData.getString("message") ?: "Failed"
+                    else -> "Not active · retry available"
+                },style=MaterialTheme.typography.bodyMedium,color=if(done)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                if(active) {
+                    if(total>0) LinearProgressIndicator(progress={ (downloaded.toDouble()/total).toFloat().coerceIn(0f,1f) },modifier=Modifier.fillMaxWidth())
+                    else LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if(downloaded>0) Text(size(downloaded)+(if(total>0)" / "+size(total) else ""),style=MaterialTheme.typography.bodySmall)
+                    if(speed>0) Text("${speed/1024} KB/s"+if(total>downloaded) " · ~${(total-downloaded)/speed}s remaining" else "",style=MaterialTheme.typography.bodySmall)
+                    OutlinedButton(enabled=!busy,onClick={operate {withContext(Dispatchers.IO){store.cancel(r)};"Paused · retry to continue when supported"}}){Text("Pause / Cancel")}
+                } else if(done) {
+                    if(!PreviewPolicy.compatibleMime(r.mime)) Text("Original archive format · in-app playback not supported",style=MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    if(TransferPolicy.canExportOriginal(r.provider)) Button(enabled=!busy,onClick={
+                        pending=store.video(r);busy=true
+                        when(r.extension) { "mp4"->mp4.launch(r.filename); "webm"->webm.launch(r.filename); else->ogv.launch(r.filename) }
+                    }){Text("Export video")}
+                    OutlinedButton(enabled=!busy,onClick={pending=store.credits(r);busy=true;credits.launch(r.filename.substringBeforeLast('.')+"_credits.txt")}){Text("Export credits")}
+                    }
+                    if(r.provider==Provider.PEXELS)Text("Creative asset · open Library to edit. No original export.",style=MaterialTheme.typography.labelSmall)
+                    TextButton(enabled=!busy,onClick={
+                        hidden=if(r.id in hidden)hidden-r.id else hidden+r.id
+                        prefs.edit().putStringSet("hidden",hidden.toSet()).apply()
+                    }){Text(if(r.id in hidden)"Restore history" else "Hide history · keep file",style=MaterialTheme.typography.labelSmall)}
+                } else {
+                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                        Button(enabled=!busy,onClick={operate {withContext(Dispatchers.IO){store.retry(r)}}}){Text("Resume / Retry")}
+                        TextButton(enabled=!busy,onClick={discard=r}){Text("Discard",color=MaterialTheme.colorScheme.error)}
                     }
                 }
             }
-        }
-        return
+        } }
     }
     val prefs=remember(context.applicationContext){context.getSharedPreferences("transfer_visibility_v1",android.content.Context.MODE_PRIVATE)}
     var hidden by remember { mutableStateOf(prefs.getStringSet("hidden",emptySet()).orEmpty().toSet()) }

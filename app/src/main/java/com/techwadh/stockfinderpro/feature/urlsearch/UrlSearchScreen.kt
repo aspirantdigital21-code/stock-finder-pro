@@ -211,7 +211,7 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
                     check(nTotal==media.localBytes)
                 }}
             }
-                val outFile = target
+                val outFile = media.file
                 if (outFile.exists() && outFile.length() > 0L) {
                     val clipTag = media.range?.let { "${it.startMs}-${it.endMs}" }.orEmpty()
                     val itemId = media.video.id.ifBlank { outFile.nameWithoutExtension }
@@ -233,6 +233,13 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
                     while(true){ensureActive();val n=input.read(buffer);if(n<0)break;target.write(buffer,0,n);count+=n}
                     check(count==prepared.localBytes)
                 }}
+                val hlsFile = prepared.file
+                if (hlsFile.exists() && hlsFile.length() > 0L) {
+                    val clipTag = prepared.range?.let { "${it.startMs}-${it.endMs}" }.orEmpty()
+                    val streamUrl = prepared.plan.url.toString()
+                    val streamTitle = prepared.plan.url.host.ifBlank { "HLS Stream" }
+                    runCatching { BrowserTransferBridge.recordCompleted(context, streamUrl, streamTitle, streamUrl, clipTag, hlsFile) }
+                }
             }
             message="Converted MP4 saved."
         }
