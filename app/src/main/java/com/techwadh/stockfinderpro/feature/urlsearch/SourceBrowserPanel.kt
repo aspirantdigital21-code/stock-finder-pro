@@ -153,6 +153,7 @@ internal fun SourceBrowserPanel(
                 }
             }
         }.onSuccess { ready ->
+                                runCatching { BrowserTransferBridge.recordCompleted(appContext, next.id, next.title, next.media.referer.ifBlank { next.media.url }, next.clipLabel, ready.file) }
             downloadTasks = downloadTasks.map {
                 if (it.id == next.id) it.copy(
                     state = DownloadTaskState.COMPLETED,
