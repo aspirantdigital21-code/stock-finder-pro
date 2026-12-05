@@ -1,7 +1,7 @@
 # StockFinder Pro
 TechWadh Media Tools — Native Android Creative Media Studio.
 
-**Status: B064 authorized remote range trim, 0.64.0 (build 64).** This is a development preview of a native stock-footage client. Six tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
+**Status: B065 publisher-declared media handoff, 0.65.0 (build 65).** This is a development preview of a native stock-footage client. Six tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
 
 ## Build
 JDK 17, Android SDK 35, build tools 35.0.0, Gradle 8.9. Run:
@@ -164,3 +164,6 @@ Static HTML5 detection accepts bounded inert title/style text without interpreti
 
 ## B064 — remote range trim
 For eligible authorized direct progressive sources with confirmed byte-range support, Search adds a remote trim panel, native playback IN/OUT marks, bounded selected MP4 export, save selected clip and creative editor. No automatic full-file fallback, no embedded-player extraction, no new platform or ads bypass. See docs/B064_REMOTE_RANGE.md.
+
+## B065
+Search adds opt-in publisher media manifest discovery for dynamic pages, using existing native playback, full-file download, remote trim and editing for declared eligible MP4/WebM. This is not a runtime request sniffer; sites without the explicit handoff are not newly supported. See docs/B065_PUBLISHER_HANDOFF.md.

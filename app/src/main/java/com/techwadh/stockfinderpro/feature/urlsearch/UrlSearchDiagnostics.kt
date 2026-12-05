@@ -12,7 +12,8 @@ internal enum class UrlIssue(val message:String){
     PAGE_LIMIT("Page exceeds the supported 512 KiB limit."),
     PAGE_TYPE("Source is not a supported HTML page or direct MP4/WebM file."),
     MARKUP("Page markup is unsupported or incomplete."),
-    PLAYER("Page uses active or embedded player content. Use its official player."),
+    PLAYER("Embedded or active player has no supported publisher handoff. Use its official player."),
+    PUBLISHER_MANIFEST("Publisher media handoff is invalid or unavailable."),
     MEDIA_ROUTE("No eligible same-origin MP4/WebM source. External, tokenized or streaming URLs are unsupported."),
     NO_VIDEO("No static HTML5 video found on this page."),
     MEDIA_TYPE("Source media MIME does not match a supported video."),
@@ -21,7 +22,7 @@ internal enum class UrlIssue(val message:String){
 }
 internal class UrlSearchFailure(val issue:UrlIssue):java.io.IOException(issue.message)
 internal data class UrlDiscovery(val candidates:List<HttpUrl>,val issue:UrlIssue?)
-internal data class UrlResolution(val videos:List<UrlVideo>,val issue:UrlIssue?,val rejected:Int=0)
+internal data class UrlResolution(val videos:List<UrlVideo>,val issue:UrlIssue?,val rejected:Int=0,val publisher:Boolean=false)
 internal object UrlSearchDiagnostics{
     fun http(status:Int):UrlIssue?=when{
         status in 300..399->UrlIssue.REDIRECT

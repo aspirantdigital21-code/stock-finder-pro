@@ -79,10 +79,10 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier){
         videos=emptyList();selected=null
         run("Checking source…"){
             clearCopy()
-            val found=withTimeout(145_000L){UrlVideoNetwork.resolve(raw.trim())}
+            val found=withTimeout(165_000L){UrlVideoNetwork.resolve(raw.trim())}
             videos=found.videos;selected=videos.firstOrNull()
             message=if(videos.isEmpty())(found.issue?:UrlIssue.NO_VIDEO).message
-            else videos.size.toString()+" supported video link(s) · choose a video to play"+
+            else (if(found.publisher)"Publisher-declared media · " else "")+videos.size.toString()+" supported video link(s) · choose a video to play"+
                 (if(found.rejected>0)" · "+found.rejected+" unavailable: "+(found.issue?:UrlIssue.NETWORK).message else "")
         }
     }
@@ -211,7 +211,7 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier){
                 Text("I own this video or have permission to access, download and edit it directly without a required embedded player.",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
             }
             Button(enabled=!busy&&authorized&&UrlVideoPolicy.url(raw.trim())!=null,onClick={find()},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Find video")}
-            Text("Direct MP4 / WebM · static HTML5 pages with title/CSS · up to 256 MiB",style=MaterialTheme.typography.labelSmall)
+            Text("Direct MP4 / WebM · static HTML5 · publisher media handoff · up to 256 MiB",style=MaterialTheme.typography.labelSmall)
             if(raw.isNotBlank()&&UrlVideoPolicy.url(raw.trim())==null)Text("Use public HTTPS without query tokens, credentials or restricted platform links.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
             if(busy){LinearProgressIndicator(Modifier.fillMaxWidth());TextButton(onClick={job?.cancel()}){Text("Cancel")}}
             if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodySmall)
@@ -231,6 +231,7 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier){
             WorkspaceCard{
                 Text(if(copy?.range!=null)"Selected clip preview" else "Native video player",style=MaterialTheme.typography.titleMedium)
                 Text(active.media.host+" · "+active.extension.uppercase(Locale.ROOT)+" · "+mib(active.bytes),style=MaterialTheme.typography.labelMedium)
+                if(active.publisher)Text("Publisher-declared direct playback / download / edit",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
                 if(playerOpen){
                     UrlVideoPlayer(active,copy?.file,Modifier.fillMaxWidth().height(240.dp),localMime=copy?.localMime?:active.mime)
                     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){

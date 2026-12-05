@@ -24,3 +24,5 @@ Implemented in development source: dedicated Search destination, authorized publ
 B063 adds inert title/style markup compatibility and fixed URL failure diagnostics; existing Search tools unchanged. No complex player extraction or broader host policy.
 
 B064: Search remote trim, Set IN/OUT, strict range response and duration validation, read budget, selected MP4 save and existing creative editor on prepared clip. Device/live validation pending. No new source extraction compatibility, HLS/DASH, Shizuku, Accessibility or bypass integration.
+
+B065: optional publisher-declared manifest for dynamic pages, explicit direct media permission fields and candidate validation. Existing playback/download/range/edit tools reused. No general browser resource interception. CI/device evidence pending.

@@ -66,3 +66,6 @@ UrlSearchDiagnostics defines fixed safe issue codes and resolution results. UrlV
 
 ## B064 URL range preparation
 UrlRemoteRangePolicy validates duration and HTTP range responses; UrlRemoteRangeEngine reuses pinned Media3 ExoPlayerAssetLoader/Transformer with the exact URL client and bounded response-body reads. UrlVideo records range support from the existing 0-0 probe. PreparedUrlVideo distinguishes selected output metadata and digest from original bytes/format; source attribution retains requested interval and export read count. Player provides seek-based IN/OUT marks. No provider identity fabrication, no full-file fallback, no change to source discovery policy. Temporary output is independently probed and hashed before being shown. Existing download and editor retained.
+
+## B065 publisher handoff
+PublisherMediaManifest validates a single same-origin manifest endpoint advertised by the page response, bounded JSON, exact page binding, explicit per-video direct play/download/edit flags, unique same-origin progressive URLs and matching MIME. UrlVideoNetwork probes each candidate through existing public HTTPS DNS/MIME/size checks. UI labels publisher declarations, not independently verified rights. No WebView script execution or interception, cookies, external hosts, DRM, ad bypass, or new permissions.

@@ -27,7 +27,7 @@ internal class UrlPublicDns(private val host:String,private val delegate:Dns=Dns
     }
 }
 internal object UrlVideoNetwork{
-    private const val AGENT="StockFinderPro/0.64.0 (Android; contact: Aspirantdigital21@gmail.com)"
+    private const val AGENT="StockFinderPro/0.65.0 (Android; contact: Aspirantdigital21@gmail.com)"
     private fun base(host:String)=OkHttpClient.Builder().dns(UrlPublicDns(host)).proxy(Proxy.NO_PROXY)
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
         .connectTimeout(10,TimeUnit.SECONDS).readTimeout(15,TimeUnit.SECONDS)
@@ -48,28 +48,52 @@ internal object UrlVideoNetwork{
             }
         })
     }
+    private data class PageDiscovery(val manifest:HttpUrl?,val html:String?)
+    private fun boundedText(r:Response,limit:Long,issue:UrlIssue,active:()->Boolean):String {
+        val body=r.body?:throw UrlSearchFailure(issue)
+        UrlSearchDiagnostics.require(body.contentLength()<=limit,issue)
+        val buffer=Buffer()
+        while(true){
+            check(active())
+            val n=body.source().read(buffer,minOf(8192L,limit+1-buffer.size))
+            if(n<0)break
+            UrlSearchDiagnostics.require(buffer.size<=limit,issue)
+        }
+        return buffer.readUtf8()
+    }
     suspend fun resolve(raw:String):UrlResolution{
         val page=UrlVideoPolicy.url(raw)?:throw UrlSearchFailure(UrlIssue.URL)
         val direct=UrlVideoPolicy.mime(page)
+        var publisher=false
         val discovery=if(direct!=null)UrlDiscovery(listOf(page),null) else {
-            val html=read(request(page).header("Accept","text/html").build(),20){r,active->
+            val response=read(request(page).header("Accept","text/html").build(),20){r,active->
                 UrlSearchDiagnostics.requireHttp(r.code)
                 UrlSearchDiagnostics.require(r.code==200&&mime(r)=="text/html",UrlIssue.PAGE_TYPE)
                 UrlSearchDiagnostics.require(identity(r),UrlIssue.ENCODING)
-                val body=r.body?:throw UrlSearchFailure(UrlIssue.PAGE_TYPE)
-                UrlSearchDiagnostics.require(body.contentLength()<=UrlVideoPolicy.MAX_HTML,UrlIssue.PAGE_LIMIT)
-                val buffer=Buffer()
-                while(true){
-                    check(active())
-                    val n=body.source().read(buffer,minOf(8192L,UrlVideoPolicy.MAX_HTML+1-buffer.size))
-                    if(n<0)break
-                    UrlSearchDiagnostics.require(buffer.size<=UrlVideoPolicy.MAX_HTML,UrlIssue.PAGE_LIMIT)
-                }
-                buffer.readUtf8()
+                val declaration=r.headers.values(PublisherMediaManifest.HEADER)
+                if(declaration.isNotEmpty()){
+                    val endpoint=PublisherMediaManifest.endpoint(page,declaration)
+                        ?:throw UrlSearchFailure(UrlIssue.PUBLISHER_MANIFEST)
+                    PageDiscovery(endpoint,null)
+                }else PageDiscovery(null,boundedText(r,UrlVideoPolicy.MAX_HTML,UrlIssue.PAGE_LIMIT,active))
             }
-            withContext(Dispatchers.Default){UrlVideoPolicy.inspect(page,html)}
+            val endpoint=response.manifest
+            if(endpoint!=null){
+                publisher=true
+                val rawManifest=read(request(endpoint).header("Accept","application/json").build(),20){r,active->
+                    UrlSearchDiagnostics.requireHttp(r.code)
+                    UrlSearchDiagnostics.require(r.code==200&&mime(r)=="application/json"&&identity(r),UrlIssue.PUBLISHER_MANIFEST)
+                    boundedText(r,PublisherMediaManifest.MAX_BYTES,UrlIssue.PUBLISHER_MANIFEST,active)
+                }
+                val candidates=withContext(Dispatchers.Default){
+                    try{PublisherMediaManifest.parse(page,rawManifest)}
+                    catch(e:CancellationException){throw e}
+                    catch(_:Exception){throw UrlSearchFailure(UrlIssue.PUBLISHER_MANIFEST)}
+                }
+                UrlDiscovery(candidates,null)
+            }else withContext(Dispatchers.Default){UrlVideoPolicy.inspect(page,requireNotNull(response.html))}
         }
-        if(discovery.candidates.isEmpty())return UrlResolution(emptyList(),discovery.issue)
+        if(discovery.candidates.isEmpty())return UrlResolution(emptyList(),discovery.issue,publisher=publisher)
         val results=mutableListOf<UrlVideo>()
         var firstIssue:UrlIssue?=null
         var rejected=0
@@ -85,11 +109,11 @@ internal object UrlVideoNetwork{
                         ?:throw UrlSearchFailure(UrlIssue.MEDIA_SIZE)
                     total to (r.code==206)
                 }
-                results+=UrlVideo(page,u,expected,probe.first,probe.second)
+                results+=UrlVideo(page,u,expected,probe.first,probe.second,publisher)
             }catch(e:CancellationException){throw e}
             catch(e:Exception){rejected++;if(firstIssue==null)firstIssue=(e as? UrlSearchFailure)?.issue?:UrlIssue.NETWORK}
         }
-        return UrlResolution(results,firstIssue,rejected)
+        return UrlResolution(results,firstIssue,rejected,publisher)
     }
     /** Player requests only the selected exact URL; count every response read, including seeks. */
     fun playbackClient(video:UrlVideo,readBytes:AtomicLong=AtomicLong(0),remoteTrim:Boolean=false):OkHttpClient{
