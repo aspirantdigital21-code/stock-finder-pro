@@ -4,21 +4,31 @@ import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.net.Uri
 import android.net.http.SslError
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.*
+import android.widget.FrameLayout
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -36,6 +46,9 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
+private const val DESKTOP_UA =
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 internal fun SourceBrowserPanel(
@@ -45,34 +58,51 @@ internal fun SourceBrowserPanel(
 ) {
     val context = LocalContext.current
     val appContext = context.applicationContext
+    val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
 
-    var address by remember(page) { mutableStateOf(page.toString()) }
+    var searchEngine by remember { mutableStateOf(WebSearchEngine.BRAVE) }
+    var addressInput by remember(page) { mutableStateOf(page.toString()) }
+    var currentUrl by remember(page) { mutableStateOf(page.toString()) }
     var status by remember(page) { mutableStateOf("") }
     var loading by remember(page) { mutableStateOf(true) }
     var canBack by remember(page) { mutableStateOf(false) }
     var dead by remember(page) { mutableStateOf(false) }
 
     var adShield by remember(page) { mutableStateOf(true) }
+    var desktopMode by remember(page) { mutableStateOf(false) }
     val filterEnabled = remember(page) { AtomicBoolean(true) }
     val blocked = remember(page) { AtomicInteger(0) }
     var blockedCount by remember(page) { mutableIntStateOf(0) }
+    var customBlockInput by remember { mutableStateOf("") }
 
     val detectedMap = remember(page) { ConcurrentHashMap<String, SniffedMedia>() }
+    val subtitleMap = remember(page) { ConcurrentHashMap<String, SniffedSubtitle>() }
     var detectedList by remember(page) { mutableStateOf<List<SniffedMedia>>(emptyList()) }
+    var subtitleList by remember(page) { mutableStateOf<List<SniffedSubtitle>>(emptyList()) }
+
     var showDetectedSheet by remember(page) { mutableStateOf(false) }
+    var showDownloadsSheet by remember(page) { mutableStateOf(false) }
+    var showSettingsSheet by remember(page) { mutableStateOf(false) }
+    var showHomeSheet by remember(page) { mutableStateOf(false) }
+
+    var variantParent by remember(page) { mutableStateOf<SniffedMedia?>(null) }
+    var variantsLoading by remember(page) { mutableStateOf(false) }
+    var variantOptions by remember(page) { mutableStateOf<List<HlsVariant>>(emptyList()) }
 
     var activePlayerMedia by remember(page) { mutableStateOf<SniffedMedia?>(null) }
-    var downloading by remember(page) { mutableStateOf(false) }
-    var downloadStatus by remember(page) { mutableStateOf("") }
-    var preparedMedia by remember(page) { mutableStateOf<PreparedSniffedMedia?>(null) }
-    var openEditor by remember(page) { mutableStateOf(false) }
-    var openAudio by remember(page) { mutableStateOf(false) }
+    var customWebFullscreenView by remember(page) { mutableStateOf<View?>(null) }
+    var customWebFullscreenCallback by remember(page) { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
+
+    var downloadTasks by remember(page) { mutableStateOf<List<SniffedDownloadTask>>(emptyList()) }
+    var pendingSaveMedia by remember(page) { mutableStateOf<PreparedSniffedMedia?>(null) }
+    var editingMedia by remember(page) { mutableStateOf<PreparedSniffedMedia?>(null) }
+    var audioMedia by remember(page) { mutableStateOf<PreparedSniffedMedia?>(null) }
 
     val sessionFolder = remember(page) { File(appContext.cacheDir, "sniffed_${UUID.randomUUID()}") }
     val saveSafLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/mp4")) { uri ->
-        val ready = preparedMedia
+        val ready = pendingSaveMedia
         if (uri != null && ready != null) {
             scope.launch {
                 runCatching {
@@ -81,37 +111,86 @@ internal fun SourceBrowserPanel(
                             ready.file.inputStream().use { it.copyTo(out) }
                         } ?: error("Unable to open destination file.")
                     }
-                    downloadStatus = "Saved MP4 to device."
+                    status = "Saved MP4 to device."
                 }.onFailure {
-                    downloadStatus = "Save failed: ${it.message}"
+                    status = "Save failed: ${it.message}"
                 }
             }
         }
+    }
+
+    // Background Download Queue Worker
+    LaunchedEffect(downloadTasks.map { it.id to it.state }) {
+        val running = downloadTasks.any { it.state == DownloadTaskState.RUNNING }
+        if (running) return@LaunchedEffect
+        val next = downloadTasks.firstOrNull { it.state == DownloadTaskState.QUEUED } ?: return@LaunchedEffect
+
+        downloadTasks = downloadTasks.map {
+            if (it.id == next.id) it.copy(state = DownloadTaskState.RUNNING, statusText = "Starting...") else it
+        }
+        val parts = next.clipLabel.split("-")
+        val clipStart = parts.getOrNull(0)?.toLongOrNull()
+        val clipEnd = parts.getOrNull(1)?.toLongOrNull()
+
+        runCatching {
+            SniffedMediaDownloader.downloadToLocalMp4(
+                appContext,
+                next.media,
+                sessionFolder,
+                clipStartMs = clipStart,
+                clipEndMs = clipEnd
+            ) { msg ->
+                downloadTasks = downloadTasks.map {
+                    if (it.id == next.id) it.copy(statusText = msg) else it
+                }
+            }
+        }.onSuccess { ready ->
+            downloadTasks = downloadTasks.map {
+                if (it.id == next.id) it.copy(
+                    state = DownloadTaskState.COMPLETED,
+                    statusText = "Ready (${ready.localBytes / (1024 * 1024)} MB)",
+                    result = ready
+                ) else it
+            }
+        }.onFailure { err ->
+            downloadTasks = downloadTasks.map {
+                if (it.id == next.id) it.copy(
+                    state = DownloadTaskState.FAILED,
+                    statusText = err.message ?: "Download failed"
+                ) else it
+            }
+        }
+    }
+
+    fun enqueueDownload(media: SniffedMedia, clipStartMs: Long? = null, clipEndMs: Long? = null) {
+        val clipTag = if (clipStartMs != null && clipEndMs != null) "$clipStartMs-$clipEndMs" else ""
+        val titleSuffix = if (clipTag.isNotBlank()) " (Clip ${(clipEndMs!! - clipStartMs!!) / 1000}s)" else ""
+        val task = SniffedDownloadTask(
+            id = UUID.randomUUID().toString(),
+            media = media,
+            title = "${media.kind.label} · ${media.displayName}$titleSuffix",
+            clipLabel = clipTag
+        )
+        downloadTasks = downloadTasks + task
+        status = "Added to Downloads queue."
     }
 
     LaunchedEffect(page) {
         while (true) {
             delay(400)
             blockedCount = blocked.get()
-            val latest = detectedMap.values.toList()
-            if (latest.size != detectedList.size) {
-                detectedList = latest
-            }
+            val latestMedia = detectedMap.values.toList()
+            if (latestMedia.size != detectedList.size) detectedList = latestMedia
+            val latestSubs = subtitleMap.values.toList()
+            if (latestSubs.size != subtitleList.size) subtitleList = latestSubs
         }
     }
 
     DisposableEffect(sessionFolder) {
-        onDispose {
-            runCatching { sessionFolder.deleteRecursively() }
-        }
+        onDispose { runCatching { sessionFolder.deleteRecursively() } }
     }
 
-    fun recordMedia(
-        mediaUrl: String,
-        kind: SniffedMediaKind,
-        refererUrl: String,
-        ua: String
-    ) {
+    fun recordMedia(mediaUrl: String, kind: SniffedMediaKind, refererUrl: String, ua: String) {
         val cleanUrl = mediaUrl.trim()
         if (cleanUrl.isBlank() || detectedMap.containsKey(cleanUrl)) return
         val originStr = runCatching {
@@ -131,7 +210,8 @@ internal fun SourceBrowserPanel(
 
     val view = remember(page) {
         WebView(context).apply {
-            val defaultUa = settings.userAgentString.orEmpty()
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            val mobileUa = settings.userAgentString.orEmpty()
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
@@ -139,7 +219,7 @@ internal fun SourceBrowserPanel(
                 allowContentAccess = false
                 mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                 javaScriptCanOpenWindowsAutomatically = false
-                setSupportMultipleWindows(true)
+                setSupportMultipleWindows(false)
                 mediaPlaybackRequiresUserGesture = false
                 safeBrowsingEnabled = true
             }
@@ -147,14 +227,17 @@ internal fun SourceBrowserPanel(
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
 
             webChromeClient = object : WebChromeClient() {
-                override fun onCreateWindow(
-                    view: WebView?,
-                    isDialog: Boolean,
-                    isUserGesture: Boolean,
-                    resultMsg: android.os.Message?
-                ): Boolean {
-                    blocked.incrementAndGet()
-                    return false
+                override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                    if (view != null) {
+                        customWebFullscreenView = view
+                        customWebFullscreenCallback = callback
+                    }
+                }
+
+                override fun onHideCustomView() {
+                    customWebFullscreenView = null
+                    customWebFullscreenCallback?.onCustomViewHidden()
+                    customWebFullscreenCallback = null
                 }
 
                 override fun onPermissionRequest(request: PermissionRequest) {
@@ -184,7 +267,7 @@ internal fun SourceBrowserPanel(
                     request: WebResourceRequest
                 ): WebResourceResponse? {
                     val reqUrl = request.url?.toString().orEmpty()
-                    val currentHost = runCatching { Uri.parse(address).host }.getOrNull() ?: page.host
+                    val currentHost = runCatching { Uri.parse(currentUrl).host }.getOrNull() ?: page.host
 
                     if (filterEnabled.get() &&
                         RuntimeAdBlocker.shouldBlock(currentHost, reqUrl, request.isForMainFrame)
@@ -198,9 +281,12 @@ internal fun SourceBrowserPanel(
                         val dest = request.requestHeaders["Sec-Fetch-Dest"]
                         val kind = RuntimeMediaSniffer.classify(reqUrl, accept, dest)
                         if (kind != null) {
-                            val ref = request.requestHeaders["Referer"] ?: address
-                            val ua = request.requestHeaders["User-Agent"] ?: defaultUa
+                            val ref = request.requestHeaders["Referer"] ?: currentUrl
+                            val ua = request.requestHeaders["User-Agent"] ?: (if (desktopMode) DESKTOP_UA else mobileUa)
                             recordMedia(reqUrl, kind, ref, ua)
+                        } else {
+                            val sub = RuntimeMediaSniffer.classifySubtitle(reqUrl)
+                            if (sub != null) subtitleMap[reqUrl] = sub
                         }
                     }
                     return null
@@ -215,10 +301,9 @@ internal fun SourceBrowserPanel(
                         blocked.incrementAndGet()
                         return true
                     }
-                    if (!request.isForMainFrame) return false
                     val targetUrl = request.url?.toString().orEmpty()
                     val targetHost = request.url?.host.orEmpty()
-                    if (filterEnabled.get() && RuntimeAdBlocker.shouldBlock(page.host, targetUrl, false)) {
+                    if (filterEnabled.get() && RuntimeAdBlocker.shouldBlock(page.host, targetUrl, request.isForMainFrame)) {
                         blocked.incrementAndGet()
                         status = "Blocked ad redirect ($targetHost)."
                         return true
@@ -228,14 +313,22 @@ internal fun SourceBrowserPanel(
 
                 override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                     loading = true
-                    address = url
+                    if (url != currentUrl) {
+                        detectedMap.clear()
+                        subtitleMap.clear()
+                        detectedList = emptyList()
+                        subtitleList = emptyList()
+                    }
+                    currentUrl = url
+                    addressInput = url
                     status = ""
                 }
 
                 override fun onPageFinished(view: WebView, url: String) {
                     loading = false
                     canBack = view.canGoBack()
-                    address = url
+                    currentUrl = url
+                    addressInput = url
                     val scanJs = """
                         (function(){
                           var found=[];
@@ -246,6 +339,7 @@ internal fun SourceBrowserPanel(
                           return JSON.stringify(found);
                         })();
                     """.trimIndent()
+                    val activeUa = if (desktopMode) DESKTOP_UA else mobileUa
                     view.evaluateJavascript(scanJs) { rawJson ->
                         runCatching {
                             val decoded = org.json.JSONTokener(rawJson).nextValue() as? String ?: return@runCatching
@@ -253,7 +347,7 @@ internal fun SourceBrowserPanel(
                             for (i in 0 until arr.length()) {
                                 val u = arr.optString(i)
                                 val kind = RuntimeMediaSniffer.classify(u) ?: SniffedMediaKind.VIDEO
-                                recordMedia(u, kind, url, defaultUa)
+                                recordMedia(u, kind, url, activeUa)
                             }
                         }
                     }
@@ -295,10 +389,18 @@ internal fun SourceBrowserPanel(
 
             setDownloadListener { url, userAgent, _, mimeType, _ ->
                 val kind = RuntimeMediaSniffer.classify(url, mimeType, "video") ?: SniffedMediaKind.MP4
-                recordMedia(url, kind, address, userAgent.orEmpty())
+                recordMedia(url, kind, currentUrl, userAgent.orEmpty())
                 showDetectedSheet = true
             }
         }
+    }
+
+    fun navigateTo(inputText: String) {
+        if (dead) return
+        focus.clearFocus()
+        val target = RuntimeMediaSniffer.resolveOmniboxUrl(inputText, searchEngine)
+        addressInput = target
+        view.loadUrl(target)
     }
 
     DisposableEffect(view, lifecycle) {
@@ -322,65 +424,89 @@ internal fun SourceBrowserPanel(
         }
     }
 
-    val readyToEdit = preparedMedia
-    if (openEditor && readyToEdit != null) {
-        UrlCreativeEditor(readyToEdit, onClose = { openEditor = false })
+    val fsView = customWebFullscreenView
+    if (fsView != null) {
+        Dialog(
+            onDismissRequest = {
+                customWebFullscreenView = null
+                customWebFullscreenCallback?.onCustomViewHidden()
+                customWebFullscreenCallback = null
+            },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            AndroidView(
+                factory = { ctx ->
+                    FrameLayout(ctx).apply {
+                        (fsView.parent as? ViewGroup)?.removeView(fsView)
+                        addView(fsView)
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    }
+
+    val editTarget = editingMedia
+    if (editTarget != null) {
+        UrlCreativeEditor(editTarget, onClose = { editingMedia = null })
         return
     }
-    if (openAudio && readyToEdit != null) {
-        AudioExtractionPanel(readyToEdit, null, null, onClose = { openAudio = false })
+    val audioTarget = audioMedia
+    if (audioTarget != null) {
+        AudioExtractionPanel(audioTarget, null, null, onClose = { audioMedia = null })
         return
     }
     val playTarget = activePlayerMedia
     if (playTarget != null) {
-        SniffedMediaPlayerPanel(playTarget, onClose = { activePlayerMedia = null })
+        SniffedMediaPlayerPanel(
+            media = playTarget,
+            subtitles = subtitleList,
+            onQueueClipDownload = { m, startMs, endMs -> enqueueDownload(m, startMs, endMs) },
+            onClose = { activePlayerMedia = null }
+        )
         return
     }
 
-    StudioPanel("In-app browser", "Close", onClose) {
-        Text(
-            address,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.labelMedium
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedButton(
-                enabled = !dead && canBack,
-                onClick = { view.goBack() },
+    StudioPanel("Web Video Browser", "Close", onClose) {
+        // Omnibox Search / URL Bar
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedTextField(
+                value = addressInput,
+                onValueChange = { addressInput = it },
+                singleLine = true,
+                label = { Text("Search (${searchEngine.label}) or URL") },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = { navigateTo(addressInput) }),
                 modifier = Modifier.weight(1f)
-            ) { Text("Back") }
-            OutlinedButton(
-                enabled = !dead,
-                onClick = { view.reload() },
-                modifier = Modifier.weight(1f)
-            ) { Text("Reload") }
+            )
             Button(
-                onClick = { showDetectedSheet = !showDetectedSheet },
-                modifier = Modifier.weight(1.3f)
-            ) {
-                Text("Videos (${detectedList.size})")
-            }
+                enabled = !dead,
+                onClick = { navigateTo(addressInput) },
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) { Text("Go") }
         }
 
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Ad & tracker shield", style = MaterialTheme.typography.labelMedium)
-                Text(
-                    "$blockedCount ads/trackers blocked",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        // Action Bar: Back, Reload, Home, Videos, Downloads, Settings
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            OutlinedButton(enabled = !dead && canBack, onClick = { view.goBack() }) { Text("Back") }
+            OutlinedButton(enabled = !dead, onClick = { view.reload() }) { Text("Reload") }
+            OutlinedButton(enabled = !dead, onClick = { showHomeSheet = true }) { Text("Home") }
+            Button(onClick = { showDetectedSheet = true }) {
+                Text("Videos (${detectedList.size})")
             }
-            Switch(
-                checked = adShield,
-                onCheckedChange = {
-                    adShield = it
-                    filterEnabled.set(it)
-                    if (!dead) view.reload()
-                },
-                enabled = !dead
-            )
+            OutlinedButton(onClick = { showDownloadsSheet = true }) {
+                val activeCount = downloadTasks.count { it.state == DownloadTaskState.RUNNING || it.state == DownloadTaskState.QUEUED }
+                val label = if (activeCount > 0) "Downloads ($activeCount active)" else "Downloads (${downloadTasks.size})"
+                Text(label)
+            }
+            OutlinedButton(onClick = { showSettingsSheet = true }) {
+                Text(if (adShield) "Shield ON ($blockedCount)" else "Settings")
+            }
         }
 
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -399,56 +525,29 @@ internal fun SourceBrowserPanel(
         if (status.isNotBlank()) {
             Text(status, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        if (downloadStatus.isNotBlank()) {
-            Text(downloadStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-        }
-
-        if (readyToEdit != null) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Button(
-                    onClick = { saveSafLauncher.launch("video_${System.currentTimeMillis()}.mp4") },
-                    modifier = Modifier.weight(1f)
-                ) { Text("Save MP4") }
-                OutlinedButton(
-                    onClick = { openEditor = true },
-                    modifier = Modifier.weight(1f)
-                ) { Text("Edit / Effects") }
-                OutlinedButton(
-                    onClick = { openAudio = true },
-                    modifier = Modifier.weight(1f)
-                ) { Text("Audio") }
-            }
-        }
     }
 
+    // 1. Detected Videos Sheet
     if (showDetectedSheet) {
         AlertDialog(
             onDismissRequest = { showDetectedSheet = false },
             title = { Text("Detected videos (${detectedList.size})") },
             text = {
                 if (detectedList.isEmpty()) {
-                    Text("No video stream captured yet. Play the video inside the webpage so the sniffer can detect it.")
+                    Text("No video stream detected on this page yet. Tap Play inside the webpage to trigger detection.")
                 } else {
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 320.dp),
+                            .heightIn(max = 340.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(detectedList, key = { it.url }) { item ->
                             Card(Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(
-                                        "${item.kind.label} · ${item.displayHost}",
-                                        style = MaterialTheme.typography.labelLarge
-                                    )
-                                    Text(
-                                        item.displayName,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("${item.kind.label} · ${item.displayHost}", style = MaterialTheme.typography.labelLarge)
+                                    Text(item.displayName, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Button(
                                             onClick = {
                                                 showDetectedSheet = false
@@ -457,29 +556,28 @@ internal fun SourceBrowserPanel(
                                             modifier = Modifier.weight(1f)
                                         ) { Text("Play Ad-Free") }
                                         OutlinedButton(
-                                            enabled = !downloading,
                                             onClick = {
                                                 showDetectedSheet = false
-                                                downloading = true
-                                                downloadStatus = "Starting download..."
-                                                scope.launch {
-                                                    runCatching {
-                                                        SniffedMediaDownloader.downloadToLocalMp4(
-                                                            appContext,
-                                                            item,
-                                                            sessionFolder
-                                                        ) { msg -> downloadStatus = msg }
-                                                    }.onSuccess { result ->
-                                                        preparedMedia = result
-                                                        downloadStatus = "Ready! Tap Save MP4, Edit / Effects, or Audio below."
-                                                    }.onFailure { err ->
-                                                        downloadStatus = "Failed: ${err.message}"
-                                                    }
-                                                    downloading = false
-                                                }
+                                                enqueueDownload(item)
+                                                showDownloadsSheet = true
                                             },
                                             modifier = Modifier.weight(1f)
                                         ) { Text("Download MP4") }
+                                    }
+                                    if (item.kind == SniffedMediaKind.HLS) {
+                                        TextButton(
+                                            onClick = {
+                                                variantParent = item
+                                                variantOptions = emptyList()
+                                                variantsLoading = true
+                                                scope.launch {
+                                                    variantOptions = runCatching {
+                                                        SniffedMediaDownloader.fetchHlsVariants(item)
+                                                    }.getOrDefault(emptyList())
+                                                    variantsLoading = false
+                                                }
+                                            }
+                                        ) { Text("Select HLS Quality (1080p/720p/480p)") }
                                     }
                                 }
                             }
@@ -487,9 +585,224 @@ internal fun SourceBrowserPanel(
                     }
                 }
             },
-            confirmButton = {
-                TextButton(onClick = { showDetectedSheet = false }) { Text("Close") }
-            }
+            confirmButton = { TextButton(onClick = { showDetectedSheet = false }) { Text("Close") } }
+        )
+    }
+
+    // 2. HLS Quality Selector Dialog
+    val hlsParent = variantParent
+    if (hlsParent != null) {
+        AlertDialog(
+            onDismissRequest = { variantParent = null },
+            title = { Text("HLS Stream Qualities") },
+            text = {
+                if (variantsLoading) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CircularProgressIndicator(Modifier.size(20.dp))
+                        Text("Loading qualities...")
+                    }
+                } else if (variantOptions.isEmpty()) {
+                    Text("Single quality stream (use Play Ad-Free or Download MP4 directly).")
+                } else {
+                    LazyColumn(Modifier.heightIn(max = 260.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(variantOptions, key = { it.url }) { v ->
+                            val variantMedia = hlsParent.copy(url = v.url, qualityLabel = v.label)
+                            Card(Modifier.fillMaxWidth()) {
+                                Row(
+                                    Modifier.padding(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(v.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                                    TextButton(onClick = {
+                                        variantParent = null
+                                        showDetectedSheet = false
+                                        activePlayerMedia = variantMedia
+                                    }) { Text("Play") }
+                                    OutlinedButton(onClick = {
+                                        variantParent = null
+                                        showDetectedSheet = false
+                                        enqueueDownload(variantMedia)
+                                        showDownloadsSheet = true
+                                    }) { Text("DL") }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { variantParent = null }) { Text("Close") } }
+        )
+    }
+
+    // 3. Downloads Queue & Editor/Save Dialog
+    if (showDownloadsSheet) {
+        AlertDialog(
+            onDismissRequest = { showDownloadsSheet = false },
+            title = { Text("Downloads (${downloadTasks.size})") },
+            text = {
+                if (downloadTasks.isEmpty()) {
+                    Text("No downloads yet. Open Videos (N) or use Live Trim inside the player to queue MP4 downloads.")
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 340.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(downloadTasks.reversed(), key = { it.id }) { task ->
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(task.title, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(task.statusText, style = MaterialTheme.typography.bodySmall)
+                                    if (task.state == DownloadTaskState.RUNNING) {
+                                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                                    }
+                                    val ready = task.result
+                                    if (task.state == DownloadTaskState.COMPLETED && ready != null) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Button(
+                                                onClick = {
+                                                    pendingSaveMedia = ready
+                                                    saveSafLauncher.launch("video_${System.currentTimeMillis()}.mp4")
+                                                },
+                                                modifier = Modifier.weight(1f)
+                                            ) { Text("Save") }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    showDownloadsSheet = false
+                                                    editingMedia = ready
+                                                },
+                                                modifier = Modifier.weight(1f)
+                                            ) { Text("Edit") }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    showDownloadsSheet = false
+                                                    audioMedia = ready
+                                                },
+                                                modifier = Modifier.weight(1f)
+                                            ) { Text("Audio") }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showDownloadsSheet = false }) { Text("Close") } }
+        )
+    }
+
+    // 4. Browser Settings Dialog (Search Engine, Ad Shield, Custom Host Block, Desktop Mode, Clear Session)
+    if (showSettingsSheet) {
+        AlertDialog(
+            onDismissRequest = { showSettingsSheet = false },
+            title = { Text("Browser & Player Settings") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Default Search Engine", style = MaterialTheme.typography.labelLarge)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        WebSearchEngine.entries.forEach { eng ->
+                            FilterChip(
+                                selected = searchEngine == eng,
+                                onClick = { searchEngine = eng },
+                                label = { Text(eng.label) }
+                            )
+                        }
+                    }
+
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Ad & tracker shield", style = MaterialTheme.typography.labelLarge)
+                            Text("$blockedCount blocked · ${RuntimeAdBlocker.customHostCount()} custom hosts", style = MaterialTheme.typography.labelSmall)
+                        }
+                        Switch(
+                            checked = adShield,
+                            onCheckedChange = {
+                                adShield = it
+                                filterEnabled.set(it)
+                                if (!dead) view.reload()
+                            }
+                        )
+                    }
+
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Desktop Mode", style = MaterialTheme.typography.labelLarge)
+                            Text("Request desktop video players", style = MaterialTheme.typography.labelSmall)
+                        }
+                        Switch(
+                            checked = desktopMode,
+                            onCheckedChange = {
+                                desktopMode = it
+                                if (!dead) {
+                                    view.settings.userAgentString = if (it) DESKTOP_UA else null
+                                    view.reload()
+                                }
+                            }
+                        )
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(
+                            value = customBlockInput,
+                            onValueChange = { customBlockInput = it },
+                            singleLine = true,
+                            label = { Text("Block ad host (e.g. ads.site.com)") },
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(onClick = {
+                            if (customBlockInput.isNotBlank()) {
+                                RuntimeAdBlocker.addCustomHost(customBlockInput)
+                                customBlockInput = ""
+                                status = "Custom ad host blocked."
+                            }
+                        }) { Text("Add") }
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            if (!dead) {
+                                view.clearCache(true)
+                                view.clearHistory()
+                            }
+                            CookieManager.getInstance().removeAllCookies(null)
+                            detectedMap.clear()
+                            subtitleMap.clear()
+                            detectedList = emptyList()
+                            subtitleList = emptyList()
+                            status = "Browser cache, cookies & session cleared."
+                            showSettingsSheet = false
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Clear Cache & Session") }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSettingsSheet = false }) { Text("Done") } }
+        )
+    }
+
+    // 5. Home Shortcuts Dialog
+    if (showHomeSheet) {
+        AlertDialog(
+            onDismissRequest = { showHomeSheet = false },
+            title = { Text("Quick Launch") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WebSearchEngine.entries.forEach { eng ->
+                        OutlinedButton(
+                            onClick = {
+                                showHomeSheet = false
+                                searchEngine = eng
+                                navigateTo(eng.homeUrl)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Open ${eng.label} Search") }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showHomeSheet = false }) { Text("Close") } }
         )
     }
 }

@@ -1,8 +1,14 @@
 package com.techwadh.stockfinderpro.feature.urlsearch
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
+import android.media.AudioManager
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -11,9 +17,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -27,6 +36,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.DefaultDecoderFactory
+import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.ExoPlayerAssetLoader
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
@@ -43,6 +53,7 @@ import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 internal data class PreparedSniffedMedia(
@@ -56,6 +67,18 @@ internal data class PreparedSniffedMedia(
     override fun credits(): String =
         "Source page: ${source.referer}\nDetected media: ${source.url}\nType: ${source.kind.label}\nLocal SHA-256: $sha256"
 }
+
+internal enum class DownloadTaskState { QUEUED, RUNNING, COMPLETED, FAILED }
+
+internal data class SniffedDownloadTask(
+    val id: String,
+    val media: SniffedMedia,
+    val title: String,
+    val clipLabel: String = "",
+    val state: DownloadTaskState = DownloadTaskState.QUEUED,
+    val statusText: String = "Queued...",
+    val result: PreparedSniffedMedia? = null
+)
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal object SniffedMediaDownloader {
@@ -76,25 +99,41 @@ internal object SniffedMediaDownloader {
             }
             .build()
 
+    suspend fun fetchHlsVariants(media: SniffedMedia): List<HlsVariant> = withContext(Dispatchers.IO) {
+        if (media.kind != SniffedMediaKind.HLS) return@withContext emptyList()
+        val client = buildClient(media)
+        val body = client.newCall(Request.Builder().url(media.url).get().build()).execute().use { resp ->
+            if (!resp.isSuccessful) return@withContext emptyList()
+            resp.body?.string().orEmpty()
+        }
+        if (RuntimeMediaSniffer.isDrmManifest(body)) return@withContext emptyList()
+        RuntimeMediaSniffer.parseHlsMasterVariants(media.url, body)
+    }
+
     suspend fun downloadToLocalMp4(
         context: Context,
         media: SniffedMedia,
         folder: File,
+        clipStartMs: Long? = null,
+        clipEndMs: Long? = null,
         onProgress: (String) -> Unit
     ): PreparedSniffedMedia {
         folder.mkdirs()
         val client = buildClient(media)
+        val isClipped = clipStartMs != null && clipEndMs != null && clipEndMs > clipStartMs
 
-        if (media.kind == SniffedMediaKind.HLS || media.kind == SniffedMediaKind.DASH) {
-            onProgress("Checking stream manifest...")
-            val manifestBody = withContext(Dispatchers.IO) {
-                client.newCall(Request.Builder().url(media.url).get().build()).execute().use { resp ->
-                    if (!resp.isSuccessful) error("Stream unavailable (HTTP ${resp.code})")
-                    resp.body?.string().orEmpty()
+        if (media.kind == SniffedMediaKind.HLS || media.kind == SniffedMediaKind.DASH || isClipped) {
+            if (media.kind == SniffedMediaKind.HLS || media.kind == SniffedMediaKind.DASH) {
+                onProgress("Checking stream manifest...")
+                val manifestBody = withContext(Dispatchers.IO) {
+                    client.newCall(Request.Builder().url(media.url).get().build()).execute().use { resp ->
+                        if (!resp.isSuccessful) error("Stream unavailable (HTTP ${resp.code})")
+                        resp.body?.string().orEmpty()
+                    }
                 }
-            }
-            if (RuntimeMediaSniffer.isDrmManifest(manifestBody)) {
-                error("DRM-protected stream skipped (DRM bypass is disabled).")
+                if (RuntimeMediaSniffer.isDrmManifest(manifestBody)) {
+                    error("DRM-protected stream skipped (DRM bypass is disabled).")
+                }
             }
 
             val output = File(folder, "sniffed_${System.currentTimeMillis()}.mp4")
@@ -106,10 +145,18 @@ internal object SniffedMediaDownloader {
                     Clock.DEFAULT,
                     factory
                 )
-                val item = MediaItem.Builder()
+                val itemBuilder = MediaItem.Builder()
                     .setUri(media.url)
                     .setMimeType(media.kind.mimeType)
-                    .build()
+                if (isClipped) {
+                    itemBuilder.setClippingConfiguration(
+                        MediaItem.ClippingConfiguration.Builder()
+                            .setStartPositionMs(clipStartMs!!)
+                            .setEndPositionMs(clipEndMs!!)
+                            .build()
+                    )
+                }
+                val item = itemBuilder.build()
                 val done = CompletableDeferred<Unit>()
                 val transformer = Transformer.Builder(context)
                     .setAssetLoaderFactory(loader)
@@ -126,7 +173,7 @@ internal object SniffedMediaDownloader {
                             exportException: ExportException
                         ) {
                             done.completeExceptionally(
-                                IllegalStateException("Stream export failed (${exportException.errorCodeName})")
+                                IllegalStateException("Export failed (${exportException.errorCodeName})")
                             )
                         }
                     })
@@ -134,7 +181,7 @@ internal object SniffedMediaDownloader {
 
                 var completed = false
                 try {
-                    transformer.start(EditedMediaItemCompat.wrap(item), output.absolutePath)
+                    transformer.start(EditedMediaItem.Builder(item).build(), output.absolutePath)
                     val holder = ProgressHolder()
                     withTimeout(600_000L) {
                         while (!done.isCompleted) {
@@ -143,7 +190,8 @@ internal object SniffedMediaDownloader {
                             } else {
                                 "${output.length() / (1024 * 1024)} MB"
                             }
-                            onProgress("Converting ${media.kind.label} to MP4 · $pct")
+                            val label = if (isClipped) "Trimming clip to MP4" else "Converting ${media.kind.label} to MP4"
+                            onProgress("$label · $pct")
                             delay(300)
                         }
                         done.await()
@@ -205,30 +253,71 @@ internal object SniffedMediaDownloader {
         }
 }
 
-@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-private object EditedMediaItemCompat {
-    fun wrap(item: MediaItem) = androidx.media3.transformer.EditedMediaItem.Builder(item).build()
+private fun Context.findActivity(): Activity? {
+    var ctx = this
+    while (ctx is ContextWrapper) {
+        if (ctx is Activity) return ctx
+        ctx = ctx.baseContext
+    }
+    return null
+}
+
+private fun formatMs(ms: Long): String {
+    val totalSec = (ms / 1000L).coerceAtLeast(0L)
+    val h = totalSec / 3600
+    val m = (totalSec % 3600) / 60
+    val s = totalSec % 60
+    return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s)
+    else String.format(Locale.US, "%02d:%02d", m, s)
 }
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 internal fun SniffedMediaPlayerPanel(
     media: SniffedMedia,
+    subtitles: List<SniffedSubtitle> = emptyList(),
+    onQueueClipDownload: ((SniffedMedia, Long, Long) -> Unit)? = null,
     onClose: () -> Unit
 ) {
-    val context = LocalContext.current.applicationContext
+    val context = LocalContext.current
+    val appContext = context.applicationContext
+    val activity = remember(context) { context.findActivity() }
+    val audioManager = remember(appContext) { appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+
     val client = remember(media) { SniffedMediaDownloader.buildClient(media) }
     val player = remember(media) {
-        ExoPlayer.Builder(context)
+        ExoPlayer.Builder(appContext)
             .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(client)))
             .build()
     }
+
     var message by remember(player) { mutableStateOf("") }
     var loading by remember(player) { mutableStateOf(true) }
     var speed by remember(player) { mutableFloatStateOf(1f) }
+    var fullscreen by remember(player) { mutableStateOf(false) }
+    var gestureBanner by remember(player) { mutableStateOf("") }
+    var subEnabled by remember(player) { mutableStateOf(subtitles.isNotEmpty()) }
 
-    DisposableEffect(player, lifecycle) {
+    var markInMs by remember(player) { mutableStateOf<Long?>(null) }
+    var markOutMs by remember(player) { mutableStateOf<Long?>(null) }
+
+    LaunchedEffect(gestureBanner) {
+        if (gestureBanner.isNotBlank()) {
+            delay(1100)
+            gestureBanner = ""
+        }
+    }
+
+    LaunchedEffect(fullscreen) {
+        activity?.requestedOrientation = if (fullscreen) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+
+    DisposableEffect(player, lifecycle, subEnabled) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 loading = false
@@ -244,33 +333,80 @@ internal fun SniffedMediaPlayerPanel(
         }
         player.addListener(listener)
         lifecycle.addObserver(observer)
-        player.setMediaItem(
-            MediaItem.Builder()
-                .setUri(Uri.parse(media.url))
-                .setMimeType(media.kind.mimeType)
-                .build()
-        )
+
+        val currentPos = player.currentPosition.coerceAtLeast(0L)
+        val builder = MediaItem.Builder()
+            .setUri(Uri.parse(media.url))
+            .setMimeType(media.kind.mimeType)
+        if (subEnabled && subtitles.isNotEmpty()) {
+            val subConfigs = subtitles.map { s ->
+                MediaItem.SubtitleConfiguration.Builder(Uri.parse(s.url))
+                    .setMimeType(s.mimeType)
+                    .setLabel(s.label)
+                    .setSelectionFlags(androidx.media3.common.C.SELECTION_FLAG_DEFAULT)
+                    .build()
+            }
+            builder.setSubtitleConfigurations(subConfigs)
+        }
+        player.setMediaItem(builder.build())
+        if (currentPos > 0L) player.seekTo(currentPos)
         player.prepare()
         player.playWhenReady = true
+
         onDispose {
             lifecycle.removeObserver(observer)
             player.removeListener(listener)
+        }
+    }
+
+    DisposableEffect(player) {
+        onDispose {
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             player.release()
             client.dispatcher.cancelAll()
         }
     }
 
-    StudioPanel("Ad-free player (${media.kind.label})", "Close", onClose) {
-        Text(
-            media.displayHost,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+    @Composable
+    fun VideoSurface(surfaceModifier: Modifier) {
         Box(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
+            surfaceModifier
                 .background(Color.Black)
+                .pointerInput(player) {
+                    detectTapGestures(
+                        onDoubleTap = { offset ->
+                            val isLeft = offset.x < size.width / 2f
+                            val delta = if (isLeft) -10_000L else 10_000L
+                            val target = (player.currentPosition + delta).coerceAtLeast(0L)
+                            player.seekTo(target)
+                            gestureBanner = if (isLeft) "-10s" else "+10s"
+                        }
+                    )
+                }
+                .pointerInput(player) {
+                    detectVerticalDragGestures { change, dragAmount ->
+                        change.consume()
+                        val isLeft = change.position.x < size.width / 2f
+                        if (isLeft) {
+                            val win = activity?.window ?: return@detectVerticalDragGestures
+                            val lp = win.attributes
+                            val cur = if (lp.screenBrightness < 0f) 0.5f else lp.screenBrightness
+                            val next = (cur - dragAmount / 600f).coerceIn(0.05f, 1f)
+                            lp.screenBrightness = next
+                            win.attributes = lp
+                            gestureBanner = "Brightness ${(next * 100).toInt()}%"
+                        } else {
+                            val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                            val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                            val step = if (dragAmount < -18f) 1 else if (dragAmount > 18f) -1 else 0
+                            if (step != 0) {
+                                val nextVol = (curVol + step).coerceIn(0, maxVol)
+                                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, nextVol, 0)
+                                gestureBanner = "Volume ${(nextVol * 100) / maxVol}%"
+                            }
+                        }
+                    }
+                }
         ) {
             AndroidView(
                 factory = { ctx ->
@@ -279,19 +415,77 @@ internal fun SniffedMediaPlayerPanel(
                         useController = true
                     }
                 },
+                update = { it.player = player },
                 modifier = Modifier.fillMaxSize()
             )
             if (loading) {
                 CircularProgressIndicator(Modifier.align(Alignment.Center))
             }
+            if (gestureBanner.isNotBlank()) {
+                Surface(
+                    color = Color.Black.copy(alpha = 0.7f),
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 14.dp)
+                ) {
+                    Text(
+                        gestureBanner,
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+            }
+            OutlinedButton(
+                onClick = { fullscreen = !fullscreen },
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = Color.Black.copy(alpha = 0.55f),
+                    contentColor = Color.White
+                ),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp)
+            ) {
+                Text(if (fullscreen) "Exit Full" else "Fullscreen", style = MaterialTheme.typography.labelSmall)
+            }
         }
+    }
+
+    if (fullscreen) {
+        Dialog(
+            onDismissRequest = { fullscreen = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            VideoSurface(Modifier.fillMaxSize())
+        }
+    }
+
+    StudioPanel("Ad-free player (${media.kind.label})", "Close", onClose) {
+        Text(
+            "${media.displayHost} · Double-tap L/R ±10s · Swipe L/R Brightness/Vol",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        if (!fullscreen) {
+            VideoSurface(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            )
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
+
+        // Speed & Subtitle controls
         Row(
             Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            listOf(0.5f, 1f, 1.5f, 2f).forEach { s ->
+            listOf(0.5f, 1f, 1.25f, 1.5f, 2f).forEach { s ->
                 FilterChip(
                     selected = speed == s,
                     onClick = {
@@ -301,7 +495,46 @@ internal fun SniffedMediaPlayerPanel(
                     label = { Text("${s}x") }
                 )
             }
+            if (subtitles.isNotEmpty()) {
+                FilterChip(
+                    selected = subEnabled,
+                    onClick = { subEnabled = !subEnabled },
+                    label = { Text("CC (${subtitles.size})") }
+                )
+            }
         }
+
+        // Live Stream Trim controls (Set IN / Set OUT / Download Clip)
+        if (onQueueClipDownload != null) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val inStr = markInMs?.let { formatMs(it) } ?: "--:--"
+                    val outStr = markOutMs?.let { formatMs(it) } ?: "--:--"
+                    val validClip = markInMs != null && markOutMs != null && markOutMs!! > markInMs!!
+                    val lenStr = if (validClip) " · ${(markOutMs!! - markInMs!!) / 1000}s clip" else ""
+                    Text("Live Stream Trim: IN $inStr · OUT $outStr$lenStr", style = MaterialTheme.typography.labelMedium)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(
+                            onClick = { markInMs = player.currentPosition.coerceAtLeast(0L) },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Set IN") }
+                        OutlinedButton(
+                            onClick = { markOutMs = player.currentPosition.coerceAtLeast(0L) },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Set OUT") }
+                        Button(
+                            enabled = validClip,
+                            onClick = {
+                                onQueueClipDownload(media, markInMs!!, markOutMs!!)
+                                onClose()
+                            },
+                            modifier = Modifier.weight(1.3f)
+                        ) { Text("Clip MP4") }
+                    }
+                }
+            }
+        }
+
         if (message.isNotBlank()) {
             Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }

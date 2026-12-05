@@ -32,7 +32,16 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
     val scope=rememberCoroutineScope()
     val folder=remember{File(context.cacheDir,"local_edit_"+UUID.randomUUID())}
     var raw by remember{mutableStateOf(initialLink.orEmpty())}
-    LaunchedEffect(Unit){if(initialLink!=null)onLinkConsumed()}
+    LaunchedEffect(initialLink){
+        if(!initialLink.isNullOrBlank()){
+            val resolved=RuntimeMediaSniffer.resolveOmniboxUrl(initialLink,WebSearchEngine.BRAVE)
+            okhttp3.HttpUrl.Companion.run{
+                val u=resolved.toHttpUrlOrNull()
+                if(u!=null)browserPage=u
+            }
+            onLinkConsumed()
+        }
+    }
     var authorized by remember{mutableStateOf(false)}
     var converterOpen by remember{mutableStateOf(false)}
     var browserPage by remember{mutableStateOf<okhttp3.HttpUrl?>(null)}
@@ -309,7 +318,7 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
             Text("Paste or share an authorized public page or direct video link.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(raw,{v->
                 raw=v.take(2048);authorized=false;runtimeDeclaration=null;videos=emptyList();selected=null;hls=null;dashPlan=null;playerOpen=false
-            },enabled=!busy,modifier=Modifier.fillMaxWidth(),label={Text("HTTPS video or page URL")},maxLines=3,
+            },enabled=!busy,modifier=Modifier.fillMaxWidth(),label={Text("Search web or enter video/page URL")},maxLines=3,
                 keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Uri),
                 trailingIcon={TextButton(enabled=!busy,onClick={
                     val cb=context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -321,14 +330,12 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
                 Text("I own this video or have permission to access, download and edit it directly without a required embedded player.",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
             }
             Button(enabled=!busy&&authorized&&UrlVideoPolicy.url(raw.trim())!=null,onClick={find()},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Find video")}
-            OutlinedButton(enabled=!busy&&UrlVideoPolicy.url(raw.trim())!=null,onClick={
-                val page=UrlVideoPolicy.url(raw.trim())?:return@OutlinedButton
+            OutlinedButton(enabled=!busy,onClick={
+                val resolved=RuntimeMediaSniffer.resolveOmniboxUrl(raw,WebSearchEngine.BRAVE)
+                val page=with(okhttp3.HttpUrl.Companion){resolved.toHttpUrlOrNull()}?:return@OutlinedButton
                 focus.clearFocus();playerOpen=false;expanded=false;resetRange()
-                run("Checking public source…"){
-                    withContext(Dispatchers.IO){UrlPublicDns(page.host).lookup(page.host)}
-                    browserPage=page;message=""
-                }
-            },modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Open in-app browser")}
+                browserPage=page;message=""
+            },modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Open Web Search / Browser")}
             Text("Play a public webpage in the source browser. Check publisher media after the page loads to use explicitly declared native tools.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             if(runtimeDeclaration!=null)Text("Runtime publisher declaration available",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
             Text("Direct MP4 / WebM · HLS / DASH VOD · publisher handoff",style=MaterialTheme.typography.labelSmall)

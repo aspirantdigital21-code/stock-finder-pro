@@ -3,6 +3,15 @@ package com.techwadh.stockfinderpro.feature.urlsearch
 import android.net.Uri
 import androidx.media3.common.MimeTypes
 import java.util.Locale
+import java.util.concurrent.CopyOnWriteArraySet
+
+internal enum class WebSearchEngine(val label: String, val homeUrl: String, private val searchPrefix: String) {
+    BRAVE("Brave", "https://search.brave.com", "https://search.brave.com/search?q="),
+    GOOGLE("Google", "https://www.google.com", "https://www.google.com/search?q="),
+    DUCKDUCKGO("DuckDuckGo", "https://duckduckgo.com", "https://duckduckgo.com/?q=");
+
+    fun searchUrl(query: String): String = searchPrefix + Uri.encode(query)
+}
 
 internal enum class SniffedMediaKind(val label: String, val mimeType: String, val extension: String) {
     MP4("MP4", MimeTypes.VIDEO_MP4, "mp4"),
@@ -18,22 +27,38 @@ internal data class SniffedMedia(
     val referer: String,
     val userAgent: String,
     val cookies: String,
-    val origin: String
+    val origin: String,
+    val qualityLabel: String = ""
 ) {
     val displayHost: String
         get() = runCatching { Uri.parse(url).host.orEmpty() }.getOrDefault("")
     val displayName: String
         get() {
             val path = runCatching { Uri.parse(url).lastPathSegment.orEmpty() }.getOrDefault("")
-            return if (path.isNotBlank()) path.take(42) else displayHost
+            val base = if (path.isNotBlank()) path.take(42) else displayHost
+            return if (qualityLabel.isNotBlank()) "$qualityLabel · $base" else base
         }
 }
+
+internal data class SniffedSubtitle(
+    val url: String,
+    val mimeType: String,
+    val label: String
+)
+
+internal data class HlsVariant(
+    val label: String,
+    val url: String,
+    val bandwidth: Long
+)
 
 /**
  * Personal-use network ad, VAST/VMAP, popunder, and tracker blocker for the in-app browser.
  * Kept separate from BrowserPrivacyPolicy so existing unit tests remain untouched.
  */
 internal object RuntimeAdBlocker {
+    private val customHosts = CopyOnWriteArraySet<String>()
+
     private val blockedDomains = setOf(
         "doubleclick.net", "googlesyndication.com", "googleadservices.com", "googletagservices.com",
         "adservice.google.com", "imasdk.googleapis.com", "pagead2.googlesyndication.com",
@@ -58,21 +83,36 @@ internal object RuntimeAdBlocker {
         "prebid", "popunder", "adserver", "/adx/", "banner_ads"
     )
 
+    fun addCustomHost(rawHost: String) {
+        val cleaned = rawHost.trim().lowercase(Locale.ROOT)
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .substringBefore('/')
+            .substringBefore(':')
+        if (cleaned.isNotBlank() && cleaned.contains('.')) {
+            customHosts.add(cleaned)
+        }
+    }
+
+    fun customHostCount(): Int = customHosts.size
+
     private fun hostMatches(host: String, domain: String): Boolean =
         host == domain || host.endsWith(".$domain")
 
     fun shouldBlock(sourceHost: String, requestUrl: String, isMainFrame: Boolean): Boolean {
-        if (isMainFrame) return false
         val uri = runCatching { Uri.parse(requestUrl) }.getOrNull() ?: return false
         val host = uri.host?.lowercase(Locale.ROOT) ?: return false
         val source = sourceHost.lowercase(Locale.ROOT)
 
+        if (customHosts.any { hostMatches(host, it) }) return true
+        if (isMainFrame) {
+            return blockedDomains.any { hostMatches(host, it) }
+        }
         if (blockedDomains.any { hostMatches(host, it) && !hostMatches(source, it) }) {
             return true
         }
 
         val lowerUrl = requestUrl.lowercase(Locale.ROOT)
-        // Do not block actual video manifests or media segments
         if (lowerUrl.contains(".m3u8") || lowerUrl.contains(".mpd") ||
             lowerUrl.contains(".mp4") || lowerUrl.contains(".webm")
         ) {
@@ -83,8 +123,7 @@ internal object RuntimeAdBlocker {
 }
 
 /**
- * Runtime media URL sniffer for dynamic webpages (MP4, WebM, HLS .m3u8, DASH .mpd).
- * Excludes segments (.ts, .m4s) and static web assets.
+ * Runtime media, subtitle, and HLS quality sniffer for dynamic webpages.
  */
 internal object RuntimeMediaSniffer {
     private val ignoredExtensions = setOf(
@@ -92,6 +131,20 @@ internal object RuntimeMediaSniffer {
         "woff", "woff2", "ttf", "otf", "eot", "json", "xml", "html", "htm",
         "vtt", "srt", "ts", "m4s", "aac", "key", "txt"
     )
+
+    fun resolveOmniboxUrl(input: String, engine: WebSearchEngine): String {
+        val trimmed = input.trim()
+        if (trimmed.isBlank()) return engine.homeUrl
+        if (trimmed.startsWith("https://", ignoreCase = true) ||
+            trimmed.startsWith("http://", ignoreCase = true)
+        ) {
+            return trimmed
+        }
+        if (!trimmed.contains(' ') && trimmed.contains('.') && !trimmed.startsWith(".")) {
+            return "https://$trimmed"
+        }
+        return engine.searchUrl(trimmed)
+    }
 
     fun classify(
         url: String,
@@ -116,7 +169,7 @@ internal object RuntimeMediaSniffer {
         }
 
         return when {
-            ext == "m3u8" || lower.contains(".m3u8?") || lower.contains("/hls/") && ext.isEmpty() ->
+            ext == "m3u8" || lower.contains(".m3u8?") || (lower.contains("/hls/") && ext.isEmpty()) ->
                 SniffedMediaKind.HLS
             ext == "mpd" || lower.contains(".mpd?") ->
                 SniffedMediaKind.DASH
@@ -129,6 +182,39 @@ internal object RuntimeMediaSniffer {
                 SniffedMediaKind.VIDEO
             else -> null
         }
+    }
+
+    fun classifySubtitle(url: String): SniffedSubtitle? {
+        if (!url.startsWith("http", ignoreCase = true)) return null
+        val path = runCatching { Uri.parse(url).path?.lowercase(Locale.ROOT).orEmpty() }.getOrDefault("")
+        val name = runCatching { Uri.parse(url).lastPathSegment.orEmpty() }.getOrDefault("Subtitle")
+        return when {
+            path.endsWith(".vtt") -> SniffedSubtitle(url, MimeTypes.TEXT_VTT, name)
+            path.endsWith(".srt") -> SniffedSubtitle(url, MimeTypes.APPLICATION_SUBRIP, name)
+            else -> null
+        }
+    }
+
+    fun parseHlsMasterVariants(masterUrl: String, manifestText: String): List<HlsVariant> {
+        if (!manifestText.contains("#EXT-X-STREAM-INF")) return emptyList()
+        val lines = manifestText.lines()
+        val variants = mutableListOf<HlsVariant>()
+        val baseUri = runCatching { java.net.URI(masterUrl) }.getOrNull() ?: return emptyList()
+        var pendingInfo: String? = null
+        for (rawLine in lines) {
+            val line = rawLine.trim()
+            if (line.startsWith("#EXT-X-STREAM-INF:")) {
+                pendingInfo = line
+            } else if (pendingInfo != null && line.isNotBlank() && !line.startsWith("#")) {
+                val res = Regex("RESOLUTION=\\d+x(\\d+)").find(pendingInfo)?.groupValues?.get(1)
+                val bw = Regex("BANDWIDTH=(\\d+)").find(pendingInfo)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+                val label = if (res != null) "${res}p" else if (bw > 0) "${bw / 1000} kbps" else "Stream"
+                val resolved = runCatching { baseUri.resolve(line).toString() }.getOrDefault(line)
+                variants.add(HlsVariant(label, resolved, bw))
+                pendingInfo = null
+            }
+        }
+        return variants.distinctBy { it.url }.sortedByDescending { it.bandwidth }
     }
 
     fun isDrmManifest(manifestText: String): Boolean {
