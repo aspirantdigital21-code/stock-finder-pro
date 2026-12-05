@@ -120,10 +120,11 @@ internal fun SourceBrowserPanel(
     }
 
     // Background Download Queue Worker
-    LaunchedEffect(downloadTasks.map { it.id to it.state }) {
+    LaunchedEffect(page) {
+        while (true) {
         val running = downloadTasks.any { it.state == DownloadTaskState.RUNNING }
-        if (running) return@LaunchedEffect
-        val next = downloadTasks.firstOrNull { it.state == DownloadTaskState.QUEUED } ?: return@LaunchedEffect
+        if (running) { delay(300); continue }
+        val next = downloadTasks.firstOrNull { it.state == DownloadTaskState.QUEUED }; if (next == null) { delay(300); continue }
 
         downloadTasks = downloadTasks.map {
             if (it.id == next.id) it.copy(state = DownloadTaskState.RUNNING, statusText = "Starting...") else it
@@ -160,6 +161,8 @@ internal fun SourceBrowserPanel(
                 ) else it
             }
         }
+    }
+
     }
 
     fun enqueueDownload(media: SniffedMedia, clipStartMs: Long? = null, clipEndMs: Long? = null) {
