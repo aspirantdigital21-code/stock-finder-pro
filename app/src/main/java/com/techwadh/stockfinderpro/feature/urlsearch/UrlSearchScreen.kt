@@ -211,6 +211,13 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
                     check(nTotal==media.localBytes)
                 }}
             }
+                val outFile = target
+                if (outFile.exists() && outFile.length() > 0L) {
+                    val clipTag = media.range?.let { "${it.startMs}-${it.endMs}" }.orEmpty()
+                    val itemId = media.video.id.ifBlank { outFile.nameWithoutExtension }
+                    val itemTitle = media.video.title.ifBlank { outFile.nameWithoutExtension }
+                    runCatching { BrowserTransferBridge.recordCompleted(context, itemId, itemTitle, raw.ifBlank { itemTitle }, clipTag, outFile) }
+                }
             message=if(media.range==null)"Original saved. Keep any required source credit." else "Selected clip saved. Keep any required source credit."
         }
     }

@@ -93,7 +93,6 @@ fun TransferScreen(catalog:MediaCatalog,modifier:Modifier=Modifier) {
     val snapshot=catalog.snapshot
     val records=snapshot.records
     val complete=snapshot.complete
-    }
     val infoById=remember(infos){infos.associateBy{it.id}}
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -131,7 +130,6 @@ fun TransferScreen(catalog:MediaCatalog,modifier:Modifier=Modifier) {
         }
         return
     }
-    val browserItems = com.techwadh.stockfinderpro.feature.urlsearch.BrowserTransferBridge.items
     val prefs=remember(context.applicationContext){context.getSharedPreferences("transfer_visibility_v1",android.content.Context.MODE_PRIVATE)}
     var hidden by remember { mutableStateOf(prefs.getStringSet("hidden",emptySet()).orEmpty().toSet()) }
     var showHidden by rememberSaveable { mutableStateOf(false) }
