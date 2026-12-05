@@ -86,3 +86,5 @@ B061: corrected B060 CI passed. Mixed Studio image/video timeline, persistent re
 
 ## User-directed B062 scope change
 Corrected B061 CI 47318685550 passed. B062 becomes URL Search workspace foundation instead of the previously proposed rights-reviewed audio ingestion. The audio/provider roadmap remains deferred, not removed. B062 covers direct authorized progressive MP4/WebM, static same-origin pages, native playback, individual download and local edits. Next work should validate live/device behavior and consider additional permitted source-specific adapters and tools (audio/frame extraction, effects, Studio linking) only after B062 CI passes. HLS/DASH, embeds, restricted platform extraction and any ad/DRM bypass are not enabled. No blanket ad-free guarantee.
+
+B063: B062 CI 47491349849 passed. Generic authorized static HTML compatibility and actionable diagnostics; no site-specific extraction, cross-origin media, HLS/DASH, login, DRM or ad bypass. Next priority device acceptance and user-owned source fixtures; additional source routes require review.

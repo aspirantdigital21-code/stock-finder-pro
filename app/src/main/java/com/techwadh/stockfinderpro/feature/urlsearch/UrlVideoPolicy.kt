@@ -49,7 +49,8 @@ internal object UrlVideoPolicy{
         }
         return total?.takeIf{it in 1..MAX_VIDEO}
     }
-    private val forbidden=setOf("script","iframe","embed","object","base","template","noscript","svg","math","style","textarea","xmp","plaintext","title","form")
+    private val forbidden=setOf("script","iframe","embed","object","base","template","noscript","svg","math","textarea","xmp","plaintext","form","noembed","noframes")
+    private val inertHeadText=setOf("title","style")
     private fun nameChar(c:Char)=c in 'a'..'z'||c in 'A'..'Z'||c in '0'..'9'||c in "_:-."
     private data class Tag(val name:String,val closing:Boolean,val selfClosing:Boolean,val attrs:Map<String,String?>)
     /** Bounded, strict subset parser; no regex over arbitrary HTML or script interpretation. */
@@ -102,22 +103,26 @@ internal object UrlVideoPolicy{
         }
         return Tag(name,closing,self,attrs)
     }
-    fun discover(page:HttpUrl,html:String):List<HttpUrl>{
-        if(html.toByteArray(Charsets.UTF_8).size>MAX_HTML)return emptyList()
+    fun discover(page:HttpUrl,html:String):List<HttpUrl> = inspect(page,html).candidates
+    fun inspect(page:HttpUrl,html:String):UrlDiscovery{
+        if(html.toByteArray(Charsets.UTF_8).size>MAX_HTML)return UrlDiscovery(emptyList(),UrlIssue.PAGE_LIMIT)
+        fun invalid()=UrlDiscovery(emptyList(),UrlIssue.MARKUP)
+        fun restricted()=UrlDiscovery(emptyList(),UrlIssue.PLAYER)
         var cursor=0
         var count=0
         var inside=false
+        var rejectedSource=false
         val results=linkedSetOf<HttpUrl>()
         while(cursor<html.length){
             val start=html.indexOf('<',cursor)
             if(start<0)break
             if(html.startsWith("<!--",start)){
                 val end=html.indexOf("-->",start+4)
-                if(end<0)return emptyList()
+                if(end<0)return invalid()
                 cursor=end+3;continue
             }
             if(html.regionMatches(start,"<!doctype html>",0,15,true)){cursor=start+15;continue}
-            if(++count>4096)return emptyList()
+            if(++count>4096)return invalid()
             var i=start+1
             var quote:Char?=null
             while(i<html.length&&i-start<=8192){
@@ -125,23 +130,31 @@ internal object UrlVideoPolicy{
                 if(quote!=null){if(c==quote)quote=null}
                 else if(c=='"'||c=='\'')quote=c
                 else if(c=='>')break
-                else if(c=='<')return emptyList()
+                else if(c=='<')return invalid()
                 i++
             }
-            if(i>=html.length||i-start>8192||quote!=null)return emptyList()
-            val t=parseTag(html.substring(start+1,i))?:return emptyList()
+            if(i>=html.length||i-start>8192||quote!=null)return invalid()
+            val t=parseTag(html.substring(start+1,i))?:return invalid()
             cursor=i+1
-            if(t.name in forbidden||t.name=="meta"&&t.attrs.containsKey("http-equiv"))return emptyList()
+            if(t.name in forbidden||t.name=="meta"&&t.attrs.containsKey("http-equiv"))return restricted()
+            // CSS and title text are inert: never parse, execute or fetch their contents.
+            if(t.name in inertHeadText){
+                if(t.closing||t.selfClosing||inside)return invalid()
+                val endTag=Regex("</"+t.name+"[ \\t\\r\\n\\f]*>",RegexOption.IGNORE_CASE).find(html,cursor)?:return invalid()
+                cursor=endTag.range.last+1
+                continue
+            }
             if(t.name=="video"){
-                if(t.closing){if(!inside)return emptyList();inside=false;continue}
-                if(inside||t.selfClosing)return emptyList()
+                if(t.closing){if(!inside)return invalid();inside=false;continue}
+                if(inside||t.selfClosing)return invalid()
                 inside=true
             }else if(t.name!="source"||!inside||t.closing)continue
             val value=t.attrs["src"]?:continue
-            if(value.isBlank()||value.startsWith("//")||value.any{it=='&'||it=='%'||it=='\\'||it.code !in 33..126})continue
-            val candidate=page.resolve(value)?.let{url(it.toString())}?:continue
-            if(sameOrigin(page,candidate)&&mime(candidate)!=null&&results.size<MAX_RESULTS)results+=candidate
+            if(value.isBlank()||value.startsWith("//")||value.any{it=='&'||it=='%'||it=='\\'||it.code !in 33..126}){rejectedSource=true;continue}
+            val candidate=page.resolve(value)?.let{url(it.toString())}
+            if(candidate==null||!sameOrigin(page,candidate)||mime(candidate)==null){rejectedSource=true;continue}
+            if(results.size<MAX_RESULTS)results+=candidate
         }
-        return if(inside)emptyList()else results.toList()
+        return if(inside)invalid() else UrlDiscovery(results.toList(),if(results.isNotEmpty())null else if(rejectedSource)UrlIssue.MEDIA_ROUTE else UrlIssue.NO_VIDEO)
     }
 }

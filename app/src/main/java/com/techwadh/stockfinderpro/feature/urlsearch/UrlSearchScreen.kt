@@ -56,6 +56,7 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier){
             try{block()}
             catch(e:TimeoutCancellationException){message="Operation timed out. Try another permitted source."}
             catch(e:CancellationException){message="Cancelled";throw e}
+            catch(e:UrlSearchFailure){message=e.issue.message}
             catch(_:Exception){message="Source unavailable, unsupported format, or storage/network check failed."}
             finally{busy=false;job=null}
         }
@@ -71,10 +72,11 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier){
         videos=emptyList();selected=null
         run("Checking source…"){
             clearCopy()
-            val found=withTimeout(120_000L){UrlVideoNetwork.resolve(raw.trim())}
-            videos=found;selected=found.firstOrNull()
-            message=if(found.isEmpty())"No supported direct video found. Scripted players, redirects and protected sources are not supported."
-            else found.size.toString()+" supported video link(s) · choose a video to play"
+            val found=withTimeout(145_000L){UrlVideoNetwork.resolve(raw.trim())}
+            videos=found.videos;selected=videos.firstOrNull()
+            message=if(videos.isEmpty())(found.issue?:UrlIssue.NO_VIDEO).message
+            else videos.size.toString()+" supported video link(s) · choose a video to play"+
+                (if(found.rejected>0)" · "+found.rejected+" unavailable: "+(found.issue?:UrlIssue.NETWORK).message else "")
         }
     }
     fun choose(video:UrlVideo){
@@ -160,7 +162,7 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier){
                 Text("I own this video or have permission to access, download and edit it directly without a required embedded player.",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
             }
             Button(enabled=!busy&&authorized&&UrlVideoPolicy.url(raw.trim())!=null,onClick={find()},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Find video")}
-            Text("Direct MP4 / WebM · simple static HTML5 pages · up to 256 MiB",style=MaterialTheme.typography.labelSmall)
+            Text("Direct MP4 / WebM · static HTML5 pages with title/CSS · up to 256 MiB",style=MaterialTheme.typography.labelSmall)
             if(raw.isNotBlank()&&UrlVideoPolicy.url(raw.trim())==null)Text("Use public HTTPS without query tokens, credentials or restricted platform links.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
             if(busy){LinearProgressIndicator(Modifier.fillMaxWidth());TextButton(onClick={job?.cancel()}){Text("Cancel")}}
             if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodySmall)

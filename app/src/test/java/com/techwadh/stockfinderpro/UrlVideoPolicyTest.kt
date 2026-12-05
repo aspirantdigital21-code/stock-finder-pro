@@ -26,6 +26,20 @@ class UrlVideoPolicyTest{
         assertTrue(UrlVideoPolicy.discover(page,"<video src='/a.mp4?token=x'></video>").isEmpty())
         assertTrue(UrlVideoPolicy.discover(page,"<source src='/a.mp4'>").isEmpty())
     }
+    @Test fun inertHeadTextAndSpecificDiagnostics(){
+        val normal="""<!DOCTYPE html><html><head><title>My video</title><style>.v{color:red} /* <video src='/fake.mp4'></video> */</style></head><body><video controls src="/owned.mp4"></video></body></html>"""
+        val good=UrlVideoPolicy.inspect(page,normal)
+        assertEquals(listOf("https://media.example.org/owned.mp4"),good.candidates.map{it.toString()})
+        assertNull(good.issue)
+        assertEquals(UrlIssue.MARKUP,UrlVideoPolicy.inspect(page,"<style>unfinished").issue)
+        assertEquals(UrlIssue.PLAYER,UrlVideoPolicy.inspect(page,"<style>.v{color:red}</style><video src='/a.mp4'></video><iframe src='/player'></iframe>").issue)
+        assertEquals(UrlIssue.MEDIA_ROUTE,UrlVideoPolicy.inspect(page,"<video src='https://other.example.org/a.mp4'></video>").issue)
+        assertEquals(UrlIssue.NO_VIDEO,UrlVideoPolicy.inspect(page,"<title>Only title</title>").issue)
+        assertEquals(UrlIssue.HTTP_DENIED,UrlSearchDiagnostics.http(403))
+        assertEquals(UrlIssue.REDIRECT,UrlSearchDiagnostics.http(302))
+        assertEquals(UrlIssue.HTTP,UrlSearchDiagnostics.http(404))
+        assertNull(UrlSearchDiagnostics.http(206))
+    }
     @Test fun boundedProbe(){
         assertEquals(100L,UrlVideoPolicy.totalFromProbe(206,1,"bytes 0-0/100"))
         assertEquals(100L,UrlVideoPolicy.totalFromProbe(200,100,null))

@@ -1,7 +1,7 @@
 # StockFinder Pro
 TechWadh Media Tools — Native Android Creative Media Studio.
 
-**Status: B062 authorized URL video workspace, 0.62.0 (build 62).** This is a development preview of a native stock-footage client. Six tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
+**Status: B063 URL Search compatibility and diagnostics, 0.63.0 (build 63).** This is a development preview of a native stock-footage client. Six tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
 
 ## Build
 JDK 17, Android SDK 35, build tools 35.0.0, Gradle 8.9. Run:
@@ -158,3 +158,6 @@ Studio scene editor > Choose image from Media vault, or select video as before. 
 
 ## B062 — URL video workspace
 New Search tab accepts user-authorized HTTPS direct MP4/WebM links or conservative static HTML5 video markup. Native player, playback speed and expanded view; explicit bounded private copy, save original and attribution, trim/crop/resize/rotate/mirror/compression and validated MP4 export. No app ads SDK, webpage WebView, stream-ad removal, DRM, login, signed URLs, arbitrary embedded platform extraction or history. Source-embedded ads remain. See docs/B062_URL_WORKSPACE.md. Previously planned audio ingestion is deferred at user request; existing Studio unchanged.
+
+## B063
+Static HTML5 detection accepts bounded inert title/style text without interpreting or fetching CSS, and reports specific safe failure reasons. Active/embedded players, redirects, external hosts, manifests and protected platforms remain unsupported. See docs/B063_URL_COMPATIBILITY.md.

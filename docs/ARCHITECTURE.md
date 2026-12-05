@@ -60,3 +60,6 @@ StudioImageRef separates immutable local UUID/hash from video provider IDs. v1 v
 
 ## B062 URL video boundary
 feature/urlsearch/ holds bounded static markup parser, exact-origin anonymous HTTP, public IPv4 DNS gate, progressive playback byte budget, session-owned SHA-256 copy, Search screen, native player and local creative editor. Source identity independent of legacy transfers; RenderInputs.LocalVideo is a distinct render-only input type, never fabricated provider records. Existing stock provider clients and project schemas unchanged. Six destinations support existing adaptive rail/bottom nav. No WebView or injected ads. No ad filtering or DRM configuration. Explicit user authorization required before discovery and before edited output. Session files use existing named private cache cleanup.
+
+## B063 URL diagnostics
+UrlSearchDiagnostics defines fixed safe issue codes and resolution results. UrlVideoPolicy.inspect skips closed inert title/style content, rejects active/embedded markup, and separates malformed/no-video/unsupported-route outcomes. Network resolution reports sanitized HTTP/MIME/size/encoding issues and retains successful candidates. Parsing runs on Dispatchers.Default. Existing network and local editor boundaries remain unchanged.

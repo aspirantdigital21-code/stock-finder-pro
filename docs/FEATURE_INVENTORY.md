@@ -20,3 +20,5 @@ No feature above is implemented in native build 1 except the basic launch screen
 
 ## B062 URL Search
 Implemented in development source: dedicated Search destination, authorized public HTTPS direct MP4/WebM and strict same-origin static HTML5 source discovery, native player, explicit temporary download, save original and source credits, local trim/crop/resize/rotate/mirror/compression and H.264 MP4 export. No ads SDK or webpage UI; embedded ads unmodified. No login, tokenized URL, cross-origin CDN, redirects, manifests, protected/embedded platforms, URL history, persistent video library or Studio link. Live/device verification pending.
+
+B063 adds inert title/style markup compatibility and fixed URL failure diagnostics; existing Search tools unchanged. No complex player extraction or broader host policy.

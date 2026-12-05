@@ -27,7 +27,7 @@ internal class UrlPublicDns(private val host:String,private val delegate:Dns=Dns
     }
 }
 internal object UrlVideoNetwork{
-    private const val AGENT="StockFinderPro/0.62.0 (Android; contact: Aspirantdigital21@gmail.com)"
+    private const val AGENT="StockFinderPro/0.63.0 (Android; contact: Aspirantdigital21@gmail.com)"
     private fun base(host:String)=OkHttpClient.Builder().dns(UrlPublicDns(host)).proxy(Proxy.NO_PROXY)
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
         .connectTimeout(10,TimeUnit.SECONDS).readTimeout(15,TimeUnit.SECONDS)
@@ -39,46 +39,56 @@ internal object UrlVideoNetwork{
         val call=client.newCall(request)
         cont.invokeOnCancellation{call.cancel()}
         call.enqueue(object:Callback{
-            override fun onFailure(call:Call,e:IOException){if(cont.isActive)cont.resumeWithException(IOException("Source request failed"))}
+            override fun onFailure(call:Call,e:IOException){if(cont.isActive)cont.resumeWithException(UrlSearchFailure(UrlIssue.NETWORK))}
             override fun onResponse(call:Call,response:Response){
                 try{
                     val result=response.use{r->block(r){cont.isActive}}
                     if(cont.isActive)cont.resume(result)
-                }catch(_:Exception){if(cont.isActive)cont.resumeWithException(IOException("Source unavailable or unsupported response"))}
+                }catch(e:Exception){if(cont.isActive)cont.resumeWithException(if(e is UrlSearchFailure)e else UrlSearchFailure(UrlIssue.NETWORK))}
             }
         })
     }
-    suspend fun resolve(raw:String):List<UrlVideo>{
-        val page=UrlVideoPolicy.url(raw)?:error("Use a public HTTPS source URL without credentials or query parameters")
+    suspend fun resolve(raw:String):UrlResolution{
+        val page=UrlVideoPolicy.url(raw)?:throw UrlSearchFailure(UrlIssue.URL)
         val direct=UrlVideoPolicy.mime(page)
-        val candidates=if(direct!=null)listOf(page) else {
+        val discovery=if(direct!=null)UrlDiscovery(listOf(page),null) else {
             val html=read(request(page).header("Accept","text/html").build(),20){r,active->
-                require(r.code==200&&identity(r)&&mime(r)=="text/html")
-                val body=requireNotNull(r.body);require(body.contentLength()<=UrlVideoPolicy.MAX_HTML)
+                UrlSearchDiagnostics.requireHttp(r.code)
+                UrlSearchDiagnostics.require(r.code==200&&mime(r)=="text/html",UrlIssue.PAGE_TYPE)
+                UrlSearchDiagnostics.require(identity(r),UrlIssue.ENCODING)
+                val body=r.body?:throw UrlSearchFailure(UrlIssue.PAGE_TYPE)
+                UrlSearchDiagnostics.require(body.contentLength()<=UrlVideoPolicy.MAX_HTML,UrlIssue.PAGE_LIMIT)
                 val buffer=Buffer()
                 while(true){
                     check(active())
                     val n=body.source().read(buffer,minOf(8192L,UrlVideoPolicy.MAX_HTML+1-buffer.size))
                     if(n<0)break
-                    check(buffer.size<=UrlVideoPolicy.MAX_HTML)
+                    UrlSearchDiagnostics.require(buffer.size<=UrlVideoPolicy.MAX_HTML,UrlIssue.PAGE_LIMIT)
                 }
                 buffer.readUtf8()
             }
-            UrlVideoPolicy.discover(page,html)
+            withContext(Dispatchers.Default){UrlVideoPolicy.inspect(page,html)}
         }
+        if(discovery.candidates.isEmpty())return UrlResolution(emptyList(),discovery.issue)
         val results=mutableListOf<UrlVideo>()
-        for(u in candidates){
+        var firstIssue:UrlIssue?=null
+        var rejected=0
+        for(u in discovery.candidates){
             currentCoroutineContext().ensureActive()
             try{
                 val expected=requireNotNull(UrlVideoPolicy.mime(u))
                 val total=read(request(u).header("Accept",expected).header("Range","bytes=0-0").build(),20){r,_->
-                    require(identity(r)&&mime(r)==expected)
-                    requireNotNull(UrlVideoPolicy.totalFromProbe(r.code,r.body?.contentLength()?:-1,r.header("Content-Range")))
+                    UrlSearchDiagnostics.requireHttp(r.code)
+                    UrlSearchDiagnostics.require(identity(r),UrlIssue.ENCODING)
+                    UrlSearchDiagnostics.require(mime(r)==expected,UrlIssue.MEDIA_TYPE)
+                    UrlVideoPolicy.totalFromProbe(r.code,r.body?.contentLength()?:-1,r.header("Content-Range"))
+                        ?:throw UrlSearchFailure(UrlIssue.MEDIA_SIZE)
                 }
                 results+=UrlVideo(page,u,expected,total)
-            }catch(e:CancellationException){throw e}catch(_:Exception){}
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){rejected++;if(firstIssue==null)firstIssue=(e as? UrlSearchFailure)?.issue?:UrlIssue.NETWORK}
         }
-        return results
+        return UrlResolution(results,firstIssue,rejected)
     }
     /** Player requests only the selected exact URL; count every response read, including seeks. */
     fun playbackClient(video:UrlVideo):OkHttpClient{
