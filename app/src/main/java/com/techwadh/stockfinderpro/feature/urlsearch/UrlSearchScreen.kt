@@ -26,13 +26,14 @@ import java.util.UUID
 import java.util.Locale
 
 @Composable
-internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null,onLinkConsumed:()->Unit={}){
+internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null,onLinkConsumed:()->Unit={},visible:Boolean=true,onBrowserSessionChanged:(Boolean)->Unit={}){
     val context=LocalContext.current.applicationContext
     val focus=LocalFocusManager.current
     val scope=rememberCoroutineScope()
     val folder=remember{File(context.cacheDir,"local_edit_"+UUID.randomUUID())}
     var raw by remember{mutableStateOf(initialLink.orEmpty())}
     var browserPage by remember{mutableStateOf<okhttp3.HttpUrl?>(null)}
+    SideEffect { onBrowserSessionChanged(browserPage != null) }
     LaunchedEffect(initialLink){
         if(!initialLink.isNullOrBlank()){
             val resolved=RuntimeMediaSniffer.resolveOmniboxUrl(initialLink,WebSearchEngine.BRAVE)
@@ -243,7 +244,7 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
     }
     val browser=browserPage
     if(browser!=null){
-        SourceBrowserPanel(browser,onClose={browserPage=null},onHandoff={item->
+        SourceBrowserPanel(browser,visible=visible,onClose={browserPage=null},onHandoff={item->
             browserPage=null;raw=item.page.toString();runtimeDeclaration=item;authorized=false
             videos=emptyList();selected=null;hls=null;dashPlan=null;playerOpen=false;expanded=false;resetRange()
             message="Publisher declaration found. Confirm authorization and tap Find video."

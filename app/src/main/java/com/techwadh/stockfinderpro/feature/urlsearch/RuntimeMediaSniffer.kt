@@ -28,7 +28,9 @@ internal data class SniffedMedia(
     val userAgent: String,
     val cookies: String,
     val origin: String,
-    val qualityLabel: String = ""
+    val qualityLabel: String = "",
+    // HLS quality copies retain the master identity rather than forming separate clip folders.
+    val sourceIdentity: String = url
 ) {
     val displayHost: String
         get() = runCatching { Uri.parse(url).host.orEmpty() }.getOrDefault("")

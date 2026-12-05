@@ -34,6 +34,10 @@ import com.techwadh.stockfinderpro.feature.library.ImageVideoEditor
 import com.techwadh.stockfinderpro.core.transfer.TransferRecord
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import com.techwadh.stockfinderpro.BuildConfig
 import com.techwadh.stockfinderpro.core.designsystem.*
@@ -44,6 +48,10 @@ fun StockFinderWorkspace(search: SearchSession, studio: com.techwadh.stockfinder
     var acceptedLink by remember { mutableStateOf<String?>(null) }
     var importId by remember { mutableIntStateOf(0) }
     val selected = Destination.restore(selectedName)
+    val searchVisible = selected == Destination.SEARCH
+    var retainBrowser by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(selected) { focusManager.clearFocus(force = true) }
     val holder=rememberSaveableStateHolder()
     val app=LocalContext.current.applicationContext
     val catalog=remember(app){MediaCatalog(app)}
@@ -78,15 +86,30 @@ fun StockFinderWorkspace(search: SearchSession, studio: com.techwadh.stockfinder
                         label={Text(destination.label,maxLines=1,style=MaterialTheme.typography.labelSmall)})
                 }
             }
-            Box(Modifier.weight(1f).fillMaxHeight(),contentAlignment=Alignment.TopCenter) {
-        if (selected == Destination.EXPLORE) {
+            Box(Modifier.weight(1f).fillMaxHeight().clipToBounds(),contentAlignment=Alignment.TopCenter) {
+        // Keep the active browser composition at a stable slot; moving it offscreen does not release its player or WebView.
+        if (searchVisible || retainBrowser) {
+            val visibilityModifier = if (searchVisible) Modifier else Modifier.clearAndSetSemantics { }
+                .layout { measurable, constraints ->
+                    val child = measurable.measure(constraints)
+                    layout(child.width, child.height) { child.place(-child.width, 0) }
+                }
+            Box(Modifier.fillMaxSize().clipToBounds().then(visibilityModifier), contentAlignment = Alignment.TopCenter) {
+                key(importId) {
+                    com.techwadh.stockfinderpro.feature.urlsearch.UrlSearchScreen(
+                        Modifier.widthIn(max=900.dp).fillMaxSize(), initialLink=acceptedLink,
+                        onLinkConsumed={acceptedLink=null}, visible=searchVisible,
+                        onBrowserSessionChanged={retainBrowser=it}
+                    )
+                }
+            }
+        }
+        if (!searchVisible && selected == Destination.EXPLORE) {
             holder.SaveableStateProvider("explore") {
                 Explore(search,loader,Modifier.fillMaxSize(),openTransfers={selectedName=Destination.TRANSFERS.name},openPreview={preview=it}) { selectedName = Destination.SETTINGS.name }
             }
         } else if(selected==Destination.SEARCH) {
-            key(importId){
-                com.techwadh.stockfinderpro.feature.urlsearch.UrlSearchScreen(Modifier.widthIn(max=900.dp).fillMaxSize(),initialLink=acceptedLink,onLinkConsumed={acceptedLink=null})
-            }
+            // Search is hosted above, independently of the other tabs.
         } else if(selected==Destination.LIBRARY||selected==Destination.TRANSFERS) {
             holder.SaveableStateProvider(selected.name) {
                 val modifier=Modifier.widthIn(max=1000.dp).fillMaxSize()

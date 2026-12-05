@@ -22,6 +22,7 @@ import com.techwadh.stockfinderpro.core.media.PreviewPolicy
 import com.techwadh.stockfinderpro.core.search.*
 import com.techwadh.stockfinderpro.core.transfer.*
 import com.techwadh.stockfinderpro.providers.Provider
+import com.techwadh.stockfinderpro.feature.urlsearch.BrowserTransfersPanel
 import kotlinx.coroutines.*
 import java.io.File
 import java.util.Locale
@@ -130,6 +131,14 @@ fun TransferScreen(catalog:MediaCatalog,modifier:Modifier=Modifier) {
             finally {busy=false}
         }
     }
+    if (filter == "Browser") {
+        Column(modifier.fillMaxSize().padding(horizontal=20.dp, vertical=12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Text("Downloads",style=MaterialTheme.typography.titleLarge)
+            TransferFilterTabs(filter){filter=it}
+            BrowserTransfersPanel(Modifier.weight(1f).fillMaxWidth())
+        }
+        return
+    }
     val visible=records.filter { r ->
         val state=infoById[r.workId]?.state
         val done=r.id in complete
@@ -150,11 +159,7 @@ fun TransferScreen(catalog:MediaCatalog,modifier:Modifier=Modifier) {
         Text("No transfers yet",style=MaterialTheme.typography.titleMedium)
         Text("Search for footage and choose Download in clip details.")
     }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp)){
-        listOf("All","Active","Completed","Failed / paused").forEach { option ->
-            FilterChip(selected=filter==option,onClick={filter=option},label={Text(option,style=MaterialTheme.typography.labelSmall)})
-        }
-    }
+    TransferFilterTabs(filter){filter=it}
     if(hidden.isNotEmpty())TextButton(onClick={showHidden=!showHidden}){Text(if(showHidden)"Hide archived history" else "Show hidden history ("+hidden.size+")")}
     if(records.isNotEmpty()&&visible.isEmpty())Text("No transfers in this view.")
         } }
@@ -209,5 +214,14 @@ fun TransferScreen(catalog:MediaCatalog,modifier:Modifier=Modifier) {
             text={Text("Removes this job and any private partial file. Exported files are not affected.")},
             confirmButton={TextButton(onClick={discard=null;operate{withContext(Dispatchers.IO){store.deleteInactive(r.id,incompleteOnly=true)}}}){Text("Discard",color=MaterialTheme.colorScheme.error)}},
             dismissButton={TextButton(onClick={discard=null}){Text("Cancel")}})
+    }
+}
+
+@Composable
+private fun TransferFilterTabs(filter:String,onSelect:(String)->Unit) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+        listOf("All","Browser","Active","Completed","Failed / paused").forEach { option ->
+            FilterChip(selected=filter==option,onClick={onSelect(option)},label={Text(option,style=MaterialTheme.typography.labelSmall)})
+        }
     }
 }

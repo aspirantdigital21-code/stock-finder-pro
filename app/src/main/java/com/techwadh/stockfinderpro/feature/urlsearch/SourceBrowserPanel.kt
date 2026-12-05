@@ -33,6 +33,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.techwadh.stockfinderpro.feature.studio.StudioPanel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -54,7 +55,8 @@ private const val DESKTOP_UA =
 internal fun SourceBrowserPanel(
     page: HttpUrl,
     onClose: () -> Unit,
-    onHandoff: (BrowserMediaDeclaration) -> Unit
+    onHandoff: (BrowserMediaDeclaration) -> Unit,
+    visible: Boolean = true
 ) {
     val context = LocalContext.current
     val appContext = context.applicationContext
@@ -96,6 +98,7 @@ internal fun SourceBrowserPanel(
     var customWebFullscreenCallback by remember(page) { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
 
     var downloadTasks by remember(page) { mutableStateOf<List<SniffedDownloadTask>>(emptyList()) }
+    val browserTransfers by BrowserTransferBridge.transfers.collectAsState()
     var pendingSaveMedia by remember(page) { mutableStateOf<PreparedSniffedMedia?>(null) }
     var editingMedia by remember(page) { mutableStateOf<PreparedSniffedMedia?>(null) }
     var audioMedia by remember(page) { mutableStateOf<PreparedSniffedMedia?>(null) }
@@ -119,57 +122,60 @@ internal fun SourceBrowserPanel(
         }
     }
 
-    // Background Download Queue Worker
+    // Keep the existing downloader and its validation; only the queue destination changes.
     LaunchedEffect(page) {
         while (true) {
-        val running = downloadTasks.any { it.state == DownloadTaskState.RUNNING }
-        if (running) { delay(300); continue }
-        val next = downloadTasks.firstOrNull { it.state == DownloadTaskState.QUEUED }; if (next == null) { delay(300); continue }
-
-        downloadTasks = downloadTasks.map {
-                SniffedDownloadForegroundService.clearCancelled(next.id)
-                SniffedDownloadForegroundService.updateOrStart(appContext, next.id, next.title, "Starting...", -1)
-            if (it.id == next.id) it.copy(state = DownloadTaskState.RUNNING, statusText = "Starting...") else it
-        }
-        val parts = next.clipLabel.split("-")
-        val clipStart = parts.getOrNull(0)?.toLongOrNull()
-        val clipEnd = parts.getOrNull(1)?.toLongOrNull()
-
-        runCatching {
-            SniffedMediaDownloader.downloadToLocalMp4(
-                appContext,
-                next.media,
-                sessionFolder,
-                clipStartMs = clipStart,
-                clipEndMs = clipEnd
-            ) { msg ->
-                downloadTasks = downloadTasks.map {
-                                    if (SniffedDownloadForegroundService.isCancelled(next.id)) {
-                                        throw IllegalStateException("Download cancelled")
-                                    }
-                                    val pct = Regex("(\\d{1,3})%").find(msg)?.groupValues?.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 100) ?: -1
-                                    SniffedDownloadForegroundService.updateOrStart(appContext, next.id, next.title, msg, pct)
-                    if (it.id == next.id) it.copy(statusText = msg) else it
+            downloadTasks = downloadTasks.map { task ->
+                when {
+                    task.state == DownloadTaskState.FAILED && BrowserTransferBridge.takeRetry(task.id) ->
+                        task.copy(state = DownloadTaskState.QUEUED, statusText = "Queued...", result = null).also { BrowserTransferBridge.publish(it) }
+                    task.state == DownloadTaskState.QUEUED && BrowserTransferBridge.isCancelled(task.id) ->
+                        task.copy(state = DownloadTaskState.FAILED, statusText = "Cancelled").also { BrowserTransferBridge.publish(it) }
+                    else -> task
                 }
             }
-        }.onSuccess { ready ->
-            downloadTasks = downloadTasks.map {
-                if (it.id == next.id) it.copy(
-                    state = DownloadTaskState.COMPLETED,
-                    statusText = "Ready (${ready.localBytes / (1024 * 1024)} MB)",
-                    result = ready
-                ) else it
-            }
-        }.onFailure { err ->
-            downloadTasks = downloadTasks.map {
-                if (it.id == next.id) it.copy(
-                    state = DownloadTaskState.FAILED,
-                    statusText = err.message ?: "Download failed"
-                ) else it
+            val next = downloadTasks.firstOrNull { it.state == DownloadTaskState.QUEUED }
+            if (next == null) { delay(300); continue }
+            SniffedDownloadForegroundService.clearCancelled(next.id)
+            val running = next.copy(state = DownloadTaskState.RUNNING, statusText = "Starting...")
+            downloadTasks = downloadTasks.map { if (it.id == next.id) running else it }
+            BrowserTransferBridge.publish(running)
+            SniffedDownloadForegroundService.updateOrStart(appContext, next.id, next.title, "Starting...", -1)
+            val parts = next.clipLabel.split("-")
+            val clipStart = parts.getOrNull(0)?.toLongOrNull()
+            val clipEnd = parts.getOrNull(1)?.toLongOrNull()
+            val scratch = File(sessionFolder, next.id)
+            try {
+                val ready = SniffedMediaDownloader.downloadToLocalMp4(
+                    appContext, next.media, scratch, clipStartMs = clipStart, clipEndMs = clipEnd
+                ) { msg ->
+                    check(!BrowserTransferBridge.isCancelled(next.id) && !SniffedDownloadForegroundService.isCancelled(next.id)) { "Download cancelled" }
+                    val pct = Regex("(\\d{1,3})%").find(msg)?.groupValues?.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 100) ?: -1
+                    BrowserTransferBridge.publish(running.copy(statusText = msg))
+                    SniffedDownloadForegroundService.updateOrStart(appContext, next.id, next.title, msg, pct)
+                    scope.launch {
+                        downloadTasks = downloadTasks.map {
+                            if (it.id == next.id && it.state == DownloadTaskState.RUNNING) it.copy(statusText = msg) else it
+                        }
+                    }
+                }
+                check(!BrowserTransferBridge.isCancelled(next.id)) { "Download cancelled" }
+                val saved = withContext(Dispatchers.IO) { BrowserTransferBridge.recordCompleted(appContext, next, ready) }
+                downloadTasks = downloadTasks.map {
+                    if (it.id == next.id) it.copy(state = DownloadTaskState.COMPLETED, statusText = "Saved to Transfers > Browser", result = saved) else it
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (err: Exception) {
+                val failed = next.copy(state = DownloadTaskState.FAILED, statusText = err.message ?: "Download failed")
+                downloadTasks = downloadTasks.map { if (it.id == next.id) failed else it }
+                BrowserTransferBridge.publish(failed)
+            } finally {
+                BrowserTransferBridge.clearCancel(next.id)
+                SniffedDownloadForegroundService.stop(appContext, next.id)
+                withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { scratch.deleteRecursively() }
             }
         }
-    }
-
     }
 
     fun enqueueDownload(media: SniffedMedia, clipStartMs: Long? = null, clipEndMs: Long? = null) {
@@ -182,7 +188,8 @@ internal fun SourceBrowserPanel(
             clipLabel = clipTag
         )
         downloadTasks = downloadTasks + task
-        status = "Added to Downloads queue."
+        BrowserTransferBridge.publish(task)
+        status = "Queued in Transfers > Browser."
     }
 
     LaunchedEffect(page) {
@@ -197,7 +204,10 @@ internal fun SourceBrowserPanel(
     }
 
     DisposableEffect(sessionFolder) {
-        onDispose { runCatching { sessionFolder.deleteRecursively() } }
+        onDispose {
+            BrowserTransferBridge.closeSession(downloadTasks.map { it.id })
+            runCatching { sessionFolder.deleteRecursively() }
+        }
     }
 
     fun recordMedia(mediaUrl: String, kind: SniffedMediaKind, refererUrl: String, ua: String) {
@@ -435,7 +445,7 @@ internal fun SourceBrowserPanel(
     }
 
     val fsView = customWebFullscreenView
-    if (fsView != null) {
+    if (visible && fsView != null) {
         Dialog(
             onDismissRequest = {
                 customWebFullscreenView = null
@@ -471,6 +481,7 @@ internal fun SourceBrowserPanel(
         SniffedMediaPlayerPanel(
             media = playTarget,
             subtitles = subtitleList,
+            visible = visible,
             onQueueClipDownload = { m, startMs, endMs -> enqueueDownload(m, startMs, endMs) },
             onClose = { activePlayerMedia = null }
         )
@@ -538,7 +549,7 @@ internal fun SourceBrowserPanel(
     }
 
     // 1. Detected Videos Sheet
-    if (showDetectedSheet) {
+    if (visible && showDetectedSheet) {
         AlertDialog(
             onDismissRequest = { showDetectedSheet = false },
             title = { Text("Detected videos (${detectedList.size})") },
@@ -601,7 +612,7 @@ internal fun SourceBrowserPanel(
 
     // 2. HLS Quality Selector Dialog
     val hlsParent = variantParent
-    if (hlsParent != null) {
+    if (visible && hlsParent != null) {
         AlertDialog(
             onDismissRequest = { variantParent = null },
             title = { Text("HLS Stream Qualities") },
@@ -646,7 +657,7 @@ internal fun SourceBrowserPanel(
     }
 
     // 3. Downloads Queue & Editor/Save Dialog
-    if (showDownloadsSheet) {
+    if (visible && showDownloadsSheet) {
         AlertDialog(
             onDismissRequest = { showDownloadsSheet = false },
             title = { Text("Downloads (${downloadTasks.size})") },
@@ -660,7 +671,7 @@ internal fun SourceBrowserPanel(
                             .heightIn(max = 340.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(downloadTasks.reversed(), key = { it.id }) { task ->
+                        items(downloadTasks.filter { it.state != DownloadTaskState.COMPLETED || browserTransfers.any { entry -> entry.id == it.id } }.reversed(), key = { it.id }) { task ->
                             Card(Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(task.title, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -669,7 +680,7 @@ internal fun SourceBrowserPanel(
                                         LinearProgressIndicator(Modifier.fillMaxWidth())
                                     }
                                     val ready = task.result
-                                    if (task.state == DownloadTaskState.COMPLETED && ready != null) {
+                                    if (task.state == DownloadTaskState.COMPLETED && ready != null && ready.file.isFile) {
                                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             Button(
                                                 onClick = {
@@ -705,7 +716,7 @@ internal fun SourceBrowserPanel(
     }
 
     // 4. Browser Settings Dialog (Search Engine, Ad Shield, Custom Host Block, Desktop Mode, Clear Session)
-    if (showSettingsSheet) {
+    if (visible && showSettingsSheet) {
         AlertDialog(
             onDismissRequest = { showSettingsSheet = false },
             title = { Text("Browser & Player Settings") },
@@ -794,7 +805,7 @@ internal fun SourceBrowserPanel(
     }
 
     // 5. Home Shortcuts Dialog
-    if (showHomeSheet) {
+    if (visible && showHomeSheet) {
         AlertDialog(
             onDismissRequest = { showHomeSheet = false },
             title = { Text("Quick Launch") },
