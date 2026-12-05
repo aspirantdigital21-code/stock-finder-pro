@@ -1,7 +1,7 @@
 # StockFinder Pro
 TechWadh Media Tools — Native Android Creative Media Studio.
 
-**Status: B068 authorized HLS VOD MP4 export, 0.68.0 (build 68).** This is a development preview of a native stock-footage client. Six tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
+**Status: B069 authorized HLS remote range export, 0.69.0 (build 69).** This is a development preview of a native stock-footage client. Six tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
 
 ## Build
 JDK 17, Android SDK 35, build tools 35.0.0, Gradle 8.9. Run:
@@ -176,3 +176,6 @@ Search supports authorized direct .m3u8 single-rendition MPEG-TS VOD native play
 
 ## B068 — HLS VOD MP4 export
 Eligible B067 single-rendition TS VOD sources up to 10 minutes can be explicitly exported through Media3 Transformer as a private H.264/AAC MP4, validated, saved or opened in the existing creative editor. No full-file fallback, hidden extraction or segment filtering. See docs/B068_HLS_EXPORT.md. No native detection change for dynamic webpages.
+
+## B069 — HLS remote trim
+Eligible B067 HLS VOD streams with at least two distinct segment URLs now offer a native IN/OUT workflow for a contiguous 1–300 second clip. Media3 clipping uses the original validated playlist, with a 128 MiB export read budget and no full-stream fallback. See docs/B069_HLS_RANGE.md. Device verification pending; no change in dynamic webpage detection.

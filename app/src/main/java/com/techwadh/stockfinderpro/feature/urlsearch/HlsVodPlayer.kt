@@ -24,18 +24,23 @@ import androidx.media3.ui.PlayerView
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-internal fun HlsVodPlayer(plan:HlsVodPlan,modifier:Modifier=Modifier){
+internal fun HlsVodPlayer(plan:HlsVodPlan,modifier:Modifier=Modifier,
+    onMarkIn:((Long,Long)->Unit)?=null,onMarkOut:((Long,Long)->Unit)?=null){
     val context=LocalContext.current.applicationContext
     val lifecycle=LocalLifecycleOwner.current.lifecycle
     val client=remember(plan){HlsVodNetwork.playbackClient(plan)}
     val player=remember(plan){ExoPlayer.Builder(context).build()}
     var message by remember(plan){mutableStateOf("")}
     var loading by remember(plan){mutableStateOf(false)}
+    var ready by remember(plan){mutableStateOf(false)}
     DisposableEffect(player,lifecycle){
         val observer=LifecycleEventObserver{_,event->if(event==Lifecycle.Event.ON_STOP)player.pause()}
         val listener=object:Player.Listener{
-            override fun onPlayerError(error:PlaybackException){loading=false;message="HLS playback unavailable · "+error.errorCodeName}
-            override fun onPlaybackStateChanged(playbackState:Int){loading=playbackState==Player.STATE_BUFFERING}
+            override fun onPlayerError(error:PlaybackException){loading=false;ready=false;message="HLS playback unavailable · "+error.errorCodeName}
+            override fun onPlaybackStateChanged(playbackState:Int){
+                loading=playbackState==Player.STATE_BUFFERING
+                ready=playbackState==Player.STATE_READY&&player.isCurrentMediaItemSeekable&&HlsRangePolicy.timelineMatches(plan.durationMs,player.duration)
+            }
         }
         lifecycle.addObserver(observer);player.addListener(listener)
         val item=MediaItem.Builder().setUri(plan.url.toString()).setMimeType(MimeTypes.APPLICATION_M3U8).build()
@@ -50,6 +55,12 @@ internal fun HlsVodPlayer(plan:HlsVodPlan,modifier:Modifier=Modifier){
         Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black),contentAlignment=Alignment.Center){
             AndroidView(factory={ctx->PlayerView(ctx).apply{useController=true;this.player=player}},modifier=Modifier.fillMaxSize(),update={it.player=player})
             if(loading)CircularProgressIndicator(Modifier.size(28.dp))
+        }
+        if(onMarkIn!=null&&onMarkOut!=null){
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                OutlinedButton(enabled=ready,onClick={player.pause();onMarkIn(player.currentPosition,player.duration)},modifier=Modifier.weight(1f)){Text("Set IN")}
+                OutlinedButton(enabled=ready,onClick={player.pause();onMarkOut(player.currentPosition,player.duration)},modifier=Modifier.weight(1f)){Text("Set OUT")}
+            }
         }
         if(message.isNotBlank())Text(message,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
     }

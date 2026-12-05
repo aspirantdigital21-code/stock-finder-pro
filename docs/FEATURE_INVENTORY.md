@@ -32,3 +32,5 @@ B066: Open source in browser; explicit Android share import (single public HTTPS
 B067: direct HLS VOD playback, validated immutable playlist snapshot, bounded segment requests, native PlayerView. No HLS download/trim, DASH, master/live, DRM, runtime webpage sniffing or source ad removal. CI/device pending.
 
 B068: Full eligible HLS VOD MP4 export, download progress/cancel, output verification, save/credits and local editor. Up to 10 minutes, 512 MiB response reads, 256 MiB output, 20-minute timeout. No HLS remote trim, adaptive/live/DASH or new webpage detection. Device validation pending.
+
+B069: HLS remote IN/OUT trim, 1–300 second clip, strict partial route coverage, 128 MiB export read cap, local MP4 save and edit. No playlist rewriting or automatic full fallback. Preview may separately read data. Device validation pending.

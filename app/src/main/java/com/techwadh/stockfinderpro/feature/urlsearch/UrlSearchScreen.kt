@@ -122,11 +122,13 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
             }
         }
     }
-    fun prepareHls(){
+    fun prepareHls(range:HlsClipRange?=null){
         val plan=hls?:return
-        if(!authorized||busy||hlsCopy!=null||!HlsExportPolicy.eligible(plan.durationMs))return
+        if(!authorized||busy||hlsCopy!=null)return
+        if(range==null&&!HlsExportPolicy.eligible(plan.durationMs))return
+        if(range!=null&&(!HlsRangePolicy.valid(range.startMs,range.endMs,plan.durationMs,plan.segments.size)||!HlsRangePolicy.timelineMatches(plan.durationMs,rangeDuration)))return
         playerOpen=false;hlsProgress=null;hlsBytes=0L
-        run("Exporting full HLS VOD to MP4…"){
+        run(if(range==null)"Exporting full HLS VOD to MP4…" else "Exporting selected HLS interval…"){
             hlsExporting=true
             try{
                 clearCopy()
@@ -136,8 +138,9 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
                 }
                 currentFolder=target
                 try{
-                    hlsCopy=HlsExportEngine.prepare(context,plan,target){p,n->hlsProgress=p;hlsBytes=n}
-                    message="Converted MP4 verified. Save or edit."
+                    hlsCopy=HlsExportEngine.prepare(context,plan,target,range){p,n->hlsProgress=p;hlsBytes=n}
+                    resetRange()
+                    message=if(range==null)"Converted MP4 verified. Save or edit." else "Selected HLS clip verified. Save or edit."
                 }finally{
                     if(hlsCopy==null)withContext(NonCancellable+Dispatchers.IO){target.deleteRecursively()}
                 }
@@ -216,6 +219,28 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
         return
     }
     val active=selected
+    val rangePlan=hls
+    if(rangeOpen&&rangePlan!=null&&authorized){
+        StudioPanel("HLS remote trim","Close",{resetRange()},!busy){
+            Text("Seek and mark one contiguous 1–300 second interval. Full stream fallback is disabled.",style=MaterialTheme.typography.bodySmall)
+            if(!busy)HlsVodPlayer(rangePlan,Modifier.weight(1f).fillMaxWidth(),onMarkIn={a,d->rangeStart=a.coerceAtMost(rangePlan.durationMs);rangeDuration=d},onMarkOut={b,d->rangeEnd=b.coerceAtMost(rangePlan.durationMs);rangeDuration=d})
+            else Spacer(Modifier.weight(1f))
+            val a=rangeStart;val b=rangeEnd
+            fun stamp(n:Long?)=n?.let{com.techwadh.stockfinderpro.feature.library.LocalEditPolicy.seconds(it)+"s"}?:"Not set"
+            Text("IN "+stamp(a)+"  ·  OUT "+stamp(b),style=MaterialTheme.typography.titleMedium)
+            if(a!=null&&b!=null&&b>a)Text("Selected: "+stamp(b-a),style=MaterialTheme.typography.bodySmall)
+            Text("128 MiB export read limit. Export stops if every distinct segment URL would be requested; some clips may fail.",style=MaterialTheme.typography.labelSmall)
+            if(busy){
+                val progress=hlsProgress
+                if(progress==null)LinearProgressIndicator(Modifier.fillMaxWidth()) else LinearProgressIndicator(progress={progress/100f},modifier=Modifier.fillMaxWidth())
+                Text("Export read: "+mib(hlsBytes),style=MaterialTheme.typography.labelSmall)
+                OutlinedButton(onClick={job?.cancel()},modifier=Modifier.fillMaxWidth()){Text("Cancel export")}
+            }else Button(enabled=HlsRangePolicy.valid(a,b,rangePlan.durationMs,rangePlan.segments.size)&&HlsRangePolicy.timelineMatches(rangePlan.durationMs,rangeDuration),
+                onClick={prepareHls(HlsClipRange(requireNotNull(a),requireNotNull(b)))},modifier=Modifier.fillMaxWidth()){Text("Prepare selected MP4")}
+            if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodySmall,maxLines=3,overflow=TextOverflow.Ellipsis)
+        }
+        return
+    }
     if(rangeOpen&&active!=null&&authorized){
         StudioPanel("Remote trim","Close",{resetRange()},!busy){
             Text("Stream and mark a 1–300 second range. No full-file download fallback.",style=MaterialTheme.typography.bodySmall)
@@ -289,11 +314,12 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
             Text("Single rendition · unencrypted TS · all listed segments retained.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             val prepared=hlsCopy?.takeIf{it.plan==stream}
             if(prepared==null){
+                Button(enabled=!busy&&HlsRangePolicy.eligible(stream.durationMs,stream.segments.size),onClick={playerOpen=false;resetRange();rangeOpen=true;message=""},modifier=Modifier.fillMaxWidth()){Text("Trim without full download")}
                 OutlinedButton(enabled=!busy&&HlsExportPolicy.eligible(stream.durationMs),onClick={prepareHls()},modifier=Modifier.fillMaxWidth()){Text("Prepare full MP4 download")}
                 Text("Full VOD export up to 10 minutes · 512 MiB read / 256 MiB output limits. No partial clip fallback.",style=MaterialTheme.typography.bodySmall)
             }else{
-                Text("Verified converted MP4 · "+mib(prepared.localBytes)+" · "+prepared.probe.width+" × "+prepared.probe.height,style=MaterialTheme.typography.labelMedium)
-                Button(enabled=!busy,onClick={hlsSave.launch("StockFinder_HLS.mp4")},modifier=Modifier.fillMaxWidth()){Text("Download · save MP4")}
+                Text((if(prepared.range==null)"Verified converted MP4 · " else "Verified selected clip · ")+mib(prepared.localBytes)+" · "+prepared.probe.width+" × "+prepared.probe.height,style=MaterialTheme.typography.labelMedium)
+                Button(enabled=!busy,onClick={hlsSave.launch(if(prepared.range==null)"StockFinder_HLS.mp4" else "StockFinder_HLS_clip.mp4")},modifier=Modifier.fillMaxWidth()){Text("Download · save MP4")}
                 OutlinedButton(enabled=!busy,onClick={playerOpen=false;edit=true},modifier=Modifier.fillMaxWidth()){Text("Preview · Trim · Crop · Compress")}
                 OutlinedButton(enabled=!busy,onClick={creditsSave.launch("StockFinder_HLS_credits.txt")},modifier=Modifier.fillMaxWidth()){Text("Save source credits")}
                 TextButton(enabled=!busy,onClick={playerOpen=false;run("Discarding copy…"){clearCopy();message="Temporary MP4 removed."}}){Text("Discard MP4")}
