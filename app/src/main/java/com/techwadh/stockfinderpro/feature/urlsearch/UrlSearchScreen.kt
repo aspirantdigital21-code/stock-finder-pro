@@ -34,6 +34,7 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
     var raw by remember{mutableStateOf(initialLink.orEmpty())}
     LaunchedEffect(Unit){if(initialLink!=null)onLinkConsumed()}
     var authorized by remember{mutableStateOf(false)}
+    var converterOpen by remember{mutableStateOf(false)}
     var browserPage by remember{mutableStateOf<okhttp3.HttpUrl?>(null)}
     var runtimeDeclaration by remember{mutableStateOf<BrowserMediaDeclaration?>(null)}
     var videos by remember{mutableStateOf(emptyList<UrlVideo>())}
@@ -222,6 +223,10 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
             message="Source credits saved."
         }
     }
+    if(converterOpen){
+        LocalConversionPanel(onClose={converterOpen=false})
+        return
+    }
     val dash=dashPlan
     if(dash!=null&&authorized){
         DashWorkspace(dash,onClose={dashPlan=null})
@@ -292,6 +297,12 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
     }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=16.dp,vertical=10.dp),
         verticalArrangement=Arrangement.spacedBy(12.dp)){
+        WorkspaceCard {
+            Text("LOCAL MEDIA TOOLS",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
+            Text("Format converter",style=MaterialTheme.typography.titleMedium)
+            Text("WebM / MKV / TS → verified H.264 MP4",style=MaterialTheme.typography.bodySmall)
+            OutlinedButton(enabled=!busy,onClick={focus.clearFocus();playerOpen=false;expanded=false;resetRange();converterOpen=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Convert local video")}
+        }
         WorkspaceCard {
             Text("URL WORKSPACE",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
             Text("Find a video",style=MaterialTheme.typography.headlineSmall)

@@ -44,3 +44,5 @@ B072: direct static unencrypted MPD SegmentList, H.264/AAC requested MP4 export,
 B073: audio-only export from verified local URL editor input, 1–600s selected M4A/AAC interval, full existing MP3 track copy, source/audio hash checks, save/credits and cancellation. No AAC/Opus to MP3 encoding, multi-track selection or speed/effects in audio extraction. Device validation pending.
 
 B074: URL editor six color presets, three bounded manual adjustments, reset, live preview, permanent MP4 color effects, combined local speed/trim/geometry, source credits. No LUT import, AI effects or new multi-scene transitions. Device validation pending.
+
+B075: local WebM/Matroska/MPEG-TS input picker, header/track/probe validation, H.264/AAC MP4 full conversion, progress/cancellation, verified save and source credits, existing creative editor. One video, at most one audio track, 1–600 seconds, 256 MiB input/output each, supported device codecs only. No subtitles/attachments, multiple audio track selection, additional native codec library or arbitrary URL format extraction. Device validation pending.

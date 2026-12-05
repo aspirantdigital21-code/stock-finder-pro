@@ -1,7 +1,7 @@
 # StockFinder Pro
 TechWadh Media Tools — Native Android Creative Media Studio.
 
-**Status: B074 video color filters, 0.74.0 (build 74).** This is a development preview of a native stock-footage client. Six tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
+**Status: B075 local advanced format conversion, 0.75.0 (build 75).** This is a development preview of a native stock-footage client. Six tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
 
 ## Build
 JDK 17, Android SDK 35, build tools 35.0.0, Gradle 8.9. Run:
@@ -194,3 +194,6 @@ URL creative editor adds audio-only M4A/AAC range export and lossless full MP3 t
 
 ## B074 — video effects and color filters
 URL creative editor adds Original, Mono, Vivid, Soft, Cinema and Bright looks, manual brightness/contrast/saturation, live preview and permanent MP4 export. Compatible with existing speed, trim and geometry controls. See docs/B074_VIDEO_FILTERS.md. Device testing pending.
+
+## B075 — advanced format conversion
+Search > Local media tools > Format converter imports a system-picker WebM, MKV or 188-byte MPEG-TS source into a bounded private session and converts it to validated H.264 MP4 with AAC if audio is present. Save or open the existing creative editor. Device codec support required; see docs/B075_FORMAT_CONVERSION.md.

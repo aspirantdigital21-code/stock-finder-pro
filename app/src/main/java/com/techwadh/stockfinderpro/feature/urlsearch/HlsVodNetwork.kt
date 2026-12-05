@@ -31,7 +31,7 @@ internal object HlsVodNetwork{
                     if(req.url !in plan.segments)throw IOException("HLS route blocked")
                     onSegmentRequest(req.url)
                     val response=chain.proceed(req.newBuilder().removeHeader("Authorization").removeHeader("Cookie")
-                        .header("Accept-Encoding","identity").header("User-Agent","StockFinderPro/0.74.0 (Android)").build())
+                        .header("Accept-Encoding","identity").header("User-Agent","StockFinderPro/0.75.0 (Android)").build())
                     val body=response.body
                     val size=body?.contentLength()?:-1L
                     val mime=body?.contentType()?.let{it.type+"/"+it.subtype}
