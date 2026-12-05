@@ -7,7 +7,9 @@ import org.junit.Test
 
 class WorkspaceTest {
     @Test fun allDestinationsRestore() {
-        assertEquals(5, Destination.entries.size)
+        assertEquals(6, Destination.entries.size)
+        assertEquals(Destination.SEARCH, Destination.restore("SEARCH"))
+        assertEquals(listOf(Destination.EXPLORE,Destination.SEARCH,Destination.STUDIO,Destination.LIBRARY,Destination.TRANSFERS,Destination.SETTINGS),Destination.entries.toList())
         Destination.entries.forEach { assertEquals(it, Destination.restore(it.name)) }
         assertEquals(Destination.EXPLORE, Destination.restore("invalid"))
     }

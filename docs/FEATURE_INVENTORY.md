@@ -17,3 +17,6 @@ Reference: StockFinderPro AutoJs6 v3.0.0-rc.1. Device screenshot confirms launch
 | Release | Stable application ID and signing, test reports, APK checksums, install/update on device |
 
 No feature above is implemented in native build 1 except the basic launch screen. Legacy source archive still needs to be added to the repository separately after review for secrets.
+
+## B062 URL Search
+Implemented in development source: dedicated Search destination, authorized public HTTPS direct MP4/WebM and strict same-origin static HTML5 source discovery, native player, explicit temporary download, save original and source credits, local trim/crop/resize/rotate/mirror/compression and H.264 MP4 export. No ads SDK or webpage UI; embedded ads unmodified. No login, tokenized URL, cross-origin CDN, redirects, manifests, protected/embedded platforms, URL history, persistent video library or Studio link. Live/device verification pending.

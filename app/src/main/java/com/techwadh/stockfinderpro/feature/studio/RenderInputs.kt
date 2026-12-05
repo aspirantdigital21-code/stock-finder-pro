@@ -12,7 +12,8 @@ import com.techwadh.stockfinderpro.core.assets.StoredMediaStore
 /** Only locally verified downloads are eligible. Provider metadata is not proof of duration. */
 internal object RenderInputs {
     data class Probe(val durationMs:Long,val audio:Boolean,val width:Int,val height:Int)
-    data class Segment(val file:File,val record:TransferRecord?,val startMs:Long,val endMs:Long,val probe:Probe,val prepared:Boolean=false,val still:StoredMedia?=null)
+    data class LocalVideo(val sha256:String){init{require(sha256.matches(Regex("[0-9a-f]{64}")))}}
+    data class Segment(val file:File,val record:TransferRecord?,val startMs:Long,val endMs:Long,val probe:Probe,val prepared:Boolean=false,val still:StoredMedia?=null,val localVideo:LocalVideo?=null)
     data class Plan(val segments:List<Segment>,val issues:List<String>,val byScene:Map<Int,Segment>)
     fun probe(file:File):Probe {
         require(file.isFile&&file.length()>0)

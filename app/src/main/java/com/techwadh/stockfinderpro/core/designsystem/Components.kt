@@ -33,6 +33,9 @@ fun DestinationGlyph(destination: Destination, color: Color, modifier: Modifier 
                 val path = Path().apply { moveTo(16*u,8*u); lineTo(13*u,13*u); lineTo(8*u,16*u); lineTo(11*u,11*u); close() }
                 drawPath(path,color,style=Stroke(stroke))
             }
+            Destination.SEARCH -> {
+                drawCircle(color,6.5f*u,p(10f,10f),style=Stroke(stroke));line(15f,15f,21f,21f)
+            }
             Destination.STUDIO -> {
                 rect(3f,8f,18f,13f); line(3f,12f,21f,12f)
                 line(3f,8f,19f,3f); line(8f,7f,11f,10f); line(15f,5f,18f,8f)

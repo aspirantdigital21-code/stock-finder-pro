@@ -37,7 +37,7 @@ internal fun editEffects(width:Int,height:Int,fill:Boolean,rotation:Int,mirror:B
 internal suspend fun renderMovie(context:Context,segments:List<RenderInputs.Segment>,output:File,
     width:Int,height:Int,fill:Boolean,mute:Boolean,videoBitrate:Int?=null,rotation:Int=0,mirror:Boolean=false,backgroundAudio:Uri?=null,narration:NarrationAsset?=null,mix:StudioAudioMix?=null,visual:VisualEffectSettings=VisualEffectSettings(),captions:CaptionRender?=null,exportSettings:ExportSettings?=null,onExportStats:(ExportStats)->Unit={},timelineLengths:List<Long>?=null,onValidatedProbe:(RenderInputs.Probe)->Unit={},progress:(Int?)->Unit) = withContext(Dispatchers.Main.immediate) {
     require(segments.isNotEmpty())
-    require(segments.all{(it.still!=null)!=(it.record!=null)}){"Invalid source type"}
+    require(segments.all{listOf(it.still,it.record,it.localVideo).count{source->source!=null}==1}){"Invalid source type"}
     require(segments.none{it.still!=null}||mute){"Mute original audio for image timelines"}
     require(rotation in listOf(0,90,180,270))
     require(mix!=null||(backgroundAudio==null&&narration==null)||mute){"Mute source audio to use replacement audio"}

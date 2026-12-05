@@ -81,6 +81,8 @@ fun StockFinderWorkspace(search: SearchSession, studio: com.techwadh.stockfinder
             holder.SaveableStateProvider("explore") {
                 Explore(search,loader,Modifier.fillMaxSize(),openTransfers={selectedName=Destination.TRANSFERS.name},openPreview={preview=it}) { selectedName = Destination.SETTINGS.name }
             }
+        } else if(selected==Destination.SEARCH) {
+            com.techwadh.stockfinderpro.feature.urlsearch.UrlSearchScreen(Modifier.widthIn(max=900.dp).fillMaxSize())
         } else if(selected==Destination.LIBRARY||selected==Destination.TRANSFERS) {
             holder.SaveableStateProvider(selected.name) {
                 val modifier=Modifier.widthIn(max=1000.dp).fillMaxSize()
@@ -94,7 +96,7 @@ fun StockFinderWorkspace(search: SearchSession, studio: com.techwadh.stockfinder
                 .verticalScroll(rememberScrollState()).padding(horizontal = PremiumTokens.pageGutter, vertical = PremiumTokens.sectionGap),
                 verticalArrangement = Arrangement.spacedBy(if(selected==Destination.LIBRARY||selected==Destination.TRANSFERS) 8.dp else 12.dp)) {
                 when (selected) {
-                    Destination.EXPLORE -> Unit
+                    Destination.EXPLORE, Destination.SEARCH -> Unit
                     Destination.STUDIO -> StudioScreen(workspace=studio,loader=loader,openPreview={preview=it},openTransfers={selectedName=Destination.TRANSFERS.name},overlayHost=studioOverlay)
                     Destination.LIBRARY, Destination.TRANSFERS -> Unit
                     Destination.SETTINGS -> Unit

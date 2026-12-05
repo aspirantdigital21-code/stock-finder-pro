@@ -1,0 +1,144 @@
+package com.techwadh.stockfinderpro.feature.urlsearch
+
+import okhttp3.*
+import okio.Buffer
+import okio.BufferedSource
+import okio.ForwardingSource
+import okio.buffer
+import kotlinx.coroutines.*
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.net.InetAddress
+import java.net.Proxy
+import java.net.UnknownHostException
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+internal class UrlPublicDns(private val host:String,private val delegate:Dns=Dns.SYSTEM):Dns{
+    override fun lookup(hostname:String):List<InetAddress>{
+        if(hostname!=host)throw UnknownHostException("Host blocked")
+        return delegate.lookup(hostname).filter(UrlVideoPolicy::publicAddress).also{
+            if(it.isEmpty())throw UnknownHostException("No public IPv4 address")
+        }
+    }
+}
+internal object UrlVideoNetwork{
+    private const val AGENT="StockFinderPro/0.62.0 (Android; contact: Aspirantdigital21@gmail.com)"
+    private fun base(host:String)=OkHttpClient.Builder().dns(UrlPublicDns(host)).proxy(Proxy.NO_PROXY)
+        .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
+        .connectTimeout(10,TimeUnit.SECONDS).readTimeout(15,TimeUnit.SECONDS)
+    private fun request(u:HttpUrl)=Request.Builder().url(u).header("User-Agent",AGENT).header("Accept-Encoding","identity")
+    private fun mime(r:Response)=r.body?.contentType()?.let{it.type+"/"+it.subtype}
+    private fun identity(r:Response)=r.header("Content-Encoding").let{it==null||it.equals("identity",true)}
+    private suspend fun <T> read(request:Request,timeoutSeconds:Long,block:(Response,()->Boolean)->T):T=suspendCancellableCoroutine{cont->
+        val client=base(request.url.host).callTimeout(timeoutSeconds,TimeUnit.SECONDS).build()
+        val call=client.newCall(request)
+        cont.invokeOnCancellation{call.cancel()}
+        call.enqueue(object:Callback{
+            override fun onFailure(call:Call,e:IOException){if(cont.isActive)cont.resumeWithException(IOException("Source request failed"))}
+            override fun onResponse(call:Call,response:Response){
+                try{
+                    val result=response.use{r->block(r){cont.isActive}}
+                    if(cont.isActive)cont.resume(result)
+                }catch(_:Exception){if(cont.isActive)cont.resumeWithException(IOException("Source unavailable or unsupported response"))}
+            }
+        })
+    }
+    suspend fun resolve(raw:String):List<UrlVideo>{
+        val page=UrlVideoPolicy.url(raw)?:error("Use a public HTTPS source URL without credentials or query parameters")
+        val direct=UrlVideoPolicy.mime(page)
+        val candidates=if(direct!=null)listOf(page) else {
+            val html=read(request(page).header("Accept","text/html").build(),20){r,active->
+                require(r.code==200&&identity(r)&&mime(r)=="text/html")
+                val body=requireNotNull(r.body);require(body.contentLength()<=UrlVideoPolicy.MAX_HTML)
+                val buffer=Buffer()
+                while(true){
+                    check(active())
+                    val n=body.source().read(buffer,minOf(8192L,UrlVideoPolicy.MAX_HTML+1-buffer.size))
+                    if(n<0)break
+                    check(buffer.size<=UrlVideoPolicy.MAX_HTML)
+                }
+                buffer.readUtf8()
+            }
+            UrlVideoPolicy.discover(page,html)
+        }
+        val results=mutableListOf<UrlVideo>()
+        for(u in candidates){
+            currentCoroutineContext().ensureActive()
+            try{
+                val expected=requireNotNull(UrlVideoPolicy.mime(u))
+                val total=read(request(u).header("Accept",expected).header("Range","bytes=0-0").build(),20){r,_->
+                    require(identity(r)&&mime(r)==expected)
+                    requireNotNull(UrlVideoPolicy.totalFromProbe(r.code,r.body?.contentLength()?:-1,r.header("Content-Range")))
+                }
+                results+=UrlVideo(page,u,expected,total)
+            }catch(e:CancellationException){throw e}catch(_:Exception){}
+        }
+        return results
+    }
+    /** Player requests only the selected exact URL; count every response read, including seeks. */
+    fun playbackClient(video:UrlVideo):OkHttpClient{
+        val readBytes=AtomicLong(0)
+        return base(video.media.host).addInterceptor{chain->
+            val req=chain.request()
+            if(req.url!=video.media||req.method!="GET")throw IOException("Media route blocked")
+            val response=chain.proceed(req.newBuilder().removeHeader("Cookie").removeHeader("Authorization")
+                .header("User-Agent",AGENT).header("Accept-Encoding","identity").build())
+            val body=response.body
+            val length=body?.contentLength()?:-1L
+            val valid=identity(response)&&mime(response)==video.mime&&response.code in listOf(200,206)&&
+                length in 1..video.bytes&&(response.code!=200||length==video.bytes)&&
+                (response.code!=206||response.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull()==video.bytes)
+            if(!valid||body==null){response.close();throw IOException("Media response blocked")}
+            response.newBuilder().body(object:ResponseBody(){
+                private val source=object:ForwardingSource(body.source()){
+                    private var copied=0L
+                    override fun read(sink:Buffer,byteCount:Long):Long{
+                        val n=super.read(sink,byteCount)
+                        if(n>0){copied+=n
+                            if(copied>length||readBytes.addAndGet(n)>UrlVideoPolicy.MAX_PLAY_BYTES)throw IOException("Playback byte limit")
+                        }
+                        return n
+                    }
+                }.buffer()
+                override fun contentType()=body.contentType()
+                override fun contentLength()=length
+                override fun source():BufferedSource=source
+            }).build()
+        }.build()
+    }
+    /** Explicit user-initiated complete local copy; no redirects or partial publication. */
+    suspend fun download(video:UrlVideo,folder:File):PreparedUrlVideo{
+        check(folder.isDirectory&&folder.usableSpace>=UrlVideoPolicy.RESERVE+video.bytes)
+        val stage=File(folder,"incoming.part")
+        val final=File(folder,"source."+video.extension)
+        check(!stage.exists()&&!final.exists())
+        var success=false
+        try{
+            val sha=read(request(video.media).header("Accept",video.mime).build(),180){r,active->
+                require(r.code==200&&identity(r)&&mime(r)==video.mime)
+                val body=requireNotNull(r.body)
+                require(body.contentLength()==video.bytes)
+                val hash=MessageDigest.getInstance("SHA-256");var copied=0L
+                body.byteStream().use{input->FileOutputStream(stage).use{out->
+                    val b=ByteArray(64*1024)
+                    while(true){check(active());val n=input.read(b);if(n<0)break;if(n==0)continue
+                        copied+=n;check(copied<=video.bytes&&folder.usableSpace>=UrlVideoPolicy.RESERVE+n)
+                        out.write(b,0,n);hash.update(b,0,n)
+                    }
+                    check(copied==video.bytes);out.fd.sync()
+                }}
+                hash.digest().joinToString(""){"%02x".format(it.toInt() and 255)}
+            }
+            val probe=withContext(Dispatchers.IO){com.techwadh.stockfinderpro.feature.studio.RenderInputs.probe(stage)}
+            currentCoroutineContext().ensureActive()
+            check(stage.renameTo(final))
+            success=true
+            return PreparedUrlVideo(final,video,sha,probe)
+        }finally{if(!success){stage.delete();final.delete()}}
+    }
+}

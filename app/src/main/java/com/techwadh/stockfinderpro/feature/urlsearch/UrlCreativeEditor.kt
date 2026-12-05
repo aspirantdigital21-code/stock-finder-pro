@@ -1,0 +1,185 @@
+package com.techwadh.stockfinderpro.feature.urlsearch
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.techwadh.stockfinderpro.feature.library.*
+import com.techwadh.stockfinderpro.feature.studio.*
+import kotlinx.coroutines.*
+import java.io.File
+import java.util.UUID
+
+/** Local URL copy editor uses the same validated Media3 engine as the stock library. */
+@Composable
+internal fun UrlCreativeEditor(media:PreparedUrlVideo,onClose:()->Unit){
+    val context=LocalContext.current.applicationContext
+    val scope=rememberCoroutineScope()
+    val p=media.probe
+    var start by remember{mutableStateOf("0")}
+    var end by remember{mutableStateOf(LocalEditPolicy.seconds(minOf(p.durationMs,LocalEditPolicy.MAX_LENGTH_MS)))}
+    var ratio by remember{mutableStateOf(if(p.width==p.height)"1:1" else if(p.height>p.width)"9:16" else "16:9")}
+    var edge by remember{mutableIntStateOf(if(minOf(p.width,p.height)>=720)720 else 480)}
+    var fill by remember{mutableStateOf(false)}
+    var mute by remember{mutableStateOf(false)}
+    var rotation by remember{mutableIntStateOf(0)}
+    var mirror by remember{mutableStateOf(false)}
+    var quality by remember{mutableStateOf(CompressionPolicy.Mode.BALANCED)}
+    var approved by remember{mutableStateOf(false)}
+    var section by remember{mutableIntStateOf(0)}
+    var busy by remember{mutableStateOf(false)}
+    var job by remember{mutableStateOf<Job?>(null)}
+    var progress by remember{mutableStateOf<Int?>(null)}
+    var message by remember{mutableStateOf("")}
+    var result by remember{mutableStateOf<RenderInputs.Probe?>(null)}
+    val folder=remember{File(context.cacheDir,"local_edit_"+UUID.randomUUID())}
+    val output=remember(folder){File(folder,"edited.mp4")}
+    DisposableEffect(folder){onDispose{
+        val active=job
+        if(active!=null&&!active.isCompleted){active.cancel();active.invokeOnCompletion{folder.deleteRecursively()}}
+        else folder.deleteRecursively()
+    }}
+    val a=LocalEditPolicy.parseSeconds(start)
+    val b=LocalEditPolicy.parseSeconds(end)
+    val valid=LocalEditPolicy.valid(a,b,p.durationMs)
+    val (w,h)=RenderGeometry.size(edge,ratio)
+    val bitrate=CompressionPolicy.bitrate(quality,edge,"2500")
+    val editable=!busy&&result==null
+    fun render(){
+        if(!valid||!approved||!editable)return
+        val from=requireNotNull(a);val to=requireNotNull(b)
+        busy=true;message="Rendering MP4…";progress=null
+        job=scope.launch{
+            try{
+                val actual=withContext(Dispatchers.IO){
+                    val operation=currentCoroutineContext()
+                    check(media.verified{operation.ensureActive()})
+                    check(folder.isDirectory||folder.mkdirs())
+                    val estimate=bitrate?.let{CompressionPolicy.estimateBytes(it,to-from,!mute&&p.audio)}
+                    check(folder.usableSpace>=CompressionPolicy.requiredFreeBytes(estimate))
+                    check(!output.exists()||output.delete())
+                    RenderInputs.probe(media.file)
+                }
+                check(LocalEditPolicy.valid(from,to,actual.durationMs))
+                renderMovie(context,listOf(RenderInputs.Segment(media.file,null,from,to,actual,
+                    localVideo=RenderInputs.LocalVideo(media.sha256))),output,w,h,fill,mute,videoBitrate=bitrate,
+                    rotation=rotation,mirror=mirror){progress=it}
+                result=withContext(Dispatchers.IO){RenderInputs.probe(output)}
+                message="Edit ready · preview and save"
+            }catch(e:TimeoutCancellationException){message="Render timed out; try a shorter range."}
+            catch(e:CancellationException){message="Render cancelled";throw e}
+            catch(_:Exception){message="Render failed. Check source integrity, codec and storage."}
+            finally{if(result==null)output.delete();busy=false;job=null}
+        }
+    }
+    val save=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/mp4")){uri->
+        if(uri!=null&&result!=null&&!busy){
+            busy=true;job=scope.launch{
+                try{
+                    withContext(Dispatchers.IO){
+                        val size=output.length();check(size>0)
+                        val out=context.contentResolver.openOutputStream(uri,"w")?:error("Destination unavailable")
+                        out.use{target->output.inputStream().use{input->
+                            val buffer=ByteArray(64*1024);var copied=0L
+                            while(true){ensureActive();val n=input.read(buffer);if(n<0)break;target.write(buffer,0,n);copied+=n}
+                            check(copied==size)
+                        }}
+                    }
+                    message="MP4 saved."
+                }catch(e:CancellationException){throw e}catch(_:Exception){message="Save failed; private result retained."}
+                finally{busy=false;job=null}
+            }
+        }
+    }
+    val credits=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")){uri->
+        if(uri!=null&&result!=null&&!busy){
+            busy=true;job=scope.launch{
+                try{
+                    val report=media.credits()+"\nChanges: trim "+start+"–"+end+"s; "+w+"x"+h+"; crop="+fill+
+                        "; rotation="+rotation+"; mirror="+mirror+"; mute="+mute+"; bitrate target="+bitrate
+                    withContext(Dispatchers.IO){
+                        (context.contentResolver.openOutputStream(uri,"w")?:error("Destination unavailable")).use{it.write(report.toByteArray(Charsets.UTF_8))}
+                    }
+                    message="Credits saved."
+                }catch(e:CancellationException){throw e}catch(_:Exception){message="Credits save failed"}
+                finally{busy=false;job=null}
+            }
+        }
+    }
+    StudioPanel("URL creative editor",if(result!=null)"Discard / back" else "Back",onClose,!busy){
+        Text(p.width.toString()+" × "+p.height+" · "+LocalEditPolicy.seconds(p.durationMs)+"s",style=MaterialTheme.typography.labelMedium)
+        if(result==null)EditorSections(listOf("Trim","Size","Rotate","Quality","Review"),section,!busy){section=it}
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            if(result==null)when(section){
+                0->{
+                    Text("Source range",style=MaterialTheme.typography.titleMedium)
+                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        OutlinedTextField(start,{start=it.take(12)},modifier=Modifier.weight(1f),label={Text("IN (s)")},enabled=editable,singleLine=true)
+                        OutlinedTextField(end,{end=it.take(12)},modifier=Modifier.weight(1f),label={Text("OUT (s)")},enabled=editable,singleLine=true)
+                    }
+                    if(p.durationMs in 1000L..86_400_000L){
+                        Text("Start",style=MaterialTheme.typography.labelSmall)
+                        Slider(value=(a?:0L).coerceIn(0,p.durationMs).toFloat(),onValueChange={start=LocalEditPolicy.seconds(it.toLong())},valueRange=0f..p.durationMs.toFloat(),enabled=editable)
+                        Text("End",style=MaterialTheme.typography.labelSmall)
+                        Slider(value=(b?:p.durationMs).coerceIn(0,p.durationMs).toFloat(),onValueChange={end=LocalEditPolicy.seconds(it.toLong())},valueRange=0f..p.durationMs.toFloat(),enabled=editable)
+                    }
+                    Text(if(valid)"Selected range · "+LocalEditPolicy.seconds(requireNotNull(b)-requireNotNull(a))+"s" else "Choose a valid 1–600 second range.",color=if(valid)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+                }
+                1->{
+                    Text("Output geometry",style=MaterialTheme.typography.titleMedium)
+                    Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){listOf("16:9","9:16","1:1").forEach{v->FilterChip(ratio==v,{ratio=v},{Text(v)},enabled=editable)}}
+                    Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){listOf(480,720,1080).forEach{v->FilterChip(edge==v,{edge=v},{Text(v.toString()+"p")},enabled=editable)}}
+                    Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){FilterChip(!fill,{fill=false},{Text("Fit")},enabled=editable);FilterChip(fill,{fill=true},{Text("Crop")},enabled=editable)}
+                    FilterChip(mute,{mute=!mute},{Text("Mute original audio")},enabled=editable)
+                    Text(w.toString()+" × "+h+" · H.264 MP4",style=MaterialTheme.typography.labelMedium)
+                }
+                2->{
+                    Text("Rotate & mirror",style=MaterialTheme.typography.titleMedium)
+                    Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){listOf(0,90,180,270).forEach{v->FilterChip(rotation==v,{rotation=v},{Text(v.toString()+"°")},enabled=editable)}}
+                    FilterChip(mirror,{mirror=!mirror},{Text("Mirror horizontally")},enabled=editable)
+                }
+                3->{
+                    Text("Compression",style=MaterialTheme.typography.titleMedium)
+                    Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){listOf(CompressionPolicy.Mode.SMALL,CompressionPolicy.Mode.BALANCED,CompressionPolicy.Mode.HIGH).forEach{v->FilterChip(quality==v,{quality=v},{Text(v.label)},enabled=editable)}}
+                    Text("Target video bitrate: "+((bitrate?:0)/1000)+" kbps · actual size varies.",style=MaterialTheme.typography.bodySmall)
+                }
+                else->{
+                    Text("Review export",style=MaterialTheme.typography.titleMedium)
+                    Text("Source: "+media.video.page.host+" · "+start+"–"+end+"s · "+w+"×"+h)
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Checkbox(approved,{approved=it},enabled=editable)
+                        Text("I have permission to make and save these edits. Source conditions and credit still apply.",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            val done=result
+            if(!busy&&(done!=null||valid)){
+                InlineEditPreview(if(done==null)media.file else output,if(done==null)requireNotNull(a)else 0L,
+                    if(done==null)requireNotNull(b)else done.durationMs,w,h,fill,rotation,mirror,mute,
+                    rendered=done!=null,modifier=Modifier.fillMaxWidth().height(220.dp))
+            }
+            if(done!=null)Text("Validated MP4 · "+done.width+" × "+done.height+" · "+LocalEditPolicy.seconds(done.durationMs)+"s")
+            if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodySmall)
+        }
+        if(busy){
+            val value=progress
+            if(value==null)LinearProgressIndicator(Modifier.fillMaxWidth())else LinearProgressIndicator(progress={value/100f},modifier=Modifier.fillMaxWidth())
+            OutlinedButton(onClick={job?.cancel()},modifier=Modifier.fillMaxWidth()){Text("Cancel")}
+        }else if(result!=null){
+            Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                OutlinedButton(onClick={credits.launch("StockFinder_URL_credits.txt")},modifier=Modifier.weight(1f)){Text("Save credits")}
+                Button(onClick={save.launch("StockFinder_URL_edit.mp4")},modifier=Modifier.weight(1f)){Text("Save MP4")}
+            }
+            TextButton(onClick={output.delete();result=null;progress=null;message=""}){Text("Adjust settings")}
+        }else Button(onClick={if(!valid)section=0 else if(!approved)section=4 else render()},modifier=Modifier.fillMaxWidth()){
+            Text(if(!valid)"Check trim" else if(!approved)"Review & render" else "Render MP4")
+        }
+    }
+}
