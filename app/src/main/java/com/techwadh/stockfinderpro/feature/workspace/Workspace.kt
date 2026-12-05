@@ -1,4 +1,3 @@
-import androidx.compose.ui.graphics.graphicsLayer
 package com.techwadh.stockfinderpro.feature.workspace
 
 import androidx.activity.compose.BackHandler
@@ -80,13 +79,13 @@ fun StockFinderWorkspace(search: SearchSession, studio: com.techwadh.stockfinder
                 }
             }
             Box(Modifier.weight(1f).fillMaxHeight(),contentAlignment=Alignment.TopCenter) {
-        val isSearch = selected == Destination.SEARCH
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (isSearch) 1f else 0f; translationX = if (isSearch) 0f else 100000f }) {
-            com.techwadh.stockfinderpro.feature.urlsearch.UrlSearchScreen(Modifier.widthIn(max=900.dp).fillMaxSize(),initialLink=acceptedLink,onLinkConsumed={acceptedLink=null})
-        }
-        if (!isSearch && selected == Destination.EXPLORE) {
+        if (selected == Destination.EXPLORE) {
             holder.SaveableStateProvider("explore") {
                 Explore(search,loader,Modifier.fillMaxSize(),openTransfers={selectedName=Destination.TRANSFERS.name},openPreview={preview=it}) { selectedName = Destination.SETTINGS.name }
+            }
+        } else if(selected==Destination.SEARCH) {
+            key(importId){
+                com.techwadh.stockfinderpro.feature.urlsearch.UrlSearchScreen(Modifier.widthIn(max=900.dp).fillMaxSize(),initialLink=acceptedLink,onLinkConsumed={acceptedLink=null})
             }
         } else if(selected==Destination.LIBRARY||selected==Destination.TRANSFERS) {
             holder.SaveableStateProvider(selected.name) {
