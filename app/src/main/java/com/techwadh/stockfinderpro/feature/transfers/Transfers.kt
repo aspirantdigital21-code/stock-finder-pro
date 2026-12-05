@@ -93,6 +93,13 @@ fun TransferScreen(catalog:MediaCatalog,modifier:Modifier=Modifier) {
     val snapshot=catalog.snapshot
     val records=snapshot.records
     val complete=snapshot.complete
+    }
+    val infoById=remember(infos){infos.associateBy{it.id}}
+    var message by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf<File?>(null) }
+    var filter by rememberSaveable { mutableStateOf("All") }
+    val browserItems = com.techwadh.stockfinderpro.feature.urlsearch.BrowserTransferBridge.items
     if (filter == "Browser") {
         val grouped = browserItems.groupBy { it.sourceKey }
         Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -124,11 +131,6 @@ fun TransferScreen(catalog:MediaCatalog,modifier:Modifier=Modifier) {
         }
         return
     }
-    val infoById=remember(infos){infos.associateBy{it.id}}
-    var message by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var pending by remember { mutableStateOf<File?>(null) }
-    var filter by rememberSaveable { mutableStateOf("All") }
     val browserItems = com.techwadh.stockfinderpro.feature.urlsearch.BrowserTransferBridge.items
     val prefs=remember(context.applicationContext){context.getSharedPreferences("transfer_visibility_v1",android.content.Context.MODE_PRIVATE)}
     var hidden by remember { mutableStateOf(prefs.getStringSet("hidden",emptySet()).orEmpty().toSet()) }
