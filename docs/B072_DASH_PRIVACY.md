@@ -1,0 +1,16 @@
+# B072 — direct DASH VOD and browser analytics privacy
+
+Baseline B071 5eaf0aea0c8e14b55f770ba2e0cdb4055f30e2f8; Actions 47503418762 success. Version 0.72.0 / 72.
+
+## DASH scope
+Explicit user-authorized public HTTPS .mpd URL, application/dash+xml, ASCII XML <=128 KiB, static ISO BMFF main profile, one Period, one AVC video representation and optional one AAC-LC audio representation, explicit fixed-duration SegmentList with unique same-origin initialization and media URLs (.mp4/.m4s), duration 1s–2h, <=600 total resource routes. Manifest has no ContentProtection, external entities, unknown elements, BaseURL, templates, timelines, byte ranges, dynamic updates or external hosts. No DRM license handling; encrypted samples mislabeled as clear may fail in Media3. Reuses original validated MPD snapshot without filtering or rewriting. Native playback uses Media3 DASH 1.5.1. Segment responses must be HTTP 200, matching MP4 MIME or application/mp4, identity encoded, known length <=32 MiB, cumulative body reads <=512 MiB. No query tokens, cookies, credentials or redirects. Transport buffering excluded.
+
+Search > direct MPD > authorize > Find video > DASH workspace. Full MP4 export for 1–600s, requested H.264/AAC, output <=256 MiB, 20-minute timeout, 64 MiB free-space reserve; periodic checks may briefly overshoot before cancellation. Requires all distinct resource routes fully read, validated duration within 750 ms, video probe, expected audio presence and SHA-256. Not a verified source digest or frame-level guarantee. Save via SAF or open existing local editor, including B070 speed. Foreground session cleanup and cancellation. No adaptive, live, generic DASH support, DASH remote trim or arbitrary webpage extraction.
+
+## Browser privacy
+Third-party cookies explicitly denied on the source WebView. Optional session-local Analytics protection switch defaults off and reloads on change. Kotlin shouldInterceptRequest returns an empty response only for GET subresource requests to selected third-party analytics hosts (Google Analytics, Clarity, Hotjar), exact domain/subdomain matching, excludes main frame and first-party matches. Counts blocked requests without storing their URLs or headers. Does not filter VAST/VMAP, source ad/player endpoints, or bypass required advertising. It can affect page behavior and is not a comprehensive tracking blocker. WebView callbacks do not cover all requests/redirects, cannot supply general response MIME, and WebView is not a full network sandbox.
+
+## Unfulfilled request
+No universal runtime network media sniffer or cookie/session capture, no extraction of a required embedded player or source ad skipping. B071 publisher-declared handoff retained. Prior example URL's native extraction and ad-free playback remain unsupported; page not inspected. Audio extraction and video effects deferred. No new permissions, signing/app ID/data changes or main merge.
+
+DashVodPolicyTest and BrowserPrivacyPolicyTest added; 34 mandatory regression suites. 112 manual scenarios NOT RUN. CI pending at commit. Actual DASH playback/export, browser privacy and device codec behavior require verification. References: https://developer.android.com/media/media3/exoplayer/dash ; https://developer.android.com/reference/android/webkit/WebViewClient ; https://developer.android.com/reference/android/webkit/CookieManager .

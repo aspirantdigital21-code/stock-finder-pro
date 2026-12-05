@@ -33,6 +33,11 @@ internal fun SourceBrowserPanel(page:HttpUrl,onClose:()->Unit,onHandoff:(Browser
     var canBack by remember(page){mutableStateOf(false)}
     var declaration by remember(page){mutableStateOf<BrowserMediaDeclaration?>(null)}
     var dead by remember(page){mutableStateOf(false)}
+    var privacy by remember(page){mutableStateOf(false)}
+    val filter=remember(page){java.util.concurrent.atomic.AtomicBoolean(false)}
+    val blocked=remember(page){java.util.concurrent.atomic.AtomicInteger(0)}
+    var blockedCount by remember(page){mutableIntStateOf(0)}
+    LaunchedEffect(page){while(true){kotlinx.coroutines.delay(500);blockedCount=blocked.get()}}
     val view=remember(page){
         WebView(context).apply{
             settings.apply{
@@ -46,6 +51,7 @@ internal fun SourceBrowserPanel(page:HttpUrl,onClose:()->Unit,onHandoff:(Browser
                 mediaPlaybackRequiresUserGesture=true
                 safeBrowsingEnabled=true
             }
+            CookieManager.getInstance().setAcceptThirdPartyCookies(this,false)
             webChromeClient=object:WebChromeClient(){
                 override fun onCreateWindow(view:WebView?,isDialog:Boolean,isUserGesture:Boolean,resultMsg:android.os.Message?)=false
                 override fun onPermissionRequest(request:PermissionRequest){request.deny()}
@@ -55,6 +61,13 @@ internal fun SourceBrowserPanel(page:HttpUrl,onClose:()->Unit,onHandoff:(Browser
                 }
             }
             webViewClient=object:WebViewClient(){
+                override fun shouldInterceptRequest(view:WebView,request:WebResourceRequest):WebResourceResponse?{
+                    if(filter.get()&&request.method=="GET"&&BrowserPrivacyPolicy.block(page.host,request.url.host,request.isForMainFrame)){
+                        blocked.incrementAndGet()
+                        return WebResourceResponse("text/plain","UTF-8",java.io.ByteArrayInputStream(byteArrayOf()))
+                    }
+                    return null
+                }
                 override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean{
                     if(!request.isForMainFrame)return request.url.scheme !in listOf("https","about","blob","data")
                     val allowed=BrowserMediaPolicy.navigation(page,request.url.toString())!=null
@@ -116,6 +129,13 @@ internal fun SourceBrowserPanel(page:HttpUrl,onClose:()->Unit,onHandoff:(Browser
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
             OutlinedButton(enabled=!dead&&canBack,onClick={committed=null;view.goBack()},modifier=Modifier.weight(1f)){Text("Back")}
             OutlinedButton(enabled=!dead,onClick={committed=null;view.reload()},modifier=Modifier.weight(1f)){Text("Reload")}
+        }
+        Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+            Column(Modifier.weight(1f)){
+                Text("Analytics protection",style=MaterialTheme.typography.labelMedium)
+                Text("Third-party cookies off · "+blockedCount+" analytics requests blocked",style=MaterialTheme.typography.labelSmall)
+            }
+            Switch(checked=privacy,onCheckedChange={privacy=it;filter.set(it);if(!dead){committed=null;view.reload()}},enabled=!dead)
         }
         if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
         if(!dead)AndroidView(factory={view},modifier=Modifier.weight(1f).fillMaxWidth())

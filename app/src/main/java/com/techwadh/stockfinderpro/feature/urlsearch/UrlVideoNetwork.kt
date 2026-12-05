@@ -27,7 +27,7 @@ internal class UrlPublicDns(private val host:String,private val delegate:Dns=Dns
     }
 }
 internal object UrlVideoNetwork{
-    private const val AGENT="StockFinderPro/0.71.0 (Android; contact: Aspirantdigital21@gmail.com)"
+    private const val AGENT="StockFinderPro/0.72.0 (Android; contact: Aspirantdigital21@gmail.com)"
     private fun base(host:String)=OkHttpClient.Builder().dns(UrlPublicDns(host)).proxy(Proxy.NO_PROXY)
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
         .connectTimeout(10,TimeUnit.SECONDS).readTimeout(15,TimeUnit.SECONDS)
@@ -60,6 +60,18 @@ internal object UrlVideoNetwork{
             UrlSearchDiagnostics.require(buffer.size<=limit,issue)
         }
         return buffer.readUtf8()
+    }
+    suspend fun resolveDash(raw:String):DashVodPlan{
+        val url=UrlVideoPolicy.url(raw)?:throw UrlSearchFailure(UrlIssue.URL)
+        if(!DashVodPolicy.isManifest(url))throw UrlSearchFailure(UrlIssue.DASH)
+        val text=read(request(url).header("Accept","application/dash+xml").build(),20){r,active->
+            UrlSearchDiagnostics.requireHttp(r.code)
+            UrlSearchDiagnostics.require(r.code==200&&identity(r)&&mime(r)=="application/dash+xml",UrlIssue.DASH)
+            boundedText(r,DashVodPolicy.MAX_MANIFEST,UrlIssue.DASH,active)
+        }
+        return withContext(Dispatchers.Default){
+            try{DashVodPolicy.parse(url,text)}catch(e:CancellationException){throw e}catch(_:Exception){throw UrlSearchFailure(UrlIssue.DASH)}
+        }
     }
     suspend fun resolveHls(raw:String):HlsVodPlan{
         val url=UrlVideoPolicy.url(raw)?:throw UrlSearchFailure(UrlIssue.URL)

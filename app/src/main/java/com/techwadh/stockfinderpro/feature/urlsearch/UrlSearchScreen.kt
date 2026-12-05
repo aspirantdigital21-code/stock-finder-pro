@@ -39,6 +39,7 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
     var videos by remember{mutableStateOf(emptyList<UrlVideo>())}
     var selected by remember{mutableStateOf<UrlVideo?>(null)}
     var hls by remember{mutableStateOf<HlsVodPlan?>(null)}
+    var dashPlan by remember{mutableStateOf<DashVodPlan?>(null)}
     var hlsCopy by remember{mutableStateOf<PreparedHlsVideo?>(null)}
     var hlsProgress by remember{mutableStateOf<Int?>(null)}
     var hlsBytes by remember{mutableLongStateOf(0L)}
@@ -84,10 +85,15 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
     fun find(){
         if(!authorized||UrlVideoPolicy.url(raw.trim())==null||busy)return
         focus.clearFocus();playerOpen=false;expanded=false;resetRange()
-        videos=emptyList();selected=null;hls=null
+        videos=emptyList();selected=null;hls=null;dashPlan=null
         run("Checking source…"){
             clearCopy()
             val address=requireNotNull(UrlVideoPolicy.url(raw.trim()))
+            if(DashVodPolicy.isManifest(address)){
+                dashPlan=withTimeout(30_000L){UrlVideoNetwork.resolveDash(raw.trim())}
+                message="Validated DASH VOD manifest"
+                return@run
+            }
             if(HlsVodPolicy.isPlaylist(address)){
                 hls=withTimeout(30_000L){UrlVideoNetwork.resolveHls(raw.trim())}
                 message="Validated HLS VOD playlist · ready for native playback"
@@ -216,11 +222,16 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
             message="Source credits saved."
         }
     }
+    val dash=dashPlan
+    if(dash!=null&&authorized){
+        DashWorkspace(dash,onClose={dashPlan=null})
+        return
+    }
     val browser=browserPage
     if(browser!=null){
         SourceBrowserPanel(browser,onClose={browserPage=null},onHandoff={item->
             browserPage=null;raw=item.page.toString();runtimeDeclaration=item;authorized=false
-            videos=emptyList();selected=null;hls=null;playerOpen=false;expanded=false;resetRange()
+            videos=emptyList();selected=null;hls=null;dashPlan=null;playerOpen=false;expanded=false;resetRange()
             message="Publisher declaration found. Confirm authorization and tap Find video."
         })
         return
@@ -286,13 +297,13 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
             Text("Find a video",style=MaterialTheme.typography.headlineSmall)
             Text("Paste or share an authorized public page or direct video link.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(raw,{v->
-                raw=v.take(2048);authorized=false;runtimeDeclaration=null;videos=emptyList();selected=null;hls=null;playerOpen=false
+                raw=v.take(2048);authorized=false;runtimeDeclaration=null;videos=emptyList();selected=null;hls=null;dashPlan=null;playerOpen=false
             },enabled=!busy,modifier=Modifier.fillMaxWidth(),label={Text("HTTPS video or page URL")},maxLines=3,
                 keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Uri),
                 trailingIcon={TextButton(enabled=!busy,onClick={
                     val cb=context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     val value=cb.primaryClip?.getItemAt(0)?.text?.toString()
-                    if(value!=null){raw=value.take(2048);authorized=false;runtimeDeclaration=null;videos=emptyList();selected=null;hls=null;playerOpen=false}
+                    if(value!=null){raw=value.take(2048);authorized=false;runtimeDeclaration=null;videos=emptyList();selected=null;hls=null;dashPlan=null;playerOpen=false}
                 }){Text("Paste")}})
             Row(verticalAlignment=Alignment.CenterVertically){
                 Checkbox(checked=authorized,onCheckedChange={authorized=it;if(!it){playerOpen=false;expanded=false}},enabled=!busy)
@@ -309,7 +320,7 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
             },modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Open in-app browser")}
             Text("Play a public webpage in the source browser. Check publisher media after the page loads to use explicitly declared native tools.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             if(runtimeDeclaration!=null)Text("Runtime publisher declaration available",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
-            Text("Direct MP4 / WebM · HLS VOD playback · publisher handoff",style=MaterialTheme.typography.labelSmall)
+            Text("Direct MP4 / WebM · HLS / DASH VOD · publisher handoff",style=MaterialTheme.typography.labelSmall)
             if(raw.isNotBlank()&&UrlVideoPolicy.url(raw.trim())==null)Text("Use public HTTPS without query tokens, credentials or restricted platform links.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
             if(busy){
                 val p=hlsProgress

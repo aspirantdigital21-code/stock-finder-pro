@@ -104,3 +104,5 @@ B069: B068 CI 47499900147 success. Added bounded contiguous HLS range export wit
 B070: B069 CI 47501145917 success. URL editor constant speed export (0.25x–4x), output duration and audio presence validation. B071 planned audio extraction. Actual sync/codec/device verification pending; no arbitrary webpage compatibility change.
 
 B071: B070 CI 47502523459 success. User deferred audio extraction; implemented in-app official source browser and explicit runtime publisher manifest handoff as bounded alternative to arbitrary sniffer/ad bypass. General native extraction of previous third-party page remains unresolved. Audio extraction and video effects remain deferred per user requirement until scope is agreed; no claim that requested B071 universal detection is complete.
+
+B072: B071 CI 47503418762 success. Added narrow direct DASH SegmentList VOD playback/full export and browser analytics privacy. Requested universal media sniffer and ad bypass not implemented. Previous third-party webpage extraction remains unresolved; B073 audio extraction and B074 effects not started. Device validation pending.

@@ -19,7 +19,8 @@ internal enum class UrlIssue(val message:String){
     MEDIA_TYPE("Source media MIME does not match a supported video."),
     MEDIA_SIZE("Source size is unknown, inconsistent or above 256 MiB."),
     ENCODING("Source response encoding is unsupported."),
-    HLS("Unsupported HLS. Use a direct unencrypted same-origin MPEG-TS VOD playlist without additional player requirements.")
+    HLS("Unsupported HLS. Use a direct unencrypted same-origin MPEG-TS VOD playlist without additional player requirements."),
+    DASH("Unsupported DASH. Use a direct unencrypted static same-origin SegmentList MPD.")
 }
 internal class UrlSearchFailure(val issue:UrlIssue):java.io.IOException(issue.message)
 internal data class UrlDiscovery(val candidates:List<HttpUrl>,val issue:UrlIssue?)

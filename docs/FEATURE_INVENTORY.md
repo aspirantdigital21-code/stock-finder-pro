@@ -38,3 +38,5 @@ B069: HLS remote IN/OUT trim, 1–300 second clip, strict partial route coverage
 B070: permanent constant speed export in URL creative editor, nine presets, adjusted duration/size estimate, live preview, retained audio or mute, speed provenance. Local inputs only, 1–600s source and output. No variable speed curves, global Studio speed, or runtime extraction. Device validation pending.
 
 B071: In-app WebView source panel, back/reload, explicit runtime publisher declaration and confirmed native handoff, popup window and sensitive capability denial. No generic sniffer, credential capture, source ad-blocking, new DASH or arbitrary dynamic extraction. Native pipeline unchanged. Browser/site device validation pending.
+
+B072: direct static unencrypted MPD SegmentList, H.264/AAC requested MP4 export, save/edit/credits, optional analytics filter, third-party cookie denial. No adaptive/live/SegmentTemplate/DASH remote trim, universal sniffer, ad-stream skipping or session capture. Device validation pending.
