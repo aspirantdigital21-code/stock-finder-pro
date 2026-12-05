@@ -102,3 +102,5 @@ B068: B067 CI 47499177969 success. Implemented bounded full VOD HLS MP4 export w
 B069: B068 CI 47499900147 success. Added bounded contiguous HLS range export without automatic full download fallback. Next planned B070 permanent speed export. Device tests remain pending; original third-party webpage detection unchanged.
 
 B070: B069 CI 47501145917 success. URL editor constant speed export (0.25x–4x), output duration and audio presence validation. B071 planned audio extraction. Actual sync/codec/device verification pending; no arbitrary webpage compatibility change.
+
+B071: B070 CI 47502523459 success. User deferred audio extraction; implemented in-app official source browser and explicit runtime publisher manifest handoff as bounded alternative to arbitrary sniffer/ad bypass. General native extraction of previous third-party page remains unresolved. Audio extraction and video effects remain deferred per user requirement until scope is agreed; no claim that requested B071 universal detection is complete.

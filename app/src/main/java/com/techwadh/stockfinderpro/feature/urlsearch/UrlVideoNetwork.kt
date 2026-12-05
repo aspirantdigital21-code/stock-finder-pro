@@ -27,7 +27,7 @@ internal class UrlPublicDns(private val host:String,private val delegate:Dns=Dns
     }
 }
 internal object UrlVideoNetwork{
-    private const val AGENT="StockFinderPro/0.70.0 (Android; contact: Aspirantdigital21@gmail.com)"
+    private const val AGENT="StockFinderPro/0.71.0 (Android; contact: Aspirantdigital21@gmail.com)"
     private fun base(host:String)=OkHttpClient.Builder().dns(UrlPublicDns(host)).proxy(Proxy.NO_PROXY)
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
         .connectTimeout(10,TimeUnit.SECONDS).readTimeout(15,TimeUnit.SECONDS)
@@ -73,18 +73,19 @@ internal object UrlVideoNetwork{
             try{HlsVodPolicy.parse(url,text)}catch(e:CancellationException){throw e}catch(_:Exception){throw UrlSearchFailure(UrlIssue.HLS)}
         }
     }
-    suspend fun resolve(raw:String):UrlResolution{
+    suspend fun resolve(raw:String,runtimeManifest:String?=null):UrlResolution{
         val page=UrlVideoPolicy.url(raw)?:throw UrlSearchFailure(UrlIssue.URL)
         val direct=UrlVideoPolicy.mime(page)
         var publisher=false
-        val discovery=if(direct!=null)UrlDiscovery(listOf(page),null) else {
+        val discovery=if(direct!=null&&runtimeManifest==null)UrlDiscovery(listOf(page),null) else {
             val response=read(request(page).header("Accept","text/html").build(),20){r,active->
                 UrlSearchDiagnostics.requireHttp(r.code)
                 UrlSearchDiagnostics.require(r.code==200&&mime(r)=="text/html",UrlIssue.PAGE_TYPE)
                 UrlSearchDiagnostics.require(identity(r),UrlIssue.ENCODING)
                 val declaration=r.headers.values(PublisherMediaManifest.HEADER)
-                if(declaration.isNotEmpty()){
-                    val endpoint=PublisherMediaManifest.endpoint(page,declaration)
+                if(runtimeManifest!=null||declaration.isNotEmpty()){
+                    if(runtimeManifest!=null&&declaration.isNotEmpty()&&declaration!=listOf(runtimeManifest))throw UrlSearchFailure(UrlIssue.PUBLISHER_MANIFEST)
+                    val endpoint=PublisherMediaManifest.endpoint(page,if(runtimeManifest!=null)listOf(runtimeManifest) else declaration)
                         ?:throw UrlSearchFailure(UrlIssue.PUBLISHER_MANIFEST)
                     PageDiscovery(endpoint,null)
                 }else PageDiscovery(null,boundedText(r,UrlVideoPolicy.MAX_HTML,UrlIssue.PAGE_LIMIT,active))

@@ -1,7 +1,7 @@
 # StockFinder Pro
 TechWadh Media Tools — Native Android Creative Media Studio.
 
-**Status: B070 permanent video speed export, 0.70.0 (build 70).** This is a development preview of a native stock-footage client. Six tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
+**Status: B071 in-app source browser and runtime publisher handoff, 0.71.0 (build 71).** This is a development preview of a native stock-footage client. Six tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
 
 ## Build
 JDK 17, Android SDK 35, build tools 35.0.0, Gradle 8.9. Run:
@@ -182,3 +182,6 @@ Eligible B067 HLS VOD streams with at least two distinct segment URLs now offer 
 
 ## B070 — permanent speed export
 URL creative editor adds nine constant-speed presets from 0.25x to 4x, live playback preview, adjusted output duration and storage estimate, and speed-adjusted MP4 render with source audio retained or muted. Source and output each limited to 1–600 seconds. See docs/B070_SPEED_EXPORT.md. No dynamic webpage detection changes.
+
+## B071 — in-app source browser
+Search adds an inline WebView for eligible public pages, with normal source playback and a user-triggered runtime publisher declaration handoff. Native discovery and editing remain limited to explicit permitted sources. No hidden network sniffing, cookies/headers extraction, mandatory-ad skipping, DASH or universal page extraction. See docs/B071_SOURCE_BROWSER.md.

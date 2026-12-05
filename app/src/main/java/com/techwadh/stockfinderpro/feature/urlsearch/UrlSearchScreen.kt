@@ -34,6 +34,8 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
     var raw by remember{mutableStateOf(initialLink.orEmpty())}
     LaunchedEffect(Unit){if(initialLink!=null)onLinkConsumed()}
     var authorized by remember{mutableStateOf(false)}
+    var browserPage by remember{mutableStateOf<okhttp3.HttpUrl?>(null)}
+    var runtimeDeclaration by remember{mutableStateOf<BrowserMediaDeclaration?>(null)}
     var videos by remember{mutableStateOf(emptyList<UrlVideo>())}
     var selected by remember{mutableStateOf<UrlVideo?>(null)}
     var hls by remember{mutableStateOf<HlsVodPlan?>(null)}
@@ -91,7 +93,8 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
                 message="Validated HLS VOD playlist · ready for native playback"
                 return@run
             }
-            val found=withTimeout(165_000L){UrlVideoNetwork.resolve(raw.trim())}
+            val runtime=runtimeDeclaration?.takeIf{it.page==address}
+            val found=withTimeout(165_000L){UrlVideoNetwork.resolve(raw.trim(),runtime?.manifestPath)}
             videos=found.videos;selected=videos.firstOrNull()
             message=if(videos.isEmpty())(found.issue?:UrlIssue.NO_VIDEO).message
             else (if(found.publisher)"Publisher-declared media · " else "")+videos.size.toString()+" supported video link(s) · choose a video to play"+
@@ -213,6 +216,15 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
             message="Source credits saved."
         }
     }
+    val browser=browserPage
+    if(browser!=null){
+        SourceBrowserPanel(browser,onClose={browserPage=null},onHandoff={item->
+            browserPage=null;raw=item.page.toString();runtimeDeclaration=item;authorized=false
+            videos=emptyList();selected=null;hls=null;playerOpen=false;expanded=false;resetRange()
+            message="Publisher declaration found. Confirm authorization and tap Find video."
+        })
+        return
+    }
     val editingMedia:PreparedLocalMedia?=if(hls!=null)hlsCopy else copy
     if(edit&&editingMedia!=null&&authorized){
         UrlCreativeEditor(editingMedia,onClose={edit=false})
@@ -274,13 +286,13 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
             Text("Find a video",style=MaterialTheme.typography.headlineSmall)
             Text("Paste or share an authorized public page or direct video link.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(raw,{v->
-                raw=v.take(2048);authorized=false;videos=emptyList();selected=null;hls=null;playerOpen=false
+                raw=v.take(2048);authorized=false;runtimeDeclaration=null;videos=emptyList();selected=null;hls=null;playerOpen=false
             },enabled=!busy,modifier=Modifier.fillMaxWidth(),label={Text("HTTPS video or page URL")},maxLines=3,
                 keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Uri),
                 trailingIcon={TextButton(enabled=!busy,onClick={
                     val cb=context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     val value=cb.primaryClip?.getItemAt(0)?.text?.toString()
-                    if(value!=null){raw=value.take(2048);authorized=false;videos=emptyList();selected=null;hls=null;playerOpen=false}
+                    if(value!=null){raw=value.take(2048);authorized=false;runtimeDeclaration=null;videos=emptyList();selected=null;hls=null;playerOpen=false}
                 }){Text("Paste")}})
             Row(verticalAlignment=Alignment.CenterVertically){
                 Checkbox(checked=authorized,onCheckedChange={authorized=it;if(!it){playerOpen=false;expanded=false}},enabled=!busy)
@@ -288,10 +300,15 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
             }
             Button(enabled=!busy&&authorized&&UrlVideoPolicy.url(raw.trim())!=null,onClick={find()},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Find video")}
             OutlinedButton(enabled=!busy&&UrlVideoPolicy.url(raw.trim())!=null,onClick={
-                playerOpen=false
-                if(!BrowserHandoff.open(context,raw))message="Could not open the source page. Check that a browser is installed."
-            },modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Open source in browser")}
-            Text("For dynamic pages, use the official player. If the publisher offers a direct media link, share it to StockFinder Pro from your browser.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                val page=UrlVideoPolicy.url(raw.trim())?:return@OutlinedButton
+                focus.clearFocus();playerOpen=false;expanded=false;resetRange()
+                run("Checking public source…"){
+                    withContext(Dispatchers.IO){UrlPublicDns(page.host).lookup(page.host)}
+                    browserPage=page;message=""
+                }
+            },modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Open in-app browser")}
+            Text("Play a public webpage in the source browser. Check publisher media after the page loads to use explicitly declared native tools.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            if(runtimeDeclaration!=null)Text("Runtime publisher declaration available",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
             Text("Direct MP4 / WebM · HLS VOD playback · publisher handoff",style=MaterialTheme.typography.labelSmall)
             if(raw.isNotBlank()&&UrlVideoPolicy.url(raw.trim())==null)Text("Use public HTTPS without query tokens, credentials or restricted platform links.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
             if(busy){
@@ -367,6 +384,6 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
                 }
             }
         }
-        Text("Private Search session · URLs are not saved by StockFinder Pro. External browser history and sessions are controlled by your browser. No DRM bypass, authentication capture, stream-ad removal or platform extraction.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Native Search does not save URL history. WebView may retain its own cookies and site storage; no session credentials are transferred to native tools. No DRM bypass, source ad removal or platform extraction.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

@@ -102,7 +102,7 @@ jobs:
           printf '%s\n' "$badging" > "$RUNNER_TEMP/sfp-apk-badging.txt"
           python3 tools/verify_release_policy.py --manifest app/src/main/AndroidManifest.xml --badging "$RUNNER_TEMP/sfp-apk-badging.txt" > dist/RELEASE_POLICY.txt
           cp "$RUNNER_TEMP/sfp-runtime-dependencies.txt" dist/RUNTIME_DEPENDENCIES.txt
-          cp docs/B070_DEVICE_ACCEPTANCE.md dist/DEVICE_ACCEPTANCE.md
+          cp docs/B071_DEVICE_ACCEPTANCE.md dist/DEVICE_ACCEPTANCE.md
           cp docs/B058_CATALOG_DIAGNOSTICS.md dist/PHASE5_VALIDATION.md
           cp docs/B059_MEDIA_INGESTION.md dist/MEDIA_INGESTION.md
           cp docs/B060_COMMONS_IMAGE_IMPORT.md dist/IMAGE_IMPORT.md
@@ -116,6 +116,7 @@ jobs:
           cp docs/B068_HLS_EXPORT.md dist/HLS_EXPORT.md
           cp docs/B069_HLS_RANGE.md dist/HLS_RANGE.md
           cp docs/B070_SPEED_EXPORT.md dist/SPEED_EXPORT.md
+          cp docs/B071_SOURCE_BROWSER.md dist/SOURCE_BROWSER.md
           cp "$RUNNER_TEMP/sfp-regression-suites.txt" dist/REGRESSION_SUITES.txt
           cp docs/B057_PHASE4_VALIDATION.md dist/PHASE4_VALIDATION.md
           version_name="$(printf '%s\n' "$badging" | awk -F"'" '/^package: / {for(i=1;i<NF;i++) if($i ~ /versionName=$/) print $(i+1)}')"
@@ -176,7 +177,7 @@ jobs:
           print("Device, performance and live provider tests not run.")
           print("Internal development-signed APK; not approved for public distribution.")
           PY
-          (cd dist && sha256sum StockFinderPro.apk BUILD_INFO.txt CHANGELOG.md TEST_REPORT.txt SIGNATURE.txt RELEASE_POLICY.txt RUNTIME_DEPENDENCIES.txt DEVICE_ACCEPTANCE.md REGRESSION_SUITES.txt PHASE4_VALIDATION.md PHASE5_VALIDATION.md MEDIA_INGESTION.md IMAGE_IMPORT.md MIXED_TIMELINE.md URL_WORKSPACE.md URL_COMPATIBILITY.md REMOTE_RANGE.md PUBLISHER_HANDOFF.md BROWSER_HANDOFF.md HLS_VOD.md HLS_EXPORT.md HLS_RANGE.md SPEED_EXPORT.md > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
+          (cd dist && sha256sum StockFinderPro.apk BUILD_INFO.txt CHANGELOG.md TEST_REPORT.txt SIGNATURE.txt RELEASE_POLICY.txt RUNTIME_DEPENDENCIES.txt DEVICE_ACCEPTANCE.md REGRESSION_SUITES.txt PHASE4_VALIDATION.md PHASE5_VALIDATION.md MEDIA_INGESTION.md IMAGE_IMPORT.md MIXED_TIMELINE.md URL_WORKSPACE.md URL_COMPATIBILITY.md REMOTE_RANGE.md PUBLISHER_HANDOFF.md BROWSER_HANDOFF.md HLS_VOD.md HLS_EXPORT.md HLS_RANGE.md SPEED_EXPORT.md SOURCE_BROWSER.md > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'pull_request'
         with:
