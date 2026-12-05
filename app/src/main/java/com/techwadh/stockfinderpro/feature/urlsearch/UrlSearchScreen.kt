@@ -37,6 +37,10 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
     var videos by remember{mutableStateOf(emptyList<UrlVideo>())}
     var selected by remember{mutableStateOf<UrlVideo?>(null)}
     var hls by remember{mutableStateOf<HlsVodPlan?>(null)}
+    var hlsCopy by remember{mutableStateOf<PreparedHlsVideo?>(null)}
+    var hlsProgress by remember{mutableStateOf<Int?>(null)}
+    var hlsBytes by remember{mutableLongStateOf(0L)}
+    var hlsExporting by remember{mutableStateOf(false)}
     var copy by remember{mutableStateOf<PreparedUrlVideo?>(null)}
     var job by remember{mutableStateOf<Job?>(null)}
     var busy by remember{mutableStateOf(false)}
@@ -71,7 +75,7 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
     }
     suspend fun clearCopy(){
         val previous=currentFolder
-        copy=null;currentFolder=null
+        copy=null;hlsCopy=null;currentFolder=null
         if(previous!=null)withContext(Dispatchers.IO){previous.deleteRecursively()}
     }
     fun resetRange(){rangeOpen=false;rangeStart=null;rangeEnd=null;rangeDuration=0L;rangeProgress=null;rangeBytes=0L}
@@ -118,6 +122,28 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
             }
         }
     }
+    fun prepareHls(){
+        val plan=hls?:return
+        if(!authorized||busy||hlsCopy!=null||!HlsExportPolicy.eligible(plan.durationMs))return
+        playerOpen=false;hlsProgress=null;hlsBytes=0L
+        run("Exporting full HLS VOD to MP4…"){
+            hlsExporting=true
+            try{
+                clearCopy()
+                val target=withContext(Dispatchers.IO){
+                    check(folder.isDirectory||folder.mkdirs())
+                    File(folder,UUID.randomUUID().toString()).also{check(it.mkdir())}
+                }
+                currentFolder=target
+                try{
+                    hlsCopy=HlsExportEngine.prepare(context,plan,target){p,n->hlsProgress=p;hlsBytes=n}
+                    message="Converted MP4 verified. Save or edit."
+                }finally{
+                    if(hlsCopy==null)withContext(NonCancellable+Dispatchers.IO){target.deleteRecursively()}
+                }
+            }finally{hlsExporting=false}
+        }
+    }
     fun prepareRange(){
         val video=selected?:return
         val start=rangeStart?:return
@@ -157,19 +183,36 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
             message=if(media.range==null)"Original saved. Keep any required source credit." else "Selected clip saved. Keep any required source credit."
         }
     }
+    val hlsSave=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/mp4")){uri->
+        val prepared=hlsCopy
+        if(uri!=null&&prepared!=null&&authorized&&!busy&&prepared.plan==hls)run("Saving converted MP4…"){
+            withContext(Dispatchers.IO){
+                val operation=currentCoroutineContext()
+                check(prepared.verified{operation.ensureActive()})
+                val out=context.contentResolver.openOutputStream(uri,"w")?:error("Destination unavailable")
+                out.use{target->prepared.file.inputStream().use{input->
+                    val buffer=ByteArray(64*1024);var count=0L
+                    while(true){ensureActive();val n=input.read(buffer);if(n<0)break;target.write(buffer,0,n);count+=n}
+                    check(count==prepared.localBytes)
+                }}
+            }
+            message="Converted MP4 saved."
+        }
+    }
     val mp4Save=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/mp4")){saveOriginal(it)}
     val webmSave=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/webm")){saveOriginal(it)}
     val creditsSave=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")){uri->
-        val media=copy
-        if(uri!=null&&media!=null&&!busy)run("Saving source credits…"){
+        val media:PreparedLocalMedia?=if(hls!=null)hlsCopy else copy
+        if(uri!=null&&media!=null&&authorized&&!busy)run("Saving source credits…"){
             withContext(Dispatchers.IO){
                 (context.contentResolver.openOutputStream(uri,"w")?:error("Destination unavailable")).use{it.write(media.credits().toByteArray(Charsets.UTF_8))}
             }
             message="Source credits saved."
         }
     }
-    if(edit&&copy!=null){
-        UrlCreativeEditor(requireNotNull(copy),onClose={edit=false})
+    val editingMedia:PreparedLocalMedia?=if(hls!=null)hlsCopy else copy
+    if(edit&&editingMedia!=null&&authorized){
+        UrlCreativeEditor(editingMedia,onClose={edit=false})
         return
     }
     val active=selected
@@ -226,7 +269,12 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
             Text("For dynamic pages, use the official player. If the publisher offers a direct media link, share it to StockFinder Pro from your browser.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Direct MP4 / WebM · HLS VOD playback · publisher handoff",style=MaterialTheme.typography.labelSmall)
             if(raw.isNotBlank()&&UrlVideoPolicy.url(raw.trim())==null)Text("Use public HTTPS without query tokens, credentials or restricted platform links.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
-            if(busy){LinearProgressIndicator(Modifier.fillMaxWidth());TextButton(onClick={job?.cancel()}){Text("Cancel")}}
+            if(busy){
+                val p=hlsProgress
+                if(hlsExporting&&p!=null)LinearProgressIndicator(progress={p/100f},modifier=Modifier.fillMaxWidth()) else LinearProgressIndicator(Modifier.fillMaxWidth())
+                if(hlsExporting)Text("HLS export read: "+mib(hlsBytes),style=MaterialTheme.typography.labelSmall)
+                TextButton(onClick={job?.cancel()}){Text("Cancel")}
+            }
             if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodySmall)
         }
         val stream=hls
@@ -238,7 +286,18 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
                 HlsVodPlayer(stream,Modifier.fillMaxWidth().height(250.dp))
                 OutlinedButton(onClick={playerOpen=false},modifier=Modifier.fillMaxWidth()){Text("Close player")}
             }else Button(enabled=!busy,onClick={playerOpen=true},modifier=Modifier.fillMaxWidth()){Text("Play HLS stream")}
-            Text("Single rendition · unencrypted TS · playback only in B067. No HLS download or editing yet. All listed segments retained.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Single rendition · unencrypted TS · all listed segments retained.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            val prepared=hlsCopy?.takeIf{it.plan==stream}
+            if(prepared==null){
+                OutlinedButton(enabled=!busy&&HlsExportPolicy.eligible(stream.durationMs),onClick={prepareHls()},modifier=Modifier.fillMaxWidth()){Text("Prepare full MP4 download")}
+                Text("Full VOD export up to 10 minutes · 512 MiB read / 256 MiB output limits. No partial clip fallback.",style=MaterialTheme.typography.bodySmall)
+            }else{
+                Text("Verified converted MP4 · "+mib(prepared.localBytes)+" · "+prepared.probe.width+" × "+prepared.probe.height,style=MaterialTheme.typography.labelMedium)
+                Button(enabled=!busy,onClick={hlsSave.launch("StockFinder_HLS.mp4")},modifier=Modifier.fillMaxWidth()){Text("Download · save MP4")}
+                OutlinedButton(enabled=!busy,onClick={playerOpen=false;edit=true},modifier=Modifier.fillMaxWidth()){Text("Preview · Trim · Crop · Compress")}
+                OutlinedButton(enabled=!busy,onClick={creditsSave.launch("StockFinder_HLS_credits.txt")},modifier=Modifier.fillMaxWidth()){Text("Save source credits")}
+                TextButton(enabled=!busy,onClick={playerOpen=false;run("Discarding copy…"){clearCopy();message="Temporary MP4 removed."}}){Text("Discard MP4")}
+            }
         }
         if(videos.size>1)WorkspaceCard(compact=true){
             Text("Choose detected video",style=MaterialTheme.typography.titleMedium)

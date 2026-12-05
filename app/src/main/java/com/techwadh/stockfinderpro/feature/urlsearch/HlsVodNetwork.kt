@@ -13,8 +13,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
 internal object HlsVodNetwork{
-    fun playbackClient(plan:HlsVodPlan):OkHttpClient{
-        val bytes=AtomicLong(0)
+    fun playbackClient(plan:HlsVodPlan,bytes:AtomicLong=AtomicLong(0),onSegmentRead:(HttpUrl)->Unit={}):OkHttpClient{
         return OkHttpClient.Builder().dns(UrlPublicDns(plan.url.host)).proxy(Proxy.NO_PROXY)
             .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
             .connectTimeout(10,TimeUnit.SECONDS).readTimeout(15,TimeUnit.SECONDS).callTimeout(90,TimeUnit.SECONDS)
@@ -29,7 +28,7 @@ internal object HlsVodNetwork{
                 }else{
                     if(req.url !in plan.segments)throw IOException("HLS route blocked")
                     val response=chain.proceed(req.newBuilder().removeHeader("Authorization").removeHeader("Cookie")
-                        .header("Accept-Encoding","identity").header("User-Agent","StockFinderPro/0.67.0 (Android)").build())
+                        .header("Accept-Encoding","identity").header("User-Agent","StockFinderPro/0.68.0 (Android)").build())
                     val body=response.body
                     val size=body?.contentLength()?:-1L
                     val mime=body?.contentType()?.let{it.type+"/"+it.subtype}
@@ -49,6 +48,7 @@ internal object HlsVodNetwork{
                                 if(n>0){
                                     copied+=n
                                     if(copied>size||bytes.addAndGet(n)>HlsVodPolicy.MAX_READ_BYTES)throw IOException("HLS read budget")
+                                    if(copied==size)onSegmentRead(req.url)
                                 }else if(n<0&&copied!=size)throw IOException("HLS segment truncated")
                                 return n
                             }

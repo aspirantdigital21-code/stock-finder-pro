@@ -75,3 +75,6 @@ BrowserHandoff uses ACTION_VIEW with a chooser for official playback and ACTION_
 
 ## B067 HLS VOD
 HlsVodPolicy validates a direct URL and bounded playlist subset. HlsVodNetwork supplies the exact snapshot to HlsMediaSource and restricts segment requests to listed same-origin .ts routes, public IPv4 DNS, known video/mp2t lengths and body-read budget. No playlist reload, key fetching or tag/segment filtering. HlsVodPlayer pauses on stop and releases on disposal. Progressive pipeline separate. Media3 HLS 1.5.1 matches existing version.
+
+## B068 HLS MP4 export
+HlsExportEngine uses the validated HlsVodPlan snapshot and restricted HlsVodNetwork with a new per-export read budget and completed segment route tracking. Media3 ExoPlayerAssetLoader and Transformer produce progressive MP4. Full duration and all distinct segment route reads are checked alongside output size, local video probe and SHA-256. PreparedLocalMedia provides a shared verified input interface; PreparedHlsVideo retains playlist provenance distinct from PreparedUrlVideo original and range sources. Search owns the temporary HLS copy, cancellable foreground job, save through SAF and existing local editor. No source digest is fabricated; no new dependencies or privileges.

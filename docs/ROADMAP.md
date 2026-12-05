@@ -96,3 +96,5 @@ B065: B064 CI 47495055721 passed. Publisher opt-in media handoff for authorized 
 B066: B065 CI 47496164860 passed. Added explicit official browser and Android share-link workflow; selected as the bounded alternative to arbitrary runtime sniffing and credential forwarding. Original user example remains unverified for official playback and unsupported for native extraction. Next B067 planned unencrypted, authorized direct HLS/DASH support (scope to be determined after implementation review); no universal site compatibility promise.
 
 B067: B066 CI 47497872480 success. Direct authorized single-rendition unencrypted TS HLS VOD playback; HLS download/conversion deferred to B068 after device validation. DASH, adaptive/live/fMP4 not supported. Original embedded URL not newly supported.
+
+B068: B067 CI 47499177969 success. Implemented bounded full VOD HLS MP4 export with existing editor/save integration. Full export duration capped at 10 minutes. Next B069 planned remote range improvements; live device playback/export still untested, dynamic webpage extraction unchanged. No automatic ad filtering or partial fallback.

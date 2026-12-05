@@ -30,3 +30,5 @@ B065: optional publisher-declared manifest for dynamic pages, explicit direct me
 B066: Open source in browser; explicit Android share import (single public HTTPS URL), confirmation and separate authorization before discovery. No automatic runtime detection, network capture, cookie forwarding or source ad removal. Existing native pipeline unchanged. Device validation pending.
 
 B067: direct HLS VOD playback, validated immutable playlist snapshot, bounded segment requests, native PlayerView. No HLS download/trim, DASH, master/live, DRM, runtime webpage sniffing or source ad removal. CI/device pending.
+
+B068: Full eligible HLS VOD MP4 export, download progress/cancel, output verification, save/credits and local editor. Up to 10 minutes, 512 MiB response reads, 256 MiB output, 20-minute timeout. No HLS remote trim, adaptive/live/DASH or new webpage detection. Device validation pending.

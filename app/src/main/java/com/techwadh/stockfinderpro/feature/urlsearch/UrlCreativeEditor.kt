@@ -19,7 +19,7 @@ import java.util.UUID
 
 /** Local URL copy editor uses the same validated Media3 engine as the stock library. */
 @Composable
-internal fun UrlCreativeEditor(media:PreparedUrlVideo,onClose:()->Unit){
+internal fun UrlCreativeEditor(media:PreparedLocalMedia,onClose:()->Unit){
     val context=LocalContext.current.applicationContext
     val scope=rememberCoroutineScope()
     val p=media.probe
@@ -152,7 +152,7 @@ internal fun UrlCreativeEditor(media:PreparedUrlVideo,onClose:()->Unit){
                 }
                 else->{
                     Text("Review export",style=MaterialTheme.typography.titleMedium)
-                    Text("Source: "+media.video.page.host+" · "+start+"–"+end+"s · "+w+"×"+h)
+                    Text("Source: "+media.sourceHost+" · "+start+"–"+end+"s · "+w+"×"+h)
                     Row(verticalAlignment=Alignment.CenterVertically){
                         Checkbox(approved,{approved=it},enabled=editable)
                         Text("I have permission to make and save these edits. Source conditions and credit still apply.",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
