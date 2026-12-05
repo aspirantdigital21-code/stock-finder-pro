@@ -26,12 +26,13 @@ import java.util.UUID
 import java.util.Locale
 
 @Composable
-internal fun UrlSearchScreen(modifier:Modifier=Modifier){
+internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null,onLinkConsumed:()->Unit={}){
     val context=LocalContext.current.applicationContext
     val focus=LocalFocusManager.current
     val scope=rememberCoroutineScope()
     val folder=remember{File(context.cacheDir,"local_edit_"+UUID.randomUUID())}
-    var raw by remember{mutableStateOf("")}
+    var raw by remember{mutableStateOf(initialLink.orEmpty())}
+    LaunchedEffect(Unit){if(initialLink!=null)onLinkConsumed()}
     var authorized by remember{mutableStateOf(false)}
     var videos by remember{mutableStateOf(emptyList<UrlVideo>())}
     var selected by remember{mutableStateOf<UrlVideo?>(null)}
@@ -196,7 +197,7 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier){
         WorkspaceCard {
             Text("URL WORKSPACE",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
             Text("Find a video",style=MaterialTheme.typography.headlineSmall)
-            Text("Paste an authorized public page or direct video link.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Paste or share an authorized public page or direct video link.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(raw,{v->
                 raw=v.take(2048);authorized=false;videos=emptyList();selected=null;playerOpen=false
             },enabled=!busy,modifier=Modifier.fillMaxWidth(),label={Text("HTTPS video or page URL")},maxLines=3,
@@ -211,6 +212,11 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier){
                 Text("I own this video or have permission to access, download and edit it directly without a required embedded player.",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
             }
             Button(enabled=!busy&&authorized&&UrlVideoPolicy.url(raw.trim())!=null,onClick={find()},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Find video")}
+            OutlinedButton(enabled=!busy&&UrlVideoPolicy.url(raw.trim())!=null,onClick={
+                playerOpen=false
+                if(!BrowserHandoff.open(context,raw))message="Could not open the source page. Check that a browser is installed."
+            },modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Open source in browser")}
+            Text("For dynamic pages, use the official player. If the publisher offers a direct media link, share it to StockFinder Pro from your browser.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Direct MP4 / WebM · static HTML5 · publisher media handoff · up to 256 MiB",style=MaterialTheme.typography.labelSmall)
             if(raw.isNotBlank()&&UrlVideoPolicy.url(raw.trim())==null)Text("Use public HTTPS without query tokens, credentials or restricted platform links.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
             if(busy){LinearProgressIndicator(Modifier.fillMaxWidth());TextButton(onClick={job?.cancel()}){Text("Cancel")}}
@@ -258,6 +264,6 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier){
                 }
             }
         }
-        Text("Private session · URLs are not saved to search history. No DRM bypass, authentication, stream-ad removal or platform extraction.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Private Search session · URLs are not saved by StockFinder Pro. External browser history and sessions are controlled by your browser. No DRM bypass, authentication capture, stream-ad removal or platform extraction.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

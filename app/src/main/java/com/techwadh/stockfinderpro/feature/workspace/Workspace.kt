@@ -39,8 +39,10 @@ import com.techwadh.stockfinderpro.BuildConfig
 import com.techwadh.stockfinderpro.core.designsystem.*
 
 @Composable
-fun StockFinderWorkspace(search: SearchSession, studio: com.techwadh.stockfinderpro.feature.studio.StudioWorkspace, mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
+fun StockFinderWorkspace(search: SearchSession, studio: com.techwadh.stockfinderpro.feature.studio.StudioWorkspace, mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit, sharedLink:String?=null,onSharedLinkHandled:()->Unit={}) {
     var selectedName by rememberSaveable { mutableStateOf(Destination.EXPLORE.name) }
+    var acceptedLink by remember { mutableStateOf<String?>(null) }
+    var importId by remember { mutableIntStateOf(0) }
     val selected = Destination.restore(selectedName)
     val holder=rememberSaveableStateHolder()
     val app=LocalContext.current.applicationContext
@@ -82,7 +84,9 @@ fun StockFinderWorkspace(search: SearchSession, studio: com.techwadh.stockfinder
                 Explore(search,loader,Modifier.fillMaxSize(),openTransfers={selectedName=Destination.TRANSFERS.name},openPreview={preview=it}) { selectedName = Destination.SETTINGS.name }
             }
         } else if(selected==Destination.SEARCH) {
-            com.techwadh.stockfinderpro.feature.urlsearch.UrlSearchScreen(Modifier.widthIn(max=900.dp).fillMaxSize())
+            key(importId){
+                com.techwadh.stockfinderpro.feature.urlsearch.UrlSearchScreen(Modifier.widthIn(max=900.dp).fillMaxSize(),initialLink=acceptedLink,onLinkConsumed={acceptedLink=null})
+            }
         } else if(selected==Destination.LIBRARY||selected==Destination.TRANSFERS) {
             holder.SaveableStateProvider(selected.name) {
                 val modifier=Modifier.widthIn(max=1000.dp).fillMaxSize()
@@ -108,6 +112,14 @@ fun StockFinderWorkspace(search: SearchSession, studio: com.techwadh.stockfinder
         }
     }
     studioOverlay.content?.invoke()
+    if(sharedLink!=null){
+        AlertDialog(onDismissRequest=onSharedLinkHandled,title={Text("Open shared media link?")},text={
+            Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Text(sharedLink,maxLines=3,overflow=TextOverflow.Ellipsis)
+                Text("Load this address into Search. No network request runs until you confirm authorization and tap Find video. Replaces any current temporary Search session.")
+            }
+        },confirmButton={TextButton(onClick={acceptedLink=sharedLink;importId++;selectedName=Destination.SEARCH.name;onSharedLinkHandled()}){Text("Open in Search")}},dismissButton={TextButton(onClick=onSharedLinkHandled){Text("Cancel")}})
+    }
     editRecord?.let { record -> LocalClipEditor(record,onClose={editRecord=null}) }
     mergeRecords?.let { records -> LocalMergeEditor(records,onClose={mergeRecords=null}) }
     if(imageVideoOpen)ImageVideoEditor(loader,onClose={imageVideoOpen=false})

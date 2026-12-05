@@ -1,7 +1,7 @@
 # StockFinder Pro
 TechWadh Media Tools — Native Android Creative Media Studio.
 
-**Status: B065 publisher-declared media handoff, 0.65.0 (build 65).** This is a development preview of a native stock-footage client. Six tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
+**Status: B066 browser share handoff, 0.66.0 (build 66).** This is a development preview of a native stock-footage client. Six tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
 
 ## Build
 JDK 17, Android SDK 35, build tools 35.0.0, Gradle 8.9. Run:
@@ -167,3 +167,6 @@ For eligible authorized direct progressive sources with confirmed byte-range sup
 
 ## B065
 Search adds opt-in publisher media manifest discovery for dynamic pages, using existing native playback, full-file download, remote trim and editing for declared eligible MP4/WebM. This is not a runtime request sniffer; sites without the explicit handoff are not newly supported. See docs/B065_PUBLISHER_HANDOFF.md.
+
+## B066 — browser share handoff
+Search opens an eligible source page in the system browser for official playback. Android text/plain Share can import a single explicit authorized public URL into Search after confirmation; discovery, native playback, download and editing use existing checks. No automatic detection from browser traffic, no session capture or ad filtering. See docs/B066_BROWSER_HANDOFF.md.
