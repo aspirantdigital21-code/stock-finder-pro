@@ -32,6 +32,7 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
     val scope=rememberCoroutineScope()
     val folder=remember{File(context.cacheDir,"local_edit_"+UUID.randomUUID())}
     var raw by remember{mutableStateOf(initialLink.orEmpty())}
+    var browserPage by remember{mutableStateOf<okhttp3.HttpUrl?>(null)}
     LaunchedEffect(initialLink){
         if(!initialLink.isNullOrBlank()){
             val resolved=RuntimeMediaSniffer.resolveOmniboxUrl(initialLink,WebSearchEngine.BRAVE)
@@ -44,7 +45,6 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
     }
     var authorized by remember{mutableStateOf(false)}
     var converterOpen by remember{mutableStateOf(false)}
-    var browserPage by remember{mutableStateOf<okhttp3.HttpUrl?>(null)}
     var runtimeDeclaration by remember{mutableStateOf<BrowserMediaDeclaration?>(null)}
     var videos by remember{mutableStateOf(emptyList<UrlVideo>())}
     var selected by remember{mutableStateOf<UrlVideo?>(null)}
