@@ -1,4 +1,4 @@
-package com.techwadh.stockfinderpro.feature.urlsearch
+package com.techwadh/stockfinderpro.feature.urlsearch
 
 import android.content.Context
 import androidx.compose.runtime.mutableStateListOf
@@ -17,13 +17,21 @@ internal data class BrowserTransferItem(
 internal object BrowserTransferBridge {
     val items = mutableStateListOf<BrowserTransferItem>()
 
+    private fun slugPart(raw: String, maxLen: Int): String = raw
+        .lowercase()
+        .replace(Regex("[^a-z0-9]+"), "_")
+        .trim('_')
+        .take(maxLen)
+
+    fun videoFolder(context: Context, id: String, title: String): File {
+        val titleSlug = slugPart(title, 28).ifBlank { "browser_video" }
+        val idSlug = slugPart(id, 10).ifBlank { "item" }
+        val folderKey = "${titleSlug}_${idSlug}"
+        return File(context.filesDir, "browser_downloads/$folderKey").apply { mkdirs() }
+    }
+
     fun sourceFolder(context: Context, sourceUrlOrTitle: String): File {
-        val safeKey = sourceUrlOrTitle
-            .lowercase()
-            .replace(Regex("[^a-z0-9]+"), "_")
-            .trim('_')
-            .take(36)
-            .ifBlank { "default_source" }
+        val safeKey = slugPart(sourceUrlOrTitle, 36).ifBlank { "default_source" }
         return File(context.filesDir, "browser_downloads/$safeKey").apply { mkdirs() }
     }
 
@@ -35,7 +43,7 @@ internal object BrowserTransferBridge {
         clipLabel: String,
         localFile: File
     ) {
-        val groupDir = sourceFolder(context, sourceUrl.ifBlank { title })
+        val groupDir = videoFolder(context, id, title)
         val targetFile = if (localFile.parentFile?.absolutePath == groupDir.absolutePath) {
             localFile
         } else {

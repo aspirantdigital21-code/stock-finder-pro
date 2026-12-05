@@ -93,6 +93,37 @@ fun TransferScreen(catalog:MediaCatalog,modifier:Modifier=Modifier) {
     val snapshot=catalog.snapshot
     val records=snapshot.records
     val complete=snapshot.complete
+    if (filter == "Browser") {
+        val grouped = browserItems.groupBy { it.sourceKey }
+        Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                listOf("All","Browser","Active","Completed","Failed / paused").forEach { tab ->
+                    FilterChip(selected = filter == tab, onClick = { filter = tab }, label = { Text(tab, style = MaterialTheme.typography.labelSmall) })
+                }
+            }
+            if (grouped.isEmpty()) {
+                WorkspaceCard { Text("No browser videos or clips saved yet. Clip or download in Search Browser to group into a video folder.") }
+            } else {
+                grouped.forEach { (groupName, groupList) ->
+                    WorkspaceCard {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Video Folder: " + groupName, style = MaterialTheme.typography.titleSmall)
+                            groupList.forEach { item ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(size(item.bytes) + if (item.clipLabel.isNotBlank()) " · " + item.clipLabel else "", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    TextButton(onClick = { pending = item.file; mp4.launch(item.file.name) }) { Text("Save/Export") }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
     val infoById=remember(infos){infos.associateBy{it.id}}
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
