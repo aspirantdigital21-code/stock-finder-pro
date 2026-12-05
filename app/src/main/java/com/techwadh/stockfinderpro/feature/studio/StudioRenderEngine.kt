@@ -15,6 +15,7 @@ import com.techwadh.stockfinderpro.core.transfer.TransferRecord
 import kotlinx.coroutines.*
 import java.io.File
 import kotlin.math.abs
+import com.techwadh.stockfinderpro.feature.library.SpeedExportPolicy
 
 internal object RenderGeometry {
     fun size(edge:Int,ratio:String):Pair<Int,Int> {
@@ -35,16 +36,23 @@ internal fun editEffects(width:Int,height:Int,fill:Boolean,rotation:Int,mirror:B
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal suspend fun renderMovie(context:Context,segments:List<RenderInputs.Segment>,output:File,
-    width:Int,height:Int,fill:Boolean,mute:Boolean,videoBitrate:Int?=null,rotation:Int=0,mirror:Boolean=false,backgroundAudio:Uri?=null,narration:NarrationAsset?=null,mix:StudioAudioMix?=null,visual:VisualEffectSettings=VisualEffectSettings(),captions:CaptionRender?=null,exportSettings:ExportSettings?=null,onExportStats:(ExportStats)->Unit={},timelineLengths:List<Long>?=null,onValidatedProbe:(RenderInputs.Probe)->Unit={},progress:(Int?)->Unit) = withContext(Dispatchers.Main.immediate) {
+    width:Int,height:Int,fill:Boolean,mute:Boolean,videoBitrate:Int?=null,rotation:Int=0,mirror:Boolean=false,backgroundAudio:Uri?=null,narration:NarrationAsset?=null,mix:StudioAudioMix?=null,visual:VisualEffectSettings=VisualEffectSettings(),captions:CaptionRender?=null,exportSettings:ExportSettings?=null,onExportStats:(ExportStats)->Unit={},timelineLengths:List<Long>?=null,onValidatedProbe:(RenderInputs.Probe)->Unit={},speedPercent:Int=SpeedExportPolicy.NORMAL,progress:(Int?)->Unit) = withContext(Dispatchers.Main.immediate) {
     require(segments.isNotEmpty())
     require(segments.all{listOf(it.still,it.record,it.localVideo).count{source->source!=null}==1}){"Invalid source type"}
     require(segments.none{it.still!=null}||mute){"Mute original audio for image timelines"}
     require(rotation in listOf(0,90,180,270))
     require(mix!=null||(backgroundAudio==null&&narration==null)||mute){"Mute source audio to use replacement audio"}
     require(backgroundAudio==null||(narration==null&&mix==null)){"Choose one audio workflow"}
-    val expected=segments.sumOf{it.endMs-it.startMs}
+    val sourceDuration=segments.sumOf{it.endMs-it.startMs}
+    require(speedPercent in SpeedExportPolicy.presets)
+    val speedChanged=speedPercent!=SpeedExportPolicy.NORMAL
+    if(speedChanged){
+        require(segments.size==1&&segments.single().localVideo!=null&&backgroundAudio==null&&narration==null&&mix==null&&captions==null&&visual==VisualEffectSettings()&&exportSettings==null&&timelineLengths==null)
+        require(SpeedExportPolicy.valid(sourceDuration,speedPercent))
+    }
+    val expected=if(speedChanged)requireNotNull(SpeedExportPolicy.durationMs(sourceDuration,speedPercent)) else sourceDuration
     val effectLengths=timelineLengths?:segments.map{it.endMs-it.startMs}
-    require(effectLengths.all{it>0}&&effectLengths.sum()==expected)
+    require(effectLengths.all{it>0}&&effectLengths.sum()==sourceDuration)
     val profile=exportSettings
     if(profile!=null){
         val capability=withContext(Dispatchers.IO){EncoderCapabilities.check(width,height,profile)}
@@ -65,7 +73,8 @@ internal suspend fun renderMovie(context:Context,segments:List<RenderInputs.Segm
         EditedMediaItem.Builder(media).apply{
             if(s.still!=null){setDurationUs((s.endMs-s.startMs)*1000L);setFrameRate(profile?.fps?.takeIf{it>0}?.coerceAtMost(30)?:30)}
             else setRemoveAudio(mute)
-        }.setEffects(Effects(if(mute||!s.probe.audio)emptyList() else processors(levels?.source,s.endMs-s.startMs),effects)).build()
+        }.setEffects(LocalSpeedEffects.build(speedPercent,!mute&&s.probe.audio,effects,
+            if(mute||!s.probe.audio)emptyList() else processors(levels?.source,s.endMs-s.startMs))).build()
     }
     val videoSequence=EditedMediaItemSequence.Builder(items).build()
     val sequences=buildList {
@@ -124,6 +133,7 @@ internal suspend fun renderMovie(context:Context,segments:List<RenderInputs.Segm
         val actual=withContext(Dispatchers.IO){RenderInputs.probe(output)}
         check(RenderGeometry.durationValid(actual.durationMs,expected,segments.size)){"Output duration validation failed"}
         check(actual.width==width&&actual.height==height){"Output dimensions differ from request"}
+        if(speedChanged)check(actual.audio==expectAudio){"Speed export audio track differs from request"}
         check(if(mix!=null)actual.audio==expectAudio else if(backgroundAudio!=null||narration!=null)actual.audio else !mute||!actual.audio){"Output audio validation failed"}
         if(profile!=null){
             val mime=withContext(Dispatchers.IO){EncoderCapabilities.videoMime(output)}

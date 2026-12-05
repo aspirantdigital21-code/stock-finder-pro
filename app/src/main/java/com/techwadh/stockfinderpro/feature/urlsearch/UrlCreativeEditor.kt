@@ -32,6 +32,7 @@ internal fun UrlCreativeEditor(media:PreparedLocalMedia,onClose:()->Unit){
     var rotation by remember{mutableIntStateOf(0)}
     var mirror by remember{mutableStateOf(false)}
     var quality by remember{mutableStateOf(CompressionPolicy.Mode.BALANCED)}
+    var speedPercent by remember{mutableIntStateOf(SpeedExportPolicy.NORMAL)}
     var approved by remember{mutableStateOf(false)}
     var section by remember{mutableIntStateOf(0)}
     var busy by remember{mutableStateOf(false)}
@@ -48,7 +49,10 @@ internal fun UrlCreativeEditor(media:PreparedLocalMedia,onClose:()->Unit){
     }}
     val a=LocalEditPolicy.parseSeconds(start)
     val b=LocalEditPolicy.parseSeconds(end)
-    val valid=LocalEditPolicy.valid(a,b,p.durationMs)
+    val validRange=LocalEditPolicy.valid(a,b,p.durationMs)
+    val sourceLength=if(validRange)requireNotNull(b)-requireNotNull(a) else 0L
+    val outputLength=SpeedExportPolicy.durationMs(sourceLength,speedPercent)
+    val valid=validRange&&SpeedExportPolicy.valid(sourceLength,speedPercent)
     val (w,h)=RenderGeometry.size(edge,ratio)
     val bitrate=CompressionPolicy.bitrate(quality,edge,"2500")
     val editable=!busy&&result==null
@@ -62,7 +66,7 @@ internal fun UrlCreativeEditor(media:PreparedLocalMedia,onClose:()->Unit){
                     val operation=currentCoroutineContext()
                     check(media.verified{operation.ensureActive()})
                     check(folder.isDirectory||folder.mkdirs())
-                    val estimate=bitrate?.let{CompressionPolicy.estimateBytes(it,to-from,!mute&&p.audio)}
+                    val estimate=bitrate?.let{CompressionPolicy.estimateBytes(it,requireNotNull(outputLength),!mute&&p.audio)}
                     check(folder.usableSpace>=CompressionPolicy.requiredFreeBytes(estimate))
                     check(!output.exists()||output.delete())
                     RenderInputs.probe(media.file)
@@ -70,7 +74,7 @@ internal fun UrlCreativeEditor(media:PreparedLocalMedia,onClose:()->Unit){
                 check(LocalEditPolicy.valid(from,to,actual.durationMs))
                 renderMovie(context,listOf(RenderInputs.Segment(media.file,null,from,to,actual,
                     localVideo=RenderInputs.LocalVideo(media.sha256))),output,w,h,fill,mute,videoBitrate=bitrate,
-                    rotation=rotation,mirror=mirror){progress=it}
+                    rotation=rotation,mirror=mirror,speedPercent=speedPercent){progress=it}
                 result=withContext(Dispatchers.IO){RenderInputs.probe(output)}
                 message="Edit ready · preview and save"
             }catch(e:TimeoutCancellationException){message="Render timed out; try a shorter range."}
@@ -103,7 +107,7 @@ internal fun UrlCreativeEditor(media:PreparedLocalMedia,onClose:()->Unit){
             busy=true;job=scope.launch{
                 try{
                     val report=media.credits()+"\nChanges: trim "+start+"–"+end+"s; "+w+"x"+h+"; crop="+fill+
-                        "; rotation="+rotation+"; mirror="+mirror+"; mute="+mute+"; bitrate target="+bitrate
+                        "; rotation="+rotation+"; mirror="+mirror+"; mute="+mute+"; speed="+SpeedExportPolicy.label(speedPercent)+"; bitrate target="+bitrate
                     withContext(Dispatchers.IO){
                         (context.contentResolver.openOutputStream(uri,"w")?:error("Destination unavailable")).use{it.write(report.toByteArray(Charsets.UTF_8))}
                     }
@@ -115,7 +119,7 @@ internal fun UrlCreativeEditor(media:PreparedLocalMedia,onClose:()->Unit){
     }
     StudioPanel("URL creative editor",if(result!=null)"Discard / back" else "Back",onClose,!busy){
         Text(p.width.toString()+" × "+p.height+" · "+LocalEditPolicy.seconds(p.durationMs)+"s",style=MaterialTheme.typography.labelMedium)
-        if(result==null)EditorSections(listOf("Trim","Size","Rotate","Quality","Review"),section,!busy){section=it}
+        if(result==null)EditorSections(listOf("Trim","Size","Rotate","Quality","Speed","Review"),section,!busy){section=it}
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
             if(result==null)when(section){
                 0->{
@@ -130,7 +134,7 @@ internal fun UrlCreativeEditor(media:PreparedLocalMedia,onClose:()->Unit){
                         Text("End",style=MaterialTheme.typography.labelSmall)
                         Slider(value=(b?:p.durationMs).coerceIn(0,p.durationMs).toFloat(),onValueChange={end=LocalEditPolicy.seconds(it.toLong())},valueRange=0f..p.durationMs.toFloat(),enabled=editable)
                     }
-                    Text(if(valid)"Selected range · "+LocalEditPolicy.seconds(requireNotNull(b)-requireNotNull(a))+"s" else "Choose a valid 1–600 second range.",color=if(valid)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+                    Text(if(validRange)"Selected range · "+LocalEditPolicy.seconds(sourceLength)+"s" else "Choose a valid 1–600 second range.",color=if(validRange)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
                 }
                 1->{
                     Text("Output geometry",style=MaterialTheme.typography.titleMedium)
@@ -150,9 +154,22 @@ internal fun UrlCreativeEditor(media:PreparedLocalMedia,onClose:()->Unit){
                     Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){listOf(CompressionPolicy.Mode.SMALL,CompressionPolicy.Mode.BALANCED,CompressionPolicy.Mode.HIGH).forEach{v->FilterChip(quality==v,{quality=v},{Text(v.label)},enabled=editable)}}
                     Text("Target video bitrate: "+((bitrate?:0)/1000)+" kbps · actual size varies.",style=MaterialTheme.typography.bodySmall)
                 }
+                4->{
+                    Text("Permanent playback speed",style=MaterialTheme.typography.titleMedium)
+                    Text("Change the exported MP4 duration, not just the player speed.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    SpeedExportPolicy.presets.chunked(3).forEach{rates->
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                            rates.forEach{rate->FilterChip(selected=speedPercent==rate,onClick={speedPercent=rate},label={Text(SpeedExportPolicy.label(rate))},enabled=editable,modifier=Modifier.weight(1f))}
+                        }
+                    }
+                    OutlinedButton(onClick={speedPercent=SpeedExportPolicy.NORMAL},enabled=editable,modifier=Modifier.fillMaxWidth()){Text("Reset to 1×")}
+                    Text(if(outputLength!=null)"Expected output · "+LocalEditPolicy.seconds(outputLength)+"s" else "Select a valid source range first.",style=MaterialTheme.typography.titleSmall)
+                    Text("Source and adjusted output must each be 1–600 seconds. Audio is speed-adjusted when retained; device codec and A/V sync validation are required.",style=MaterialTheme.typography.bodySmall,color=if(valid)MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
+                }
                 else->{
                     Text("Review export",style=MaterialTheme.typography.titleMedium)
                     Text("Source: "+media.sourceHost+" · "+start+"–"+end+"s · "+w+"×"+h)
+                    Text("Speed "+SpeedExportPolicy.label(speedPercent)+" · output "+(outputLength?.let{LocalEditPolicy.seconds(it)+"s"}?:"invalid"),style=MaterialTheme.typography.labelMedium)
                     Row(verticalAlignment=Alignment.CenterVertically){
                         Checkbox(approved,{approved=it},enabled=editable)
                         Text("I have permission to make and save these edits. Source conditions and credit still apply.",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
@@ -160,10 +177,10 @@ internal fun UrlCreativeEditor(media:PreparedLocalMedia,onClose:()->Unit){
                 }
             }
             val done=result
-            if(!busy&&(done!=null||valid)){
+            if(!busy&&(done!=null||validRange)){
                 InlineEditPreview(if(done==null)media.file else output,if(done==null)requireNotNull(a)else 0L,
                     if(done==null)requireNotNull(b)else done.durationMs,w,h,fill,rotation,mirror,mute,
-                    rendered=done!=null,modifier=Modifier.fillMaxWidth().height(220.dp))
+                    rendered=done!=null,modifier=Modifier.fillMaxWidth().height(220.dp),speedPercent=speedPercent)
             }
             if(done!=null)Text("Validated MP4 · "+done.width+" × "+done.height+" · "+LocalEditPolicy.seconds(done.durationMs)+"s")
             if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodySmall)
@@ -178,8 +195,8 @@ internal fun UrlCreativeEditor(media:PreparedLocalMedia,onClose:()->Unit){
                 Button(onClick={save.launch("StockFinder_URL_edit.mp4")},modifier=Modifier.weight(1f)){Text("Save MP4")}
             }
             TextButton(onClick={output.delete();result=null;progress=null;message=""}){Text("Adjust settings")}
-        }else Button(onClick={if(!valid)section=0 else if(!approved)section=4 else render()},modifier=Modifier.fillMaxWidth()){
-            Text(if(!valid)"Check trim" else if(!approved)"Review & render" else "Render MP4")
+        }else Button(onClick={if(!validRange)section=0 else if(!valid)section=4 else if(!approved)section=5 else render()},modifier=Modifier.fillMaxWidth()){
+            Text(if(!validRange)"Check trim" else if(!valid)"Check speed" else if(!approved)"Review & render" else "Render MP4")
         }
     }
 }

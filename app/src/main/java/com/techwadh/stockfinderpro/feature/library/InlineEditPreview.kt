@@ -30,7 +30,7 @@ import java.io.File
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 internal fun InlineEditPreview(file:File,start:Long,end:Long,width:Int,height:Int,fill:Boolean,
-    rotation:Int,mirror:Boolean,mute:Boolean,rendered:Boolean=false,modifier:Modifier=Modifier) {
+    rotation:Int,mirror:Boolean,mute:Boolean,rendered:Boolean=false,modifier:Modifier=Modifier,speedPercent:Int=SpeedExportPolicy.NORMAL) {
     val context=LocalContext.current
     val lifecycle=LocalLifecycleOwner.current.lifecycle
     val scale=minOf(1f,720f/maxOf(width,height).coerceAtLeast(1))
@@ -67,6 +67,9 @@ internal fun InlineEditPreview(file:File,start:Long,end:Long,width:Int,height:In
         }
     }
     LaunchedEffect(player,mute){player.volume=if(mute)0f else 1f}
+    LaunchedEffect(player,rendered,speedPercent){
+        player.setPlaybackSpeed(if(rendered)1f else speedPercent/100f)
+    }
     LaunchedEffect(player,start,end){
         delay(180)
         if(end>start&&(player.currentPosition<start||player.currentPosition>=end||!player.isPlaying))player.seekTo(start)
@@ -104,6 +107,6 @@ internal fun InlineEditPreview(file:File,start:Long,end:Long,width:Int,height:In
             Text(LocalEditPolicy.seconds(pos)+"s",Modifier.weight(1f),style=MaterialTheme.typography.labelSmall)
             if(error!=null)TextButton(onClick={error=null;player.prepare();player.seekTo(start)}){Text("Retry")}
         }
-        if(!rendered)Text("Geometry preview · final compression quality appears after render.",style=MaterialTheme.typography.labelSmall)
+        if(!rendered)Text("Geometry preview · "+SpeedExportPolicy.label(speedPercent)+" playback · final quality appears after render.",style=MaterialTheme.typography.labelSmall)
     }
 }

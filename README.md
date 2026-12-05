@@ -1,7 +1,7 @@
 # StockFinder Pro
 TechWadh Media Tools — Native Android Creative Media Studio.
 
-**Status: B069 authorized HLS remote range export, 0.69.0 (build 69).** This is a development preview of a native stock-footage client. Six tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
+**Status: B070 permanent video speed export, 0.70.0 (build 70).** This is a development preview of a native stock-footage client. Six tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
 
 ## Build
 JDK 17, Android SDK 35, build tools 35.0.0, Gradle 8.9. Run:
@@ -179,3 +179,6 @@ Eligible B067 single-rendition TS VOD sources up to 10 minutes can be explicitly
 
 ## B069 — HLS remote trim
 Eligible B067 HLS VOD streams with at least two distinct segment URLs now offer a native IN/OUT workflow for a contiguous 1–300 second clip. Media3 clipping uses the original validated playlist, with a 128 MiB export read budget and no full-stream fallback. See docs/B069_HLS_RANGE.md. Device verification pending; no change in dynamic webpage detection.
+
+## B070 — permanent speed export
+URL creative editor adds nine constant-speed presets from 0.25x to 4x, live playback preview, adjusted output duration and storage estimate, and speed-adjusted MP4 render with source audio retained or muted. Source and output each limited to 1–600 seconds. See docs/B070_SPEED_EXPORT.md. No dynamic webpage detection changes.

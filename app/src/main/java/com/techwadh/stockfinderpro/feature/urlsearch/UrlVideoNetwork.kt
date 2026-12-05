@@ -27,7 +27,7 @@ internal class UrlPublicDns(private val host:String,private val delegate:Dns=Dns
     }
 }
 internal object UrlVideoNetwork{
-    private const val AGENT="StockFinderPro/0.69.0 (Android; contact: Aspirantdigital21@gmail.com)"
+    private const val AGENT="StockFinderPro/0.70.0 (Android; contact: Aspirantdigital21@gmail.com)"
     private fun base(host:String)=OkHttpClient.Builder().dns(UrlPublicDns(host)).proxy(Proxy.NO_PROXY)
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
         .connectTimeout(10,TimeUnit.SECONDS).readTimeout(15,TimeUnit.SECONDS)
