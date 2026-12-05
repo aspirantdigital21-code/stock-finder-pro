@@ -42,3 +42,5 @@ B071: In-app WebView source panel, back/reload, explicit runtime publisher decla
 B072: direct static unencrypted MPD SegmentList, H.264/AAC requested MP4 export, save/edit/credits, optional analytics filter, third-party cookie denial. No adaptive/live/SegmentTemplate/DASH remote trim, universal sniffer, ad-stream skipping or session capture. Device validation pending.
 
 B073: audio-only export from verified local URL editor input, 1–600s selected M4A/AAC interval, full existing MP3 track copy, source/audio hash checks, save/credits and cancellation. No AAC/Opus to MP3 encoding, multi-track selection or speed/effects in audio extraction. Device validation pending.
+
+B074: URL editor six color presets, three bounded manual adjustments, reset, live preview, permanent MP4 color effects, combined local speed/trim/geometry, source credits. No LUT import, AI effects or new multi-scene transitions. Device validation pending.

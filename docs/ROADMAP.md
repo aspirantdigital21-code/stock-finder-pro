@@ -108,3 +108,5 @@ B071: B070 CI 47502523459 success. User deferred audio extraction; implemented i
 B072: B071 CI 47503418762 success. Added narrow direct DASH SegmentList VOD playback/full export and browser analytics privacy. Requested universal media sniffer and ad bypass not implemented. Previous third-party webpage extraction remains unresolved; B073 audio extraction and B074 effects not started. Device validation pending.
 
 B073: B072 CI 47504423652 success. Implemented selected-range M4A/AAC extraction and full existing MP3 track copy in URL editor; general MP3 transcoding not supported. User requested B074 video effects and B075 advanced local format conversion (WebM/MKV/TS to MP4); proceed sequentially only after previous CI succeeds. Device verification pending.
+
+B074: B073 CI 47505337528 success. URL editor color presets and manual brightness/contrast/saturation with shared preview/export effects. B075 next: advanced local WebM/MKV/TS to MP4 conversion, subject to supported codecs and CI gate. Device verification pending.

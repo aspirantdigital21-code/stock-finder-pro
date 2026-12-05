@@ -16,6 +16,7 @@ import kotlinx.coroutines.*
 import java.io.File
 import kotlin.math.abs
 import com.techwadh.stockfinderpro.feature.library.SpeedExportPolicy
+import com.techwadh.stockfinderpro.feature.library.LocalFilterSettings
 
 internal object RenderGeometry {
     fun size(edge:Int,ratio:String):Pair<Int,Int> {
@@ -36,7 +37,7 @@ internal fun editEffects(width:Int,height:Int,fill:Boolean,rotation:Int,mirror:B
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal suspend fun renderMovie(context:Context,segments:List<RenderInputs.Segment>,output:File,
-    width:Int,height:Int,fill:Boolean,mute:Boolean,videoBitrate:Int?=null,rotation:Int=0,mirror:Boolean=false,backgroundAudio:Uri?=null,narration:NarrationAsset?=null,mix:StudioAudioMix?=null,visual:VisualEffectSettings=VisualEffectSettings(),captions:CaptionRender?=null,exportSettings:ExportSettings?=null,onExportStats:(ExportStats)->Unit={},timelineLengths:List<Long>?=null,onValidatedProbe:(RenderInputs.Probe)->Unit={},speedPercent:Int=SpeedExportPolicy.NORMAL,progress:(Int?)->Unit) = withContext(Dispatchers.Main.immediate) {
+    width:Int,height:Int,fill:Boolean,mute:Boolean,videoBitrate:Int?=null,rotation:Int=0,mirror:Boolean=false,backgroundAudio:Uri?=null,narration:NarrationAsset?=null,mix:StudioAudioMix?=null,visual:VisualEffectSettings=VisualEffectSettings(),captions:CaptionRender?=null,exportSettings:ExportSettings?=null,onExportStats:(ExportStats)->Unit={},timelineLengths:List<Long>?=null,onValidatedProbe:(RenderInputs.Probe)->Unit={},speedPercent:Int=SpeedExportPolicy.NORMAL,localFilters:LocalFilterSettings=LocalFilterSettings(),progress:(Int?)->Unit) = withContext(Dispatchers.Main.immediate) {
     require(segments.isNotEmpty())
     require(segments.all{listOf(it.still,it.record,it.localVideo).count{source->source!=null}==1}){"Invalid source type"}
     require(segments.none{it.still!=null}||mute){"Mute original audio for image timelines"}
@@ -45,6 +46,7 @@ internal suspend fun renderMovie(context:Context,segments:List<RenderInputs.Segm
     require(backgroundAudio==null||(narration==null&&mix==null)){"Choose one audio workflow"}
     val sourceDuration=segments.sumOf{it.endMs-it.startMs}
     require(speedPercent in SpeedExportPolicy.presets)
+    if(localFilters.active)require(segments.size==1&&segments.single().localVideo!=null)
     val speedChanged=speedPercent!=SpeedExportPolicy.NORMAL
     if(speedChanged){
         require(segments.size==1&&segments.single().localVideo!=null&&backgroundAudio==null&&narration==null&&mix==null&&captions==null&&visual==VisualEffectSettings()&&exportSettings==null&&timelineLengths==null)
@@ -69,7 +71,7 @@ internal suspend fun renderMovie(context:Context,segments:List<RenderInputs.Segm
             else MediaItem.Builder().setUri(Uri.fromFile(s.file)).setClippingConfiguration(
                 MediaItem.ClippingConfiguration.Builder().setStartPositionMs(s.startMs).setEndPositionMs(s.endMs).build()).build()
         val effects=editEffects(width,height,fill,rotation,mirror,
-            !s.prepared||s.probe.width!=width||s.probe.height!=height||mirror||rotation!=0)
+            !s.prepared||s.probe.width!=width||s.probe.height!=height||mirror||rotation!=0)+LocalColorEffects.build(localFilters)
         EditedMediaItem.Builder(media).apply{
             if(s.still!=null){setDurationUs((s.endMs-s.startMs)*1000L);setFrameRate(profile?.fps?.takeIf{it>0}?.coerceAtMost(30)?:30)}
             else setRemoveAudio(mute)
