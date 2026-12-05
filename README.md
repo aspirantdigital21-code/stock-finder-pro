@@ -1,7 +1,7 @@
 # StockFinder Pro
 TechWadh Media Tools — Native Android Creative Media Studio.
 
-**Status: B081 retained browser session and private browser transfers, 0.81.0 (build 81).** This is a development preview of a native stock-footage client. Six tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
+**Status: B082 browser playback layout recovery, 0.82.0 (build 82).** This is a development preview of a native stock-footage client. Six tabs and persistent theme selection are implemented; live API diagnostics and encrypted credentials are added; Wikimedia/Pixabay discovery is added; online preview is added; verified individual transfers are added; offline library with local thumbnails, favourites and sorting is added; search follows provider cursors with bounded gallery windows; collection and migration tools, Studio narration, audio mixing, timeline, effects, subtitles, contextual matching and advanced export are implemented in development builds. Public release remains blocked on device acceptance and provider approval. The AutoJs6 RC1 is the migration reference. See docs/FEATURE_INVENTORY.md and docs/ARCHITECTURE.md.
 
 ## Build
 JDK 17, Android SDK 35, build tools 35.0.0, Gradle 8.9. Run:
@@ -200,3 +200,6 @@ Search > Local media tools > Format converter imports a system-picker WebM, MKV 
 
 ## B081 — persistent browser and separate transfers
 Recovery from successful Run #97 (`e45137a`). Browser stays live across app tabs; browser clips save privately into source-specific groups under Transfers > Browser, with explicit export. See docs/B081_BROWSER_SESSION.md. Device acceptance pending.
+
+## B082 — playback layout recovery
+Restores the exact #97 native player source, removes offscreen placement/clipping, scopes retained Search back handling and preserves B081 Browser transfers. See docs/B082_PLAYBACK_RECOVERY.md. Device playback acceptance remains pending.

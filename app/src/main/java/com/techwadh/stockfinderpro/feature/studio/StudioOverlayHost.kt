@@ -17,10 +17,13 @@ class StudioOverlayHost {
     var content by mutableStateOf<(@Composable () -> Unit)?>(null)
 }
 
+// Only a retained, non-selected Search panel disables its back callback.
+internal val LocalPanelBackEnabled = staticCompositionLocalOf { true }
+
 @Composable
 internal fun StudioPanel(title:String,backLabel:String,onBack:()->Unit,canClose:Boolean=true,
     content:@Composable ColumnScope.()->Unit) {
-    BackHandler { if(canClose)onBack() }
+    BackHandler(enabled = LocalPanelBackEnabled.current) { if(canClose)onBack() }
     val compact=PremiumLayoutPolicy.compactHeight(LocalConfiguration.current.screenHeightDp)
     Surface(Modifier.fillMaxSize().zIndex(9f),color=Color.Black.copy(alpha=0.58f)){
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(if(compact)2.dp else 6.dp),

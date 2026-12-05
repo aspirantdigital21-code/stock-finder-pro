@@ -481,7 +481,6 @@ internal fun SourceBrowserPanel(
         SniffedMediaPlayerPanel(
             media = playTarget,
             subtitles = subtitleList,
-            visible = visible,
             onQueueClipDownload = { m, startMs, endMs -> enqueueDownload(m, startMs, endMs) },
             onClose = { activePlayerMedia = null }
         )

@@ -277,8 +277,7 @@ internal fun SniffedMediaPlayerPanel(
     media: SniffedMedia,
     subtitles: List<SniffedSubtitle> = emptyList(),
     onQueueClipDownload: ((SniffedMedia, Long, Long) -> Unit)? = null,
-    onClose: () -> Unit,
-    visible: Boolean = true
+    onClose: () -> Unit
 ) {
     val context = LocalContext.current
     val appContext = context.applicationContext
@@ -453,7 +452,7 @@ internal fun SniffedMediaPlayerPanel(
         }
     }
 
-    if (visible && fullscreen) {
+    if (fullscreen) {
         Dialog(
             onDismissRequest = { fullscreen = false },
             properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -469,7 +468,7 @@ internal fun SniffedMediaPlayerPanel(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        if (!fullscreen || !visible) {
+        if (!fullscreen) {
             VideoSurface(
                 Modifier
                     .weight(1f)
