@@ -11,7 +11,7 @@ REQUIRED = {
     "UniversalAssetsTest", "ScienceCatalogTest", "ArchiveCatalogTest",
     "OpenverseImagesTest", "OpenverseAudioTest", "ImageVideoPolicyTest",
     "HeritageCatalogTest", "SourceDirectoryTest", "AssetReferenceTest",
-    "Phase4RegressionTest", "CatalogDiagnosticsTest", "MediaIngestionTest", "CommonsImageImportTest", "MixedTimelineTest", "UrlVideoPolicyTest", "UrlRemoteRangePolicyTest", "PublisherMediaManifestTest", "SharedMediaLinkTest",
+    "Phase4RegressionTest", "CatalogDiagnosticsTest", "MediaIngestionTest", "CommonsImageImportTest", "MixedTimelineTest", "UrlVideoPolicyTest", "UrlRemoteRangePolicyTest", "PublisherMediaManifestTest", "SharedMediaLinkTest", "HlsVodPolicyTest",
 }
 
 def verify(directory, required=REQUIRED):

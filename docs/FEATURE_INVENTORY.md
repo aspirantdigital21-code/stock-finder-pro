@@ -28,3 +28,5 @@ B064: Search remote trim, Set IN/OUT, strict range response and duration validat
 B065: optional publisher-declared manifest for dynamic pages, explicit direct media permission fields and candidate validation. Existing playback/download/range/edit tools reused. No general browser resource interception. CI/device evidence pending.
 
 B066: Open source in browser; explicit Android share import (single public HTTPS URL), confirmation and separate authorization before discovery. No automatic runtime detection, network capture, cookie forwarding or source ad removal. Existing native pipeline unchanged. Device validation pending.
+
+B067: direct HLS VOD playback, validated immutable playlist snapshot, bounded segment requests, native PlayerView. No HLS download/trim, DASH, master/live, DRM, runtime webpage sniffing or source ad removal. CI/device pending.

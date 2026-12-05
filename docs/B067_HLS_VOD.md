@@ -1,0 +1,9 @@
+# B067 — authorized direct HLS VOD playback
+
+Baseline B066 2883b05e314bb4557ee120b1a09c76026e6d5053; Actions 47497872480 success. Version 0.67.0 / 67.
+
+Direct public HTTPS .m3u8 media playlist, explicitly authorized by user, single rendition, unencrypted MPEG-TS VOD, target duration 1–60 seconds, 600 segment entries maximum, up to 2 hours, playlist 128 KiB maximum. Same-origin .ts URLs, no credentials, query tokens, redirects or private DNS addresses. HLS MIME required. Segment responses require video/mp2t, HTTP 200 and known length up to 32 MiB. Read budget 512 MiB per player instance, excluding transport buffering. Narrow profile: no adaptive, live, encrypted, fMP4, byte-range or master playlists. Unknown tags (including keys, interstitials, discontinuities) reject complete playlist; nothing removed. Ads in segments remain. No dynamic webpage detection, browser capture, DASH, HLS download/trim/export or source ad bypass. Earlier example not newly supported.
+
+Search > paste direct playlist > confirm authorization > Find video > Play HLS stream. Exact playlist snapshot fed to HlsMediaSource through OkHttpDataSource with exact segment route checks. Native controls and seek when supported. No autoplay or full-file download. Pause on STOP, release on disposal. Reopening starts new session. Segment contents may change remotely; snapshot is not source integrity proof. Progressive tools separate. Added media3-exoplayer-hls 1.5.1; other dependencies, app identity, signing and projects unchanged.
+
+HlsVodPolicyTest checks snapshot, duration, route validation, live/key/master/daterange/byte-range and malformed/external entry rejection. 28 mandatory suites; 90 manual scenarios NOT RUN. CI pending at commit. No device or live validation. Reference: https://developer.android.com/media/media3/exoplayer/hls

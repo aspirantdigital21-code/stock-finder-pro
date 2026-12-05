@@ -36,6 +36,7 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
     var authorized by remember{mutableStateOf(false)}
     var videos by remember{mutableStateOf(emptyList<UrlVideo>())}
     var selected by remember{mutableStateOf<UrlVideo?>(null)}
+    var hls by remember{mutableStateOf<HlsVodPlan?>(null)}
     var copy by remember{mutableStateOf<PreparedUrlVideo?>(null)}
     var job by remember{mutableStateOf<Job?>(null)}
     var busy by remember{mutableStateOf(false)}
@@ -77,9 +78,15 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
     fun find(){
         if(!authorized||UrlVideoPolicy.url(raw.trim())==null||busy)return
         focus.clearFocus();playerOpen=false;expanded=false;resetRange()
-        videos=emptyList();selected=null
+        videos=emptyList();selected=null;hls=null
         run("Checking source…"){
             clearCopy()
+            val address=requireNotNull(UrlVideoPolicy.url(raw.trim()))
+            if(HlsVodPolicy.isPlaylist(address)){
+                hls=withTimeout(30_000L){UrlVideoNetwork.resolveHls(raw.trim())}
+                message="Validated HLS VOD playlist · ready for native playback"
+                return@run
+            }
             val found=withTimeout(165_000L){UrlVideoNetwork.resolve(raw.trim())}
             videos=found.videos;selected=videos.firstOrNull()
             message=if(videos.isEmpty())(found.issue?:UrlIssue.NO_VIDEO).message
@@ -199,13 +206,13 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
             Text("Find a video",style=MaterialTheme.typography.headlineSmall)
             Text("Paste or share an authorized public page or direct video link.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(raw,{v->
-                raw=v.take(2048);authorized=false;videos=emptyList();selected=null;playerOpen=false
+                raw=v.take(2048);authorized=false;videos=emptyList();selected=null;hls=null;playerOpen=false
             },enabled=!busy,modifier=Modifier.fillMaxWidth(),label={Text("HTTPS video or page URL")},maxLines=3,
                 keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Uri),
                 trailingIcon={TextButton(enabled=!busy,onClick={
                     val cb=context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     val value=cb.primaryClip?.getItemAt(0)?.text?.toString()
-                    if(value!=null){raw=value.take(2048);authorized=false;videos=emptyList();selected=null;playerOpen=false}
+                    if(value!=null){raw=value.take(2048);authorized=false;videos=emptyList();selected=null;hls=null;playerOpen=false}
                 }){Text("Paste")}})
             Row(verticalAlignment=Alignment.CenterVertically){
                 Checkbox(checked=authorized,onCheckedChange={authorized=it;if(!it){playerOpen=false;expanded=false}},enabled=!busy)
@@ -217,10 +224,21 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
                 if(!BrowserHandoff.open(context,raw))message="Could not open the source page. Check that a browser is installed."
             },modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Open source in browser")}
             Text("For dynamic pages, use the official player. If the publisher offers a direct media link, share it to StockFinder Pro from your browser.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Direct MP4 / WebM · static HTML5 · publisher media handoff · up to 256 MiB",style=MaterialTheme.typography.labelSmall)
+            Text("Direct MP4 / WebM · HLS VOD playback · publisher handoff",style=MaterialTheme.typography.labelSmall)
             if(raw.isNotBlank()&&UrlVideoPolicy.url(raw.trim())==null)Text("Use public HTTPS without query tokens, credentials or restricted platform links.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
             if(busy){LinearProgressIndicator(Modifier.fillMaxWidth());TextButton(onClick={job?.cancel()}){Text("Cancel")}}
             if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodySmall)
+        }
+        val stream=hls
+        if(stream!=null&&authorized)WorkspaceCard{
+            Text("HLS · NATIVE STREAM",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
+            Text("Validated video-on-demand playlist",style=MaterialTheme.typography.titleMedium)
+            Text(stream.url.host+" · "+(stream.durationMs/1000)+"s · "+stream.segments.size+" distinct segment URLs",style=MaterialTheme.typography.bodySmall)
+            if(playerOpen){
+                HlsVodPlayer(stream,Modifier.fillMaxWidth().height(250.dp))
+                OutlinedButton(onClick={playerOpen=false},modifier=Modifier.fillMaxWidth()){Text("Close player")}
+            }else Button(enabled=!busy,onClick={playerOpen=true},modifier=Modifier.fillMaxWidth()){Text("Play HLS stream")}
+            Text("Single rendition · unencrypted TS · playback only in B067. No HLS download or editing yet. All listed segments retained.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if(videos.size>1)WorkspaceCard(compact=true){
             Text("Choose detected video",style=MaterialTheme.typography.titleMedium)

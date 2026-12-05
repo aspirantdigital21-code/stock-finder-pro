@@ -72,3 +72,6 @@ PublisherMediaManifest validates a single same-origin manifest endpoint advertis
 
 ## B066 browser integration
 BrowserHandoff uses ACTION_VIEW with a chooser for official playback and ACTION_SEND text/plain for explicit link intake. SharedMediaLink reuses the URL policy, rejects tokens, credentials, multiple URLs and non-HTTPS input. MainActivity singleTop handles a share at creation or onNewIntent, retains only a transient normalized URL, and clears the Activity intent payload. Workspace requests confirmation before replacing the temporary Search session. Search starts with a prefilled address, authorization unchecked and no automatic HTTP request. The browser retains control of its own player, cookies, navigation and history. Existing native tools only operate on eligible direct or publisher-declared sources. No new permissions, dependencies, WebView bridge or extraction.
+
+## B067 HLS VOD
+HlsVodPolicy validates a direct URL and bounded playlist subset. HlsVodNetwork supplies the exact snapshot to HlsMediaSource and restricts segment requests to listed same-origin .ts routes, public IPv4 DNS, known video/mp2t lengths and body-read budget. No playlist reload, key fetching or tag/segment filtering. HlsVodPlayer pauses on stop and releases on disposal. Progressive pipeline separate. Media3 HLS 1.5.1 matches existing version.
