@@ -200,3 +200,127 @@ jobs:
         if: always()
         shell: bash
         run: rm -f "$RUNNER_TEMP/stockfinder-dev.p12" "$RUNNER_TEMP/sfp-cert.der"
+
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          cache-read-only: false
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+          log-accepted-android-sdk-licenses: false
+      - name: Verify SDK installation
+        run: |
+          command -v sdkmanager
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+      - name: Verify release source policy
+        run: python3 tools/verify_release_policy.py --manifest app/src/main/AndroidManifest.xml
+      - name: Restore persistent development signing key
+        if: github.event_name != 'pull_request'
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.SFP_KEYSTORE_B64 }}
+          SFP_CERT_SHA256: ${{ vars.SFP_CERT_SHA256 }}
+          SFP_SIGNING_PASSWORD: ${{ secrets.SFP_SIGNING_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$KEYSTORE_B64" || -z "$SFP_SIGNING_PASSWORD" ]]; then
+            echo "::error::Configure SFP_KEYSTORE_B64 and SFP_SIGNING_PASSWORD repository secrets first."
+            exit 1
+          fi
+          if [[ ! "$SFP_CERT_SHA256" =~ ^[a-f0-9]{64}$ ]]; then
+            echo "::error::Configure the fixed SFP_CERT_SHA256 repository variable first."
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/stockfinder-dev.p12"
+          keytool -list -storetype PKCS12 -keystore "$RUNNER_TEMP/stockfinder-dev.p12" -alias stockfinderpro -storepass:env SFP_SIGNING_PASSWORD > /dev/null
+          keytool -exportcert -storetype PKCS12 -keystore "$RUNNER_TEMP/stockfinder-dev.p12" -alias stockfinderpro -storepass:env SFP_SIGNING_PASSWORD > "$RUNNER_TEMP/sfp-cert.der"
+          test "$(sha256sum "$RUNNER_TEMP/sfp-cert.der" | cut -d' ' -f1)" = "$SFP_CERT_SHA256" || { echo "::error::Keystore certificate differs from pinned certificate."; exit 1; }
+          echo "SFP_SIGNING_FILE=$RUNNER_TEMP/stockfinder-dev.p12" >> "$GITHUB_ENV"
+      - name: Assemble signed R8 release APK
+        if: github.event_name != 'pull_request'
+        env:
+          SFP_SIGNING_PASSWORD: ${{ secrets.SFP_SIGNING_PASSWORD }}
+        run: gradle --no-daemon --stacktrace :app:assembleRelease
+      - name: Assemble unsigned R8 release APK (pull request)
+        if: github.event_name == 'pull_request'
+        run: gradle --no-daemon --stacktrace :app:assembleRelease
+      - name: Prepare verified release artifact
+        if: github.event_name != 'pull_request'
+        env:
+          SFP_CERT_SHA256: ${{ vars.SFP_CERT_SHA256 }}
+          SFP_SIGNING_PASSWORD: ${{ secrets.SFP_SIGNING_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist-release dist-mapping
+          cp app/build/outputs/apk/release/app-release.apk dist-release/StockFinderPro-release.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist-release/StockFinderPro-release.apk | tee dist-release/SIGNATURE_RELEASE.txt
+          keytool -exportcert -storetype PKCS12 -keystore "$SFP_SIGNING_FILE" -alias stockfinderpro -storepass:env SFP_SIGNING_PASSWORD > "$RUNNER_TEMP/sfp-cert.der"
+          expected="$(sha256sum "$RUNNER_TEMP/sfp-cert.der" | cut -d' ' -f1)"
+          actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' dist-release/SIGNATURE_RELEASE.txt)"
+          test "$expected" = "$actual"
+          test "$SFP_CERT_SHA256" = "$actual"
+          badging="$("$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging dist-release/StockFinderPro-release.apk)"
+          printf '%s\n' "$badging" > "$RUNNER_TEMP/sfp-release-badging.txt"
+          if grep -q '^application-debuggable' "$RUNNER_TEMP/sfp-release-badging.txt"; then
+            echo "::error::Release APK must not be debuggable."
+            exit 1
+          fi
+          python3 tools/verify_release_policy.py --manifest app/src/main/AndroidManifest.xml --badging "$RUNNER_TEMP/sfp-release-badging.txt" > dist-release/RELEASE_POLICY.txt
+          version_name="$(printf '%s\n' "$badging" | awk -F"'" '/^package: / {for(i=1;i<NF;i++) if($i ~ /versionName=$/) print $(i+1)}')"
+          version_code="$(printf '%s\n' "$badging" | awk -F"'" '/^package: / {for(i=1;i<NF;i++) if($i ~ /versionCode=$/) print $(i+1)}')"
+          package_name="$(printf '%s\n' "$badging" | awk -F"'" '/^package: / {print $2}')"
+          min_sdk="$(printf '%s\n' "$badging" | awk -F"'" '/^[[:space:]]*(minSdkVersion|sdkVersion):/ {print $2}')"
+          target_sdk="$(printf '%s\n' "$badging" | awk -F"'" '/^[[:space:]]*targetSdkVersion:/ {print $2}')"
+          expected_code="$(sed -nE 's/^[[:space:]]*versionCode = ([0-9]+)$/\1/p' app/build.gradle.kts)"
+          expected_name="$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)"$/\1/p' app/build.gradle.kts)"
+          test -n "$version_name"
+          [[ "$version_code" =~ ^[0-9]+$ ]]
+          test "$package_name" = "com.techwadh.stockfinderpro"
+          test "$min_sdk" = "26"
+          test "$target_sdk" = "35"
+          test "$version_code" = "$expected_code"
+          test "$version_name" = "$expected_name"
+          cp app/build/outputs/mapping/release/mapping.txt dist-mapping/mapping.txt
+          test -s dist-mapping/mapping.txt
+          {
+            echo "Version: $version_name"
+            echo "Build: $version_code"
+            echo "Commit: $GITHUB_SHA"
+            echo "Run: $GITHUB_RUN_ID"
+            echo "Signing: persistent development (non-debuggable APK)"
+            echo "Signing certificate SHA-256: $actual"
+            echo "Also: StockFinderPro-release.apk (R8 minified, non-debuggable)"
+            echo "Device acceptance: NOT RUN; internal candidate only."
+          } > dist-release/BUILD_INFO.txt
+          (cd dist-release && sha256sum StockFinderPro-release.apk SIGNATURE_RELEASE.txt BUILD_INFO.txt RELEASE_POLICY.txt > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
+          (cd dist-mapping && sha256sum mapping.txt > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: Stock_Finder_Pro_RELEASE_APK
+          path: dist-release/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: Stock_Finder_Pro_R8_Mapping
+          path: dist-mapping/
+          if-no-files-found: error
+      - name: Remove temporary signing material
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/stockfinder-dev.p12" "$RUNNER_TEMP/sfp-cert.der"

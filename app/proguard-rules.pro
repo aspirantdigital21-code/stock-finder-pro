@@ -1,0 +1,7 @@
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
+-keepnames class * extends androidx.work.ListenableWorker
+-keepclassmembers enum com.techwadh.stockfinderpro.** { *; }
+-dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**

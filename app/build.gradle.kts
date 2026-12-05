@@ -34,6 +34,17 @@ android {
         }
     }
 
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (!signingPath.isNullOrBlank() && !signingPassword.isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("persistentDevelopment")
+            }
+        }
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
