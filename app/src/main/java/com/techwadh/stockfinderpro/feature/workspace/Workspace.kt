@@ -1,5 +1,7 @@
 package com.techwadh.stockfinderpro.feature.workspace
 
+import androidx.compose.ui.graphics.graphicsLayer
+
 import androidx.activity.compose.BackHandler
 import com.techwadh.stockfinderpro.feature.studio.StudioOverlayHost
 import com.techwadh.stockfinderpro.feature.studio.StudioScreen
@@ -79,7 +81,11 @@ fun StockFinderWorkspace(search: SearchSession, studio: com.techwadh.stockfinder
                 }
             }
             Box(Modifier.weight(1f).fillMaxHeight(),contentAlignment=Alignment.TopCenter) {
-        if (selected == Destination.EXPLORE) {
+        val isSearch = selected == Destination.SEARCH
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (isSearch) 1f else 0f; translationX = if (isSearch) 0f else 100000f }) {
+            com.techwadh.stockfinderpro.feature.urlsearch.UrlSearchScreen(Modifier.widthIn(max=900.dp).fillMaxSize(),initialLink=acceptedLink,onLinkConsumed={acceptedLink=null})
+        }
+        if (!isSearch && selected == Destination.EXPLORE) {
             holder.SaveableStateProvider("explore") {
                 Explore(search,loader,Modifier.fillMaxSize(),openTransfers={selectedName=Destination.TRANSFERS.name},openPreview={preview=it}) { selectedName = Destination.SETTINGS.name }
             }

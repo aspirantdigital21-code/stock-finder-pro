@@ -1,5 +1,8 @@
 package com.techwadh.stockfinderpro.feature.transfers
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.Alignment
+
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -95,6 +98,7 @@ fun TransferScreen(catalog:MediaCatalog,modifier:Modifier=Modifier) {
     var busy by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<File?>(null) }
     var filter by rememberSaveable { mutableStateOf("All") }
+    val browserItems = com.techwadh.stockfinderpro.feature.urlsearch.BrowserTransferBridge.items
     val prefs=remember(context.applicationContext){context.getSharedPreferences("transfer_visibility_v1",android.content.Context.MODE_PRIVATE)}
     var hidden by remember { mutableStateOf(prefs.getStringSet("hidden",emptySet()).orEmpty().toSet()) }
     var showHidden by rememberSaveable { mutableStateOf(false) }
@@ -151,7 +155,7 @@ fun TransferScreen(catalog:MediaCatalog,modifier:Modifier=Modifier) {
         Text("Search for footage and choose Download in clip details.")
     }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp)){
-        listOf("All","Active","Completed","Failed / paused").forEach { option ->
+        listOf("All","Browser","Active","Completed","Failed / paused").forEach { option ->
             FilterChip(selected=filter==option,onClick={filter=option},label={Text(option,style=MaterialTheme.typography.labelSmall)})
         }
     }

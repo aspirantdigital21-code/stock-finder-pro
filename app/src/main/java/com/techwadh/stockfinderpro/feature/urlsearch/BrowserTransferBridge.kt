@@ -1,4 +1,4 @@
-package com.techwadh.stockfinderpro.feature.urlsearch
+package com.techwadh/stockfinderpro.feature.urlsearch
 
 import android.content.Context
 import androidx.compose.runtime.mutableStateListOf
