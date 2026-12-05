@@ -1,4 +1,4 @@
-package com.techwadh/stockfinderpro.feature.urlsearch
+package com.techwadh.stockfinderpro.feature.urlsearch
 
 import android.content.Context
 import androidx.compose.runtime.mutableStateListOf
@@ -28,11 +28,6 @@ internal object BrowserTransferBridge {
         val idSlug = slugPart(id, 10).ifBlank { "item" }
         val folderKey = "${titleSlug}_${idSlug}"
         return File(context.filesDir, "browser_downloads/$folderKey").apply { mkdirs() }
-    }
-
-    fun sourceFolder(context: Context, sourceUrlOrTitle: String): File {
-        val safeKey = slugPart(sourceUrlOrTitle, 36).ifBlank { "default_source" }
-        return File(context.filesDir, "browser_downloads/$safeKey").apply { mkdirs() }
     }
 
     fun recordCompleted(

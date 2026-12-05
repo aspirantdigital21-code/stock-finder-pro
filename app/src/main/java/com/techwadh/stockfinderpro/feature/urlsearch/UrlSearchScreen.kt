@@ -1,5 +1,7 @@
 package com.techwadh.stockfinderpro.feature.urlsearch
 
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -12,6 +14,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
@@ -33,9 +37,9 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
     val folder=remember{File(context.cacheDir,"local_edit_"+UUID.randomUUID())}
     var raw by remember{mutableStateOf(initialLink.orEmpty())}
     var browserPage by rememberSaveable(
-        stateSaver = androidx.compose.runtime.saveable.Saver(
-            save = { it?.toString().orEmpty() },
-            restore = { saved -> if (saved.isBlank()) null else okhttp3.HttpUrl.parse(saved) }
+        stateSaver = Saver<okhttp3.HttpUrl?, String>(
+            save = { url: okhttp3.HttpUrl? -> url?.toString().orEmpty() },
+            restore = { saved: String -> saved.takeIf { it.isNotBlank() }?.toHttpUrlOrNull() }
         )
     ) { mutableStateOf<okhttp3.HttpUrl?>(null) }
     LaunchedEffect(initialLink){
