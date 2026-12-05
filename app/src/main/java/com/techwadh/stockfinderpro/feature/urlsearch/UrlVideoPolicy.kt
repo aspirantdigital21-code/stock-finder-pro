@@ -5,7 +5,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.net.InetAddress
 import java.util.Locale
 
-internal data class UrlVideo(val page:HttpUrl,val media:HttpUrl,val mime:String,val bytes:Long){
+internal data class UrlVideo(val page:HttpUrl,val media:HttpUrl,val mime:String,val bytes:Long,val rangeCapable:Boolean=false){
     val extension get()=if(mime=="video/webm")"webm" else "mp4"
 }
 /** User-authorized, static progressive sources only. No platform extraction or ad filtering. */

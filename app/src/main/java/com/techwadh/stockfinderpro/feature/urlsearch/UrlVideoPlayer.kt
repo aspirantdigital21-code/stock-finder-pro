@@ -28,7 +28,8 @@ import java.io.File
 /** No WebView, ads integration, cookies, credentials or DRM configuration. */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-internal fun UrlVideoPlayer(video:UrlVideo,local:File?,modifier:Modifier=Modifier){
+internal fun UrlVideoPlayer(video:UrlVideo,local:File?,modifier:Modifier=Modifier,localMime:String=video.mime,
+    onMarkIn:((Long,Long)->Unit)?=null,onMarkOut:((Long,Long)->Unit)?=null){
     val context=LocalContext.current.applicationContext
     val lifecycle=LocalLifecycleOwner.current.lifecycle
     val network=remember(video,local){if(local==null)UrlVideoNetwork.playbackClient(video)else null}
@@ -40,15 +41,16 @@ internal fun UrlVideoPlayer(video:UrlVideo,local:File?,modifier:Modifier=Modifie
     var message by remember(player){mutableStateOf("")}
     var speed by remember(player){mutableStateOf(1f)}
     var loading by remember(player){mutableStateOf(false)}
+    var ready by remember(player){mutableStateOf(false)}
     DisposableEffect(player,lifecycle){
         val listener=object:Player.Listener{
             override fun onPlayerError(error:PlaybackException){message="Playback unavailable · "+error.errorCodeName}
-            override fun onPlaybackStateChanged(playbackState:Int){loading=playbackState==Player.STATE_BUFFERING}
+            override fun onPlaybackStateChanged(playbackState:Int){loading=playbackState==Player.STATE_BUFFERING;ready=playbackState==Player.STATE_READY&&player.isCurrentMediaItemSeekable&&player.duration>0}
         }
         val observer=LifecycleEventObserver{_,event->if(event==Lifecycle.Event.ON_STOP)player.pause()}
         player.addListener(listener);lifecycle.addObserver(observer)
         player.setMediaItem(MediaItem.Builder().setUri(if(local==null)Uri.parse(video.media.toString())else Uri.fromFile(local))
-            .setMimeType(video.mime).build())
+            .setMimeType(if(local==null)video.mime else localMime).build())
         player.prepare()
         player.playWhenReady=false
         onDispose{
@@ -65,6 +67,12 @@ internal fun UrlVideoPlayer(video:UrlVideo,local:File?,modifier:Modifier=Modifie
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
             listOf(.5f,1f,1.5f,2f).forEach{rate->
                 FilterChip(selected=speed==rate,onClick={speed=rate;player.setPlaybackSpeed(rate)},label={Text(rate.toString()+"×")})
+            }
+        }
+        if(onMarkIn!=null&&onMarkOut!=null){
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                OutlinedButton(enabled=ready,onClick={player.pause();onMarkIn(player.currentPosition,player.duration)},modifier=Modifier.weight(1f)){Text("Set IN")}
+                OutlinedButton(enabled=ready,onClick={player.pause();onMarkOut(player.currentPosition,player.duration)},modifier=Modifier.weight(1f)){Text("Set OUT")}
             }
         }
         if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)

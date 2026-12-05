@@ -63,3 +63,6 @@ feature/urlsearch/ holds bounded static markup parser, exact-origin anonymous HT
 
 ## B063 URL diagnostics
 UrlSearchDiagnostics defines fixed safe issue codes and resolution results. UrlVideoPolicy.inspect skips closed inert title/style content, rejects active/embedded markup, and separates malformed/no-video/unsupported-route outcomes. Network resolution reports sanitized HTTP/MIME/size/encoding issues and retains successful candidates. Parsing runs on Dispatchers.Default. Existing network and local editor boundaries remain unchanged.
+
+## B064 URL range preparation
+UrlRemoteRangePolicy validates duration and HTTP range responses; UrlRemoteRangeEngine reuses pinned Media3 ExoPlayerAssetLoader/Transformer with the exact URL client and bounded response-body reads. UrlVideo records range support from the existing 0-0 probe. PreparedUrlVideo distinguishes selected output metadata and digest from original bytes/format; source attribution retains requested interval and export read count. Player provides seek-based IN/OUT marks. No provider identity fabrication, no full-file fallback, no change to source discovery policy. Temporary output is independently probed and hashed before being shown. Existing download and editor retained.

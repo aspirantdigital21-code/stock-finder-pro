@@ -42,6 +42,12 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier){
     var playerOpen by remember{mutableStateOf(false)}
     var expanded by remember{mutableStateOf(false)}
     var edit by remember{mutableStateOf(false)}
+    var rangeOpen by remember{mutableStateOf(false)}
+    var rangeStart by remember{mutableStateOf<Long?>(null)}
+    var rangeEnd by remember{mutableStateOf<Long?>(null)}
+    var rangeDuration by remember{mutableLongStateOf(0L)}
+    var rangeProgress by remember{mutableStateOf<Int?>(null)}
+    var rangeBytes by remember{mutableLongStateOf(0L)}
     var currentFolder by remember{mutableStateOf<File?>(null)}
     fun mib(n:Long)=String.format(Locale.US,"%.1f MiB",n/1048576.0)
     DisposableEffect(folder){onDispose{
@@ -66,9 +72,10 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier){
         copy=null;currentFolder=null
         if(previous!=null)withContext(Dispatchers.IO){previous.deleteRecursively()}
     }
+    fun resetRange(){rangeOpen=false;rangeStart=null;rangeEnd=null;rangeDuration=0L;rangeProgress=null;rangeBytes=0L}
     fun find(){
         if(!authorized||UrlVideoPolicy.url(raw.trim())==null||busy)return
-        focus.clearFocus();playerOpen=false;expanded=false
+        focus.clearFocus();playerOpen=false;expanded=false;resetRange()
         videos=emptyList();selected=null
         run("Checking source…"){
             clearCopy()
@@ -81,7 +88,7 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier){
     }
     fun choose(video:UrlVideo){
         if(busy||selected==video)return
-        playerOpen=false;expanded=false;selected=video
+        playerOpen=false;expanded=false;resetRange();selected=video
         run("Selected video"){clearCopy();message="Ready for playback"}
     }
     fun prepare(){
@@ -103,10 +110,32 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier){
             }
         }
     }
+    fun prepareRange(){
+        val video=selected?:return
+        val start=rangeStart?:return
+        val end=rangeEnd?:return
+        if(!authorized||busy||!video.rangeCapable||copy!=null||!UrlRemoteRangePolicy.valid(start,end,rangeDuration))return
+        playerOpen=false;expanded=false;rangeProgress=null;rangeBytes=0L
+        run("Preparing selected range…"){
+            clearCopy()
+            val target=withContext(Dispatchers.IO){
+                check(folder.isDirectory||folder.mkdirs())
+                File(folder,UUID.randomUUID().toString()).also{check(it.mkdir())}
+            }
+            currentFolder=target
+            try{
+                copy=UrlRemoteRangeEngine.prepare(context,video,start,end,rangeDuration,target){p,n->rangeProgress=p;rangeBytes=n}
+                rangeOpen=false
+                message="Selected MP4 clip ready · "+mib(requireNotNull(copy).range!!.readBytes)+" read during export."
+            }finally{
+                if(copy==null)withContext(NonCancellable+Dispatchers.IO){target.deleteRecursively()}
+            }
+        }
+    }
     fun saveOriginal(uri:Uri?){
         val media=copy?:return
         if(uri==null||busy||!authorized)return
-        run("Saving original…"){
+        run(if(media.range==null)"Saving original…" else "Saving selected clip…"){
             withContext(Dispatchers.IO){
                 val operation=currentCoroutineContext()
                 check(media.verified{operation.ensureActive()})
@@ -114,10 +143,10 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier){
                 output.use{out->media.file.inputStream().use{input->
                     val b=ByteArray(64*1024);var nTotal=0L
                     while(true){ensureActive();val n=input.read(b);if(n<0)break;out.write(b,0,n);nTotal+=n}
-                    check(nTotal==media.video.bytes)
+                    check(nTotal==media.localBytes)
                 }}
             }
-            message="Original saved. Keep any required source credit."
+            message=if(media.range==null)"Original saved. Keep any required source credit." else "Selected clip saved. Keep any required source credit."
         }
     }
     val mp4Save=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/mp4")){saveOriginal(it)}
@@ -136,9 +165,29 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier){
         return
     }
     val active=selected
+    if(rangeOpen&&active!=null&&authorized){
+        StudioPanel("Remote trim","Close",{resetRange()},!busy){
+            Text("Stream and mark a 1–300 second range. No full-file download fallback.",style=MaterialTheme.typography.bodySmall)
+            if(!busy)UrlVideoPlayer(active,null,Modifier.weight(1f).fillMaxWidth(),onMarkIn={a,d->rangeStart=a;rangeDuration=d},onMarkOut={b,d->rangeEnd=b;rangeDuration=d})
+            else Spacer(Modifier.weight(1f))
+            val a=rangeStart;val b=rangeEnd
+            fun stamp(n:Long?)=n?.let{com.techwadh.stockfinderpro.feature.library.LocalEditPolicy.seconds(it)+"s"}?:"Not set"
+            Text("IN "+stamp(a)+"  ·  OUT "+stamp(b),style=MaterialTheme.typography.titleMedium)
+            if(a!=null&&b!=null&&b>a)Text("Selected: "+stamp(b-a),style=MaterialTheme.typography.bodySmall)
+            Text("Export read limit: "+mib(UrlRemoteRangePolicy.budget(active.bytes))+" · source may require more data and fail.",style=MaterialTheme.typography.labelSmall)
+            if(busy){
+                val progress=rangeProgress
+                if(progress==null)LinearProgressIndicator(Modifier.fillMaxWidth()) else LinearProgressIndicator(progress={progress/100f},modifier=Modifier.fillMaxWidth())
+                Text("Export read: "+mib(rangeBytes),style=MaterialTheme.typography.labelSmall)
+                OutlinedButton(onClick={job?.cancel()},modifier=Modifier.fillMaxWidth()){Text("Cancel export")}
+            }else Button(enabled=UrlRemoteRangePolicy.valid(a,b,rangeDuration),onClick={prepareRange()},modifier=Modifier.fillMaxWidth()){Text("Prepare selected MP4")}
+            if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodySmall,maxLines=3,overflow=TextOverflow.Ellipsis)
+        }
+        return
+    }
     if(expanded&&active!=null&&playerOpen){
         StudioPanel("Video player","Close",{expanded=false}){
-            UrlVideoPlayer(active,copy?.file,Modifier.weight(1f).fillMaxWidth())
+            UrlVideoPlayer(active,copy?.file,Modifier.weight(1f).fillMaxWidth(),localMime=copy?.localMime?:active.mime)
         }
         return
     }
@@ -180,10 +229,10 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier){
         }
         if(active!=null&&authorized){
             WorkspaceCard{
-                Text("Native video player",style=MaterialTheme.typography.titleMedium)
+                Text(if(copy?.range!=null)"Selected clip preview" else "Native video player",style=MaterialTheme.typography.titleMedium)
                 Text(active.media.host+" · "+active.extension.uppercase(Locale.ROOT)+" · "+mib(active.bytes),style=MaterialTheme.typography.labelMedium)
                 if(playerOpen){
-                    UrlVideoPlayer(active,copy?.file,Modifier.fillMaxWidth().height(240.dp))
+                    UrlVideoPlayer(active,copy?.file,Modifier.fillMaxWidth().height(240.dp),localMime=copy?.localMime?:active.mime)
                     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
                         OutlinedButton(enabled=!busy,onClick={expanded=true},modifier=Modifier.weight(1f)){Text("Expand player")}
                         TextButton(onClick={playerOpen=false},modifier=Modifier.weight(1f)){Text("Close")}
@@ -195,11 +244,13 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier){
                 Text("Video tools",style=MaterialTheme.typography.titleMedium)
                 val saved=copy?.takeIf{it.video==active}
                 if(saved==null){
-                    Button(enabled=!busy,onClick={prepare()},modifier=Modifier.fillMaxWidth()){Text("Prepare download & editing copy")}
+                    Button(enabled=!busy&&active.rangeCapable,onClick={playerOpen=false;resetRange();rangeOpen=true;message=""},modifier=Modifier.fillMaxWidth()){Text("Trim without full download")}
+                    Text(if(active.rangeCapable)"Seek support verified by range probe. Only the selected clip is exported; temporary buffering is required." else "Remote trim unavailable: server did not confirm byte-range support.",style=MaterialTheme.typography.bodySmall)
+                    OutlinedButton(enabled=!busy,onClick={prepare()},modifier=Modifier.fillMaxWidth()){Text("Prepare download & editing copy")}
                     Text("One explicit bounded local copy. No automatic download.",style=MaterialTheme.typography.bodySmall)
                 }else{
-                    Text("Verified copy · "+saved.probe.width+" × "+saved.probe.height+" · "+mib(saved.video.bytes),style=MaterialTheme.typography.labelMedium)
-                    Button(enabled=!busy,onClick={if(saved.video.extension=="webm")webmSave.launch("StockFinder_original.webm")else mp4Save.launch("StockFinder_original.mp4")},modifier=Modifier.fillMaxWidth()){Text("Download · save original")}
+                    Text((if(saved.range==null)"Verified copy" else "Prepared range clip")+" · "+saved.probe.width+" × "+saved.probe.height+" · "+mib(saved.localBytes),style=MaterialTheme.typography.labelMedium)
+                    Button(enabled=!busy,onClick={if(saved.localExtension=="webm")webmSave.launch("StockFinder_original.webm")else mp4Save.launch(if(saved.range==null)"StockFinder_original.mp4" else "StockFinder_selected_clip.mp4")},modifier=Modifier.fillMaxWidth()){Text(if(saved.range==null)"Download · save original" else "Download · save selected clip")}
                     OutlinedButton(enabled=!busy,onClick={playerOpen=false;edit=true},modifier=Modifier.fillMaxWidth()){Text("Trim · Crop · Compress · Convert")}
                     OutlinedButton(enabled=!busy,onClick={creditsSave.launch("StockFinder_source_credits.txt")},modifier=Modifier.fillMaxWidth()){Text("Save source credits")}
                     TextButton(enabled=!busy,onClick={playerOpen=false;run("Discarding copy…"){clearCopy();message="Temporary copy removed."}}){Text("Discard editing copy")}
