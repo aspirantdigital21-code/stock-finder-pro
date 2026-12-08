@@ -76,6 +76,7 @@ internal fun SourceBrowserPanel(
     var desktopMode by remember(page) { mutableStateOf(false) }
     val filterEnabled = remember(page) { AtomicBoolean(true) }
     val blocked = remember(page) { AtomicInteger(0) }
+    val lastTouchMs = remember(page) { java.util.concurrent.atomic.AtomicLong(0L) }
     var blockedCount by remember(page) { mutableIntStateOf(0) }
     var customBlockInput by remember { mutableStateOf("") }
 
@@ -231,6 +232,7 @@ internal fun SourceBrowserPanel(
     val view = remember(page) {
         WebView(context).apply {
             setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            setOnTouchListener { _, _ -> lastTouchMs.set(System.currentTimeMillis()); false }
             val mobileUa = settings.userAgentString.orEmpty()
             settings.apply {
                 javaScriptEnabled = true
@@ -329,7 +331,8 @@ internal fun SourceBrowserPanel(
                         status = "Blocked ad redirect ($targetHost)."
                         return true
                     }
-                    if (filterEnabled.get() && request.isForMainFrame && !request.hasGesture() &&
+                    val recentTouch = (System.currentTimeMillis() - lastTouchMs.get()) <= 2500L
+                    if (filterEnabled.get() && request.isForMainFrame && !request.hasGesture() && !recentTouch &&
                         targetHost.isNotBlank() && activeHost.isNotBlank() &&
                         !targetHost.equals(activeHost, ignoreCase = true) &&
                         !targetHost.endsWith(".$activeHost", ignoreCase = true)
