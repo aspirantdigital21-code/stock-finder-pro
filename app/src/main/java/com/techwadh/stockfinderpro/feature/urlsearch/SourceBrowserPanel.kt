@@ -323,9 +323,19 @@ internal fun SourceBrowserPanel(
                     }
                     val targetUrl = request.url?.toString().orEmpty()
                     val targetHost = request.url?.host.orEmpty()
-                    if (filterEnabled.get() && RuntimeAdBlocker.shouldBlock(page.host, targetUrl, request.isForMainFrame)) {
+                    val activeHost = runCatching { Uri.parse(currentUrl).host }.getOrNull() ?: page.host
+                    if (filterEnabled.get() && RuntimeAdBlocker.shouldBlock(activeHost, targetUrl, request.isForMainFrame)) {
                         blocked.incrementAndGet()
                         status = "Blocked ad redirect ($targetHost)."
+                        return true
+                    }
+                    if (filterEnabled.get() && request.isForMainFrame && !request.hasGesture() &&
+                        targetHost.isNotBlank() && activeHost.isNotBlank() &&
+                        !targetHost.equals(activeHost, ignoreCase = true) &&
+                        !targetHost.endsWith(".$activeHost", ignoreCase = true)
+                    ) {
+                        blocked.incrementAndGet()
+                        status = "Blocked auto-redirect ($targetHost)."
                         return true
                     }
                     return false
@@ -360,6 +370,29 @@ internal fun SourceBrowserPanel(
                         })();
                     """.trimIndent()
                     val activeUa = if (desktopMode) DESKTOP_UA else mobileUa
+                    if (filterEnabled.get()) {
+                        val adBlockJs = """
+                            (function(){
+                              try {
+                                window.open = function(){ return null; };
+                                if (!document.getElementById('sfp-adblock-style')) {
+                                  var st = document.createElement('style');
+                                  st.id = 'sfp-adblock-style';
+                                  st.innerHTML = 'ins.adsbygoogle, [id^="ad_"], [id^="ads_"], [class*="ad-banner"], [class*="ad_banner"], [class*="popunder"], [class*="popup-ad"], .adsbytrafficjunky, .exo-native-widget, iframe[src*="ad"], iframe[src*="banner"], iframe[src*="pop"], a[target="_blank"][href*="click"], a[target="_blank"][href*="track"] { display: none !important; visibility: hidden !important; pointer-events: none !important; height: 0 !important; }';
+                                  (document.head || document.documentElement).appendChild(st);
+                                }
+                                document.querySelectorAll('div, a').forEach(function(el){
+                                  var cs = window.getComputedStyle(el);
+                                  var z = parseInt(cs.zIndex, 10) || 0;
+                                  if ((cs.position === 'fixed' || cs.position === 'absolute') && z >= 999 && !el.querySelector('video') && el.offsetWidth > 200 && el.offsetHeight > 200 && parseFloat(cs.opacity) < 0.25) {
+                                    el.remove();
+                                  }
+                                });
+                              } catch(e) {}
+                            })();
+                        """.trimIndent()
+                        view.evaluateJavascript(adBlockJs, null)
+                    }
                     view.evaluateJavascript(scanJs) { rawJson ->
                         runCatching {
                             val decoded = org.json.JSONTokener(rawJson).nextValue() as? String ?: return@runCatching

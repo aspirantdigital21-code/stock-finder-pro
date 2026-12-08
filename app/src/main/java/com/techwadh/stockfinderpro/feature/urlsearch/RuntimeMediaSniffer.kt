@@ -77,12 +77,21 @@ internal object RuntimeAdBlocker {
         "quantserve.com", "scorecardresearch.com", "chartbeat.com", "omtrdc.net",
         "2mdn.net", "moatads.com", "adsafeprotected.com", "doubleverify.com",
         "onclickalgo.com", "onclkds.com", "adsco.re", "tsyndicate.com", "syndication.realsrv.com",
-        "trafficfactory.biz", "chaturbate.com", "bongacams.com", "adnium.com"
+        "trafficfactory.biz", "chaturbate.com", "bongacams.com", "adnium.com",
+        "monetag.com", "clickadu.com", "galaksion.com", "magsrv.com", "adtng.com",
+        "twinrdengine.com", "adspyglass.com", "onmarshtomorrow.com", "al5sm.com",
+        "notifpush.com", "pushame.com", "pushwhy.com", "dolohen.com", "o333o.com",
+        "acscdn.com", "amung.us", "whos.amung.us", "histats.com", "statcounter.com",
+        "livejasmin.com", "stripchat.com", "cam4.com", "camsoda.com", "myfreecams.com",
+        "adserver.com", "adform.net", "adroll.com", "bidswitch.net", "indexexchange.com",
+        "sharethrough.com", "triplelift.com", "yieldmo.com", "zemanta.com", "teads.tv",
+        "connatix.com", "primis.tech", "aniview.com", "vdo.ai", "brid.tv"
     )
 
     private val blockedPathKeywords = listOf(
         "/vast", "/vmap", "vast.xml", "vmap.xml", "/pagead/", "/adsid/",
-        "prebid", "popunder", "adserver", "/adx/", "banner_ads"
+        "prebid", "popunder", "adserver", "/adx/", "banner_ads",
+        "/ads/", "/pops/", "ad_banner", "adsby", "show_ads", "exoclick", "adsterra"
     )
 
     fun addCustomHost(rawHost: String) {
