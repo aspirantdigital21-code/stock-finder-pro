@@ -21,6 +21,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -73,11 +74,18 @@ fun StockFinderWorkspace(search: SearchSession, studio: com.techwadh.stockfinder
         bottomBar = { if(!useRail) WorkspaceBottomNav(selected,compact){selectedName=it.name} }
     ) { padding ->
         Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-            if(useRail) NavigationRail(containerColor=MaterialTheme.colorScheme.surface) {
+            if(useRail) NavigationRail(containerColor=MaterialTheme.colorScheme.surfaceContainerLow) {
                 Destination.entries.forEach { destination ->
                     NavigationRailItem(selected=selected==destination,onClick={selectedName=destination.name},
                         icon={DestinationGlyph(destination,if(selected==destination)MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)},
-                        label={Text(destination.label,maxLines=1,style=MaterialTheme.typography.labelSmall)})
+                        label={Text(destination.label,maxLines=1,style=MaterialTheme.typography.labelSmall,
+                            fontWeight=if(selected==destination)FontWeight.Medium else FontWeight.Normal)},
+                        colors=NavigationRailItemDefaults.colors(
+                            selectedIconColor=MaterialTheme.colorScheme.onPrimaryContainer,
+                            selectedTextColor=MaterialTheme.colorScheme.primary,
+                            indicatorColor=MaterialTheme.colorScheme.primaryContainer,
+                            unselectedIconColor=MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor=MaterialTheme.colorScheme.onSurfaceVariant))
                 }
             }
             Box(Modifier.weight(1f).fillMaxHeight(),contentAlignment=Alignment.TopCenter) {
