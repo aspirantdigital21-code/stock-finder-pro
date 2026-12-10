@@ -19,6 +19,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.techwadh.stockfinderpro.core.designsystem.WorkspaceCard
+import com.techwadh.stockfinderpro.core.designsystem.premium.PremiumPresentationTokens
+import com.techwadh.stockfinderpro.core.designsystem.premium.PremiumSurface
 import com.techwadh.stockfinderpro.feature.studio.StudioPanel
 import kotlinx.coroutines.*
 import java.io.File
@@ -304,80 +306,85 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
         }
         return
     }
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=16.dp,vertical=10.dp),
-        verticalArrangement=Arrangement.spacedBy(12.dp)){
-        WorkspaceCard {
-            Text("LOCAL MEDIA TOOLS",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=PremiumPresentationTokens.gutter,vertical=10.dp),
+        verticalArrangement=Arrangement.spacedBy(PremiumPresentationTokens.sectionGap)){
+        PremiumSurface(modifier=Modifier.fillMaxWidth(),emphasized=true) {
+            Text("LOCAL MEDIA TOOLS",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
             Text("Format converter",style=MaterialTheme.typography.titleMedium)
-            Text("WebM / MKV / TS → verified H.264 MP4",style=MaterialTheme.typography.bodySmall)
-            OutlinedButton(enabled=!busy,onClick={focus.clearFocus();playerOpen=false;expanded=false;resetRange();converterOpen=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Convert local video")}
+            Text("WebM / MKV / TS → verified H.264 MP4",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedButton(enabled=!busy,onClick={focus.clearFocus();playerOpen=false;expanded=false;resetRange();converterOpen=true},modifier=Modifier.fillMaxWidth().heightIn(min=PremiumPresentationTokens.touchTarget),shape=MaterialTheme.shapes.medium){Text("Convert local video")}
         }
-        WorkspaceCard {
-            Text("URL WORKSPACE",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
+        PremiumSurface(modifier=Modifier.fillMaxWidth()) {
+            Text("URL WORKSPACE",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
             Text("Find a video",style=MaterialTheme.typography.headlineSmall)
             Text("Paste or share an authorized public page or direct video link.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(raw,{v->
                 raw=v.take(2048);authorized=false;runtimeDeclaration=null;videos=emptyList();selected=null;hls=null;dashPlan=null;playerOpen=false
             },enabled=!busy,modifier=Modifier.fillMaxWidth(),label={Text("Search web or enter video/page URL")},maxLines=3,
+                 shape=MaterialTheme.shapes.large,
+                 colors=OutlinedTextFieldDefaults.colors(focusedContainerColor=MaterialTheme.colorScheme.surface,
+                     unfocusedContainerColor=MaterialTheme.colorScheme.surface,
+                     disabledContainerColor=MaterialTheme.colorScheme.surface,
+                     unfocusedBorderColor=MaterialTheme.colorScheme.outlineVariant),
                 keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Uri),
                 trailingIcon={TextButton(enabled=!busy,onClick={
                     val cb=context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     val value=cb.primaryClip?.getItemAt(0)?.text?.toString()
                     if(value!=null){raw=value.take(2048);authorized=false;runtimeDeclaration=null;videos=emptyList();selected=null;hls=null;dashPlan=null;playerOpen=false}
                 }){Text("Paste")}})
-            Row(verticalAlignment=Alignment.CenterVertically){
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
                 Checkbox(checked=authorized,onCheckedChange={authorized=it;if(!it){playerOpen=false;expanded=false}},enabled=!busy)
-                Text("I own this video or have permission to access, download and edit it directly without a required embedded player.",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
+                Text("I own this video or have permission to access, download and edit it directly without a required embedded player.",Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
             }
-            Button(enabled=!busy&&authorized&&UrlVideoPolicy.url(raw.trim())!=null,onClick={find()},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Find video")}
+            Button(enabled=!busy&&authorized&&UrlVideoPolicy.url(raw.trim())!=null,onClick={find()},modifier=Modifier.fillMaxWidth().heightIn(min=PremiumPresentationTokens.touchTarget),shape=MaterialTheme.shapes.medium){Text("Find video")}
             OutlinedButton(enabled=!busy,onClick={
                 val resolved=RuntimeMediaSniffer.resolveOmniboxUrl(raw,WebSearchEngine.BRAVE)
                 val page=with(okhttp3.HttpUrl.Companion){resolved.toHttpUrlOrNull()}?:return@OutlinedButton
                 focus.clearFocus();playerOpen=false;expanded=false;resetRange()
                 browserPage=page;message=""
-            },modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Open Web Search / Browser")}
+            },modifier=Modifier.fillMaxWidth().heightIn(min=PremiumPresentationTokens.touchTarget),shape=MaterialTheme.shapes.medium){Text("Open Web Search / Browser")}
             Text("Play a public webpage in the source browser. Check publisher media after the page loads to use explicitly declared native tools.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             if(runtimeDeclaration!=null)Text("Runtime publisher declaration available",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
-            Text("Direct MP4 / WebM · HLS / DASH VOD · publisher handoff",style=MaterialTheme.typography.labelSmall)
+            Text("Direct MP4 / WebM · HLS / DASH VOD · publisher handoff",style=MaterialTheme.typography.labelMedium)
             if(raw.isNotBlank()&&UrlVideoPolicy.url(raw.trim())==null)Text("Use public HTTPS without query tokens, credentials or restricted platform links.",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
             if(busy){
                 val p=hlsProgress
-                if(hlsExporting&&p!=null)LinearProgressIndicator(progress={p/100f},modifier=Modifier.fillMaxWidth()) else LinearProgressIndicator(Modifier.fillMaxWidth())
+                if(hlsExporting&&p!=null)LinearProgressIndicator(progress={p/100f},modifier=Modifier.fillMaxWidth(),color=MaterialTheme.colorScheme.primary,trackColor=MaterialTheme.colorScheme.surfaceVariant) else LinearProgressIndicator(Modifier.fillMaxWidth(),color=MaterialTheme.colorScheme.primary,trackColor=MaterialTheme.colorScheme.surfaceVariant)
                 if(hlsExporting)Text("HLS export read: "+mib(hlsBytes),style=MaterialTheme.typography.labelSmall)
                 TextButton(onClick={job?.cancel()}){Text("Cancel")}
             }
-            if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodySmall)
+            if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodyMedium)
         }
         val stream=hls
         if(stream!=null&&authorized)WorkspaceCard{
-            Text("HLS · NATIVE STREAM",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
+            Text("HLS · NATIVE STREAM",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
             Text("Validated video-on-demand playlist",style=MaterialTheme.typography.titleMedium)
-            Text(stream.url.host+" · "+(stream.durationMs/1000)+"s · "+stream.segments.size+" distinct segment URLs",style=MaterialTheme.typography.bodySmall)
+            Text(stream.url.host+" · "+(stream.durationMs/1000)+"s · "+stream.segments.size+" distinct segment URLs",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             if(playerOpen){
                 HlsVodPlayer(stream,Modifier.fillMaxWidth().height(250.dp))
-                OutlinedButton(onClick={playerOpen=false},modifier=Modifier.fillMaxWidth()){Text("Close player")}
-            }else Button(enabled=!busy,onClick={playerOpen=true},modifier=Modifier.fillMaxWidth()){Text("Play HLS stream")}
+                OutlinedButton(onClick={playerOpen=false},modifier=Modifier.fillMaxWidth().heightIn(min=PremiumPresentationTokens.touchTarget),shape=MaterialTheme.shapes.medium){Text("Close player")}
+            }else Button(enabled=!busy,onClick={playerOpen=true},modifier=Modifier.fillMaxWidth().heightIn(min=PremiumPresentationTokens.touchTarget),shape=MaterialTheme.shapes.medium){Text("Play HLS stream")}
             Text("Single rendition · unencrypted TS · all listed segments retained.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             val prepared=hlsCopy?.takeIf{it.plan==stream}
             if(prepared==null){
-                Button(enabled=!busy&&HlsRangePolicy.eligible(stream.durationMs,stream.segments.size),onClick={playerOpen=false;resetRange();rangeOpen=true;message=""},modifier=Modifier.fillMaxWidth()){Text("Trim without full download")}
-                OutlinedButton(enabled=!busy&&HlsExportPolicy.eligible(stream.durationMs),onClick={prepareHls()},modifier=Modifier.fillMaxWidth()){Text("Prepare full MP4 download")}
-                Text("Full VOD export up to 10 minutes · 512 MiB read / 256 MiB output limits. No partial clip fallback.",style=MaterialTheme.typography.bodySmall)
+                Button(enabled=!busy&&HlsRangePolicy.eligible(stream.durationMs,stream.segments.size),onClick={playerOpen=false;resetRange();rangeOpen=true;message=""},modifier=Modifier.fillMaxWidth().heightIn(min=PremiumPresentationTokens.touchTarget),shape=MaterialTheme.shapes.medium){Text("Trim without full download")}
+                OutlinedButton(enabled=!busy&&HlsExportPolicy.eligible(stream.durationMs),onClick={prepareHls()},modifier=Modifier.fillMaxWidth().heightIn(min=PremiumPresentationTokens.touchTarget),shape=MaterialTheme.shapes.medium){Text("Prepare full MP4 download")}
+                Text("Full VOD export up to 10 minutes · 512 MiB read / 256 MiB output limits. No partial clip fallback.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }else{
-                Text((if(prepared.range==null)"Verified converted MP4 · " else "Verified selected clip · ")+mib(prepared.localBytes)+" · "+prepared.probe.width+" × "+prepared.probe.height,style=MaterialTheme.typography.labelMedium)
-                Button(enabled=!busy,onClick={hlsSave.launch(if(prepared.range==null)"StockFinder_HLS.mp4" else "StockFinder_HLS_clip.mp4")},modifier=Modifier.fillMaxWidth()){Text("Download · save MP4")}
-                OutlinedButton(enabled=!busy,onClick={playerOpen=false;edit=true},modifier=Modifier.fillMaxWidth()){Text("Preview · Trim · Crop · Compress")}
-                OutlinedButton(enabled=!busy,onClick={creditsSave.launch("StockFinder_HLS_credits.txt")},modifier=Modifier.fillMaxWidth()){Text("Save source credits")}
+                Text((if(prepared.range==null)"Verified converted MP4 · " else "Verified selected clip · ")+mib(prepared.localBytes)+" · "+prepared.probe.width+" × "+prepared.probe.height,style=MaterialTheme.typography.titleSmall)
+                Button(enabled=!busy,onClick={hlsSave.launch(if(prepared.range==null)"StockFinder_HLS.mp4" else "StockFinder_HLS_clip.mp4")},modifier=Modifier.fillMaxWidth().heightIn(min=PremiumPresentationTokens.touchTarget),shape=MaterialTheme.shapes.medium){Text("Download · save MP4")}
+                OutlinedButton(enabled=!busy,onClick={playerOpen=false;edit=true},modifier=Modifier.fillMaxWidth().heightIn(min=PremiumPresentationTokens.touchTarget),shape=MaterialTheme.shapes.medium){Text("Preview · Trim · Crop · Compress")}
+                OutlinedButton(enabled=!busy,onClick={creditsSave.launch("StockFinder_HLS_credits.txt")},modifier=Modifier.fillMaxWidth().heightIn(min=PremiumPresentationTokens.touchTarget),shape=MaterialTheme.shapes.medium){Text("Save source credits")}
                 TextButton(enabled=!busy,onClick={playerOpen=false;run("Discarding copy…"){clearCopy();message="Temporary MP4 removed."}}){Text("Discard MP4")}
             }
         }
-        if(videos.size>1)WorkspaceCard(compact=true){
+        if(videos.size>1)PremiumSurface(modifier=Modifier.fillMaxWidth()){
             Text("Choose detected video",style=MaterialTheme.typography.titleMedium)
             videos.forEachIndexed{i,v->
-                OutlinedButton(enabled=!busy&&authorized,onClick={choose(v)},modifier=Modifier.fillMaxWidth()){
-                    Column(Modifier.fillMaxWidth()){
-                        Text("Video "+(i+1)+(if(v==active)" · selected" else ""))
-                        Text(v.media.encodedPath.takeLast(100)+" · "+mib(v.bytes),maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelSmall)
+                OutlinedButton(enabled=!busy&&authorized,onClick={choose(v)},modifier=Modifier.fillMaxWidth().heightIn(min=PremiumPresentationTokens.touchTarget),shape=MaterialTheme.shapes.medium){
+                    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                        Text("Video "+(i+1)+(if(v==active)" · selected" else ""),style=MaterialTheme.typography.titleSmall)
+                        Text(v.media.encodedPath.takeLast(100)+" · "+mib(v.bytes),maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -386,29 +393,29 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
             WorkspaceCard{
                 Text(if(copy?.range!=null)"Selected clip preview" else "Native video player",style=MaterialTheme.typography.titleMedium)
                 Text(active.media.host+" · "+active.extension.uppercase(Locale.ROOT)+" · "+mib(active.bytes),style=MaterialTheme.typography.labelMedium)
-                if(active.publisher)Text("Publisher-declared direct playback / download / edit",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
+                if(active.publisher)Text("Publisher-declared direct playback / download / edit",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
                 if(playerOpen){
                     UrlVideoPlayer(active,copy?.file,Modifier.fillMaxWidth().height(240.dp),localMime=copy?.localMime?:active.mime)
-                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                        OutlinedButton(enabled=!busy,onClick={expanded=true},modifier=Modifier.weight(1f)){Text("Expand player")}
-                        TextButton(onClick={playerOpen=false},modifier=Modifier.weight(1f)){Text("Close")}
+                    Row(horizontalArrangement=Arrangement.spacedBy(PremiumPresentationTokens.smallGap)){
+                        OutlinedButton(enabled=!busy,onClick={expanded=true},modifier=Modifier.weight(1f).heightIn(min=PremiumPresentationTokens.touchTarget),shape=MaterialTheme.shapes.medium){Text("Expand player")}
+                        TextButton(onClick={playerOpen=false},modifier=Modifier.weight(1f).heightIn(min=PremiumPresentationTokens.touchTarget)){Text("Close")}
                     }
-                }else Button(enabled=!busy,onClick={playerOpen=true},modifier=Modifier.fillMaxWidth()){Text("Play video")}
+                }else Button(enabled=!busy,onClick={playerOpen=true},modifier=Modifier.fillMaxWidth().heightIn(min=PremiumPresentationTokens.touchTarget),shape=MaterialTheme.shapes.medium){Text("Play video")}
                 Text("No app-inserted ads or webpage banners. Any ads in the media itself remain.",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            WorkspaceCard{
+            PremiumSurface(modifier=Modifier.fillMaxWidth()){
                 Text("Video tools",style=MaterialTheme.typography.titleMedium)
                 val saved=copy?.takeIf{it.video==active}
                 if(saved==null){
-                    Button(enabled=!busy&&active.rangeCapable,onClick={playerOpen=false;resetRange();rangeOpen=true;message=""},modifier=Modifier.fillMaxWidth()){Text("Trim without full download")}
+                    Button(enabled=!busy&&active.rangeCapable,onClick={playerOpen=false;resetRange();rangeOpen=true;message=""},modifier=Modifier.fillMaxWidth().heightIn(min=PremiumPresentationTokens.touchTarget),shape=MaterialTheme.shapes.medium){Text("Trim without full download")}
                     Text(if(active.rangeCapable)"Seek support verified by range probe. Only the selected clip is exported; temporary buffering is required." else "Remote trim unavailable: server did not confirm byte-range support.",style=MaterialTheme.typography.bodySmall)
-                    OutlinedButton(enabled=!busy,onClick={prepare()},modifier=Modifier.fillMaxWidth()){Text("Prepare download & editing copy")}
-                    Text("One explicit bounded local copy. No automatic download.",style=MaterialTheme.typography.bodySmall)
+                    OutlinedButton(enabled=!busy,onClick={prepare()},modifier=Modifier.fillMaxWidth().heightIn(min=PremiumPresentationTokens.touchTarget),shape=MaterialTheme.shapes.medium){Text("Prepare download & editing copy")}
+                    Text("One explicit bounded local copy. No automatic download.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }else{
-                    Text((if(saved.range==null)"Verified copy" else "Prepared range clip")+" · "+saved.probe.width+" × "+saved.probe.height+" · "+mib(saved.localBytes),style=MaterialTheme.typography.labelMedium)
-                    Button(enabled=!busy,onClick={if(saved.localExtension=="webm")webmSave.launch("StockFinder_original.webm")else mp4Save.launch(if(saved.range==null)"StockFinder_original.mp4" else "StockFinder_selected_clip.mp4")},modifier=Modifier.fillMaxWidth()){Text(if(saved.range==null)"Download · save original" else "Download · save selected clip")}
-                    OutlinedButton(enabled=!busy,onClick={playerOpen=false;edit=true},modifier=Modifier.fillMaxWidth()){Text("Trim · Crop · Compress · Convert")}
-                    OutlinedButton(enabled=!busy,onClick={creditsSave.launch("StockFinder_source_credits.txt")},modifier=Modifier.fillMaxWidth()){Text("Save source credits")}
+                    Text((if(saved.range==null)"Verified copy" else "Prepared range clip")+" · "+saved.probe.width+" × "+saved.probe.height+" · "+mib(saved.localBytes),style=MaterialTheme.typography.titleSmall)
+                    Button(enabled=!busy,onClick={if(saved.localExtension=="webm")webmSave.launch("StockFinder_original.webm")else mp4Save.launch(if(saved.range==null)"StockFinder_original.mp4" else "StockFinder_selected_clip.mp4")},modifier=Modifier.fillMaxWidth().heightIn(min=PremiumPresentationTokens.touchTarget),shape=MaterialTheme.shapes.medium){Text(if(saved.range==null)"Download · save original" else "Download · save selected clip")}
+                    OutlinedButton(enabled=!busy,onClick={playerOpen=false;edit=true},modifier=Modifier.fillMaxWidth().heightIn(min=PremiumPresentationTokens.touchTarget),shape=MaterialTheme.shapes.medium){Text("Trim · Crop · Compress · Convert")}
+                    OutlinedButton(enabled=!busy,onClick={creditsSave.launch("StockFinder_source_credits.txt")},modifier=Modifier.fillMaxWidth().heightIn(min=PremiumPresentationTokens.touchTarget),shape=MaterialTheme.shapes.medium){Text("Save source credits")}
                     TextButton(enabled=!busy,onClick={playerOpen=false;run("Discarding copy…"){clearCopy();message="Temporary copy removed."}}){Text("Discard editing copy")}
                 }
             }
