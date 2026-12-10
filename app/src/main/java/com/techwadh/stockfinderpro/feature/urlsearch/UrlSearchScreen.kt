@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.techwadh.stockfinderpro.core.designsystem.WorkspaceCard
@@ -261,42 +262,42 @@ internal fun UrlSearchScreen(modifier:Modifier=Modifier,initialLink:String?=null
     val rangePlan=hls
     if(rangeOpen&&rangePlan!=null&&authorized){
         StudioPanel("HLS remote trim","Close",{resetRange()},!busy){
-            Text("Seek and mark one contiguous 1–300 second interval. Full stream fallback is disabled.",style=MaterialTheme.typography.bodySmall)
+            Text("Seek and mark one contiguous 1–300 second interval. Full stream fallback is disabled.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             if(!busy)HlsVodPlayer(rangePlan,Modifier.weight(1f).fillMaxWidth(),onMarkIn={a,d->rangeStart=a.coerceAtMost(rangePlan.durationMs);rangeDuration=d},onMarkOut={b,d->rangeEnd=b.coerceAtMost(rangePlan.durationMs);rangeDuration=d})
             else Spacer(Modifier.weight(1f))
             val a=rangeStart;val b=rangeEnd
             fun stamp(n:Long?)=n?.let{com.techwadh.stockfinderpro.feature.library.LocalEditPolicy.seconds(it)+"s"}?:"Not set"
-            Text("IN "+stamp(a)+"  ·  OUT "+stamp(b),style=MaterialTheme.typography.titleMedium)
-            if(a!=null&&b!=null&&b>a)Text("Selected: "+stamp(b-a),style=MaterialTheme.typography.bodySmall)
-            Text("128 MiB export read limit. Export stops if every distinct segment URL would be requested; some clips may fail.",style=MaterialTheme.typography.labelSmall)
+            Text("IN "+stamp(a)+"  ·  OUT "+stamp(b),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,color=MaterialTheme.colorScheme.onSurface)
+            if(a!=null&&b!=null&&b>a)Text("Selected: "+stamp(b-a),style=MaterialTheme.typography.bodySmall,fontWeight=FontWeight.Medium,color=MaterialTheme.colorScheme.primary)
+            Text("128 MiB export read limit. Export stops if every distinct segment URL would be requested; some clips may fail.",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurface)
             if(busy){
                 val progress=hlsProgress
-                if(progress==null)LinearProgressIndicator(Modifier.fillMaxWidth()) else LinearProgressIndicator(progress={progress/100f},modifier=Modifier.fillMaxWidth())
-                Text("Export read: "+mib(hlsBytes),style=MaterialTheme.typography.labelSmall)
-                OutlinedButton(onClick={job?.cancel()},modifier=Modifier.fillMaxWidth()){Text("Cancel export")}
+                if(progress==null)LinearProgressIndicator(Modifier.fillMaxWidth(),color=MaterialTheme.colorScheme.primary,trackColor=MaterialTheme.colorScheme.surfaceVariant) else LinearProgressIndicator(progress={progress/100f},modifier=Modifier.fillMaxWidth(),color=MaterialTheme.colorScheme.primary,trackColor=MaterialTheme.colorScheme.surfaceVariant)
+                Text("Export read: "+mib(hlsBytes),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick={job?.cancel()},modifier=Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.medium){Text("Cancel export")}
             }else Button(enabled=HlsRangePolicy.valid(a,b,rangePlan.durationMs,rangePlan.segments.size)&&HlsRangePolicy.timelineMatches(rangePlan.durationMs,rangeDuration),
-                onClick={prepareHls(HlsClipRange(requireNotNull(a),requireNotNull(b)))},modifier=Modifier.fillMaxWidth()){Text("Prepare selected MP4")}
-            if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodySmall,maxLines=3,overflow=TextOverflow.Ellipsis)
+                onClick={prepareHls(HlsClipRange(requireNotNull(a),requireNotNull(b)))},modifier=Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.medium){Text("Prepare selected MP4")}
+            if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurface,maxLines=3,overflow=TextOverflow.Ellipsis)
         }
         return
     }
     if(rangeOpen&&active!=null&&authorized){
         StudioPanel("Remote trim","Close",{resetRange()},!busy){
-            Text("Stream and mark a 1–300 second range. No full-file download fallback.",style=MaterialTheme.typography.bodySmall)
+            Text("Stream and mark a 1–300 second range. No full-file download fallback.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             if(!busy)UrlVideoPlayer(active,null,Modifier.weight(1f).fillMaxWidth(),onMarkIn={a,d->rangeStart=a;rangeDuration=d},onMarkOut={b,d->rangeEnd=b;rangeDuration=d})
             else Spacer(Modifier.weight(1f))
             val a=rangeStart;val b=rangeEnd
             fun stamp(n:Long?)=n?.let{com.techwadh.stockfinderpro.feature.library.LocalEditPolicy.seconds(it)+"s"}?:"Not set"
-            Text("IN "+stamp(a)+"  ·  OUT "+stamp(b),style=MaterialTheme.typography.titleMedium)
-            if(a!=null&&b!=null&&b>a)Text("Selected: "+stamp(b-a),style=MaterialTheme.typography.bodySmall)
-            Text("Export read limit: "+mib(UrlRemoteRangePolicy.budget(active.bytes))+" · source may require more data and fail.",style=MaterialTheme.typography.labelSmall)
+            Text("IN "+stamp(a)+"  ·  OUT "+stamp(b),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,color=MaterialTheme.colorScheme.onSurface)
+            if(a!=null&&b!=null&&b>a)Text("Selected: "+stamp(b-a),style=MaterialTheme.typography.bodySmall,fontWeight=FontWeight.Medium,color=MaterialTheme.colorScheme.primary)
+            Text("Export read limit: "+mib(UrlRemoteRangePolicy.budget(active.bytes))+" · source may require more data and fail.",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurface)
             if(busy){
                 val progress=rangeProgress
-                if(progress==null)LinearProgressIndicator(Modifier.fillMaxWidth()) else LinearProgressIndicator(progress={progress/100f},modifier=Modifier.fillMaxWidth())
-                Text("Export read: "+mib(rangeBytes),style=MaterialTheme.typography.labelSmall)
-                OutlinedButton(onClick={job?.cancel()},modifier=Modifier.fillMaxWidth()){Text("Cancel export")}
-            }else Button(enabled=UrlRemoteRangePolicy.valid(a,b,rangeDuration),onClick={prepareRange()},modifier=Modifier.fillMaxWidth()){Text("Prepare selected MP4")}
-            if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodySmall,maxLines=3,overflow=TextOverflow.Ellipsis)
+                if(progress==null)LinearProgressIndicator(Modifier.fillMaxWidth(),color=MaterialTheme.colorScheme.primary,trackColor=MaterialTheme.colorScheme.surfaceVariant) else LinearProgressIndicator(progress={progress/100f},modifier=Modifier.fillMaxWidth(),color=MaterialTheme.colorScheme.primary,trackColor=MaterialTheme.colorScheme.surfaceVariant)
+                Text("Export read: "+mib(rangeBytes),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick={job?.cancel()},modifier=Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.medium){Text("Cancel export")}
+            }else Button(enabled=UrlRemoteRangePolicy.valid(a,b,rangeDuration),onClick={prepareRange()},modifier=Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.medium){Text("Prepare selected MP4")}
+            if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurface,maxLines=3,overflow=TextOverflow.Ellipsis)
         }
         return
     }
