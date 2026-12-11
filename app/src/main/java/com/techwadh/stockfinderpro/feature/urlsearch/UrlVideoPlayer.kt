@@ -62,17 +62,20 @@ internal fun UrlVideoPlayer(video:UrlVideo,local:File?,modifier:Modifier=Modifie
         Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black),contentAlignment=Alignment.Center){
             AndroidView(factory={ctx->PlayerView(ctx).apply{useController=true;this.player=player}},
                 modifier=Modifier.fillMaxSize(),update={it.player=player})
-            if(loading)CircularProgressIndicator(Modifier.size(28.dp))
+            if(loading)CircularProgressIndicator(Modifier.size(28.dp),color=Color.White,trackColor=Color.White.copy(alpha=0.16f))
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
             listOf(.5f,1f,1.5f,2f).forEach{rate->
-                FilterChip(selected=speed==rate,onClick={speed=rate;player.setPlaybackSpeed(rate)},label={Text(rate.toString()+"×")})
+                FilterChip(selected=speed==rate,onClick={speed=rate;player.setPlaybackSpeed(rate)},label={Text(rate.toString()+"×")},
+                     shape=MaterialTheme.shapes.medium,
+                     colors=FilterChipDefaults.filterChipColors(selectedContainerColor=MaterialTheme.colorScheme.primaryContainer,
+                         selectedLabelColor=MaterialTheme.colorScheme.onPrimaryContainer))
             }
         }
         if(onMarkIn!=null&&onMarkOut!=null){
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                OutlinedButton(enabled=ready,onClick={player.pause();onMarkIn(player.currentPosition,player.duration)},modifier=Modifier.weight(1f)){Text("Set IN")}
-                OutlinedButton(enabled=ready,onClick={player.pause();onMarkOut(player.currentPosition,player.duration)},modifier=Modifier.weight(1f)){Text("Set OUT")}
+                OutlinedButton(enabled=ready,onClick={player.pause();onMarkIn(player.currentPosition,player.duration)},modifier=Modifier.weight(1f),shape=MaterialTheme.shapes.medium){Text("Set IN")}
+                OutlinedButton(enabled=ready,onClick={player.pause();onMarkOut(player.currentPosition,player.duration)},modifier=Modifier.weight(1f),shape=MaterialTheme.shapes.medium){Text("Set OUT")}
             }
         }
         if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
