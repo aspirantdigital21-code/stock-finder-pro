@@ -488,12 +488,19 @@ internal fun SourceBrowserPanel(
                 label = { Text("Search (${searchEngine.label}) or URL") },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = { navigateTo(addressInput) }),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                shape = MaterialTheme.shapes.large,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                )
             )
             Button(
                 enabled = !dead,
                 onClick = { navigateTo(addressInput) },
-                modifier = Modifier.heightIn(min = 48.dp)
+                modifier = Modifier.heightIn(min = 48.dp),
+                shape = MaterialTheme.shapes.medium
             ) { Text("Go") }
         }
 
@@ -504,23 +511,23 @@ internal fun SourceBrowserPanel(
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            OutlinedButton(enabled = !dead && canBack, onClick = { view.goBack() }) { Text("Back") }
-            OutlinedButton(enabled = !dead, onClick = { view.reload() }) { Text("Reload") }
-            OutlinedButton(enabled = !dead, onClick = { showHomeSheet = true }) { Text("Home") }
-            Button(onClick = { showDetectedSheet = true }) {
+            OutlinedButton(enabled = !dead && canBack, onClick = { view.goBack() }, shape = MaterialTheme.shapes.medium) { Text("Back") }
+            OutlinedButton(enabled = !dead, onClick = { view.reload() }, shape = MaterialTheme.shapes.medium) { Text("Reload") }
+            OutlinedButton(enabled = !dead, onClick = { showHomeSheet = true }, shape = MaterialTheme.shapes.medium) { Text("Home") }
+            Button(onClick = { showDetectedSheet = true }, shape = MaterialTheme.shapes.medium) {
                 Text("Videos (${detectedList.size})")
             }
-            OutlinedButton(onClick = { showDownloadsSheet = true }) {
+            OutlinedButton(onClick = { showDownloadsSheet = true }, shape = MaterialTheme.shapes.medium) {
                 val activeCount = downloadTasks.count { it.state == DownloadTaskState.RUNNING || it.state == DownloadTaskState.QUEUED }
                 val label = if (activeCount > 0) "Downloads ($activeCount active)" else "Downloads (${downloadTasks.size})"
                 Text(label)
             }
-            OutlinedButton(onClick = { showSettingsSheet = true }) {
+            OutlinedButton(onClick = { showSettingsSheet = true }, shape = MaterialTheme.shapes.medium) {
                 Text(if (adShield) "Shield ON ($blockedCount)" else "Settings")
             }
         }
 
-        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.surfaceVariant)
 
         if (!dead) {
             AndroidView(
@@ -534,7 +541,7 @@ internal fun SourceBrowserPanel(
         }
 
         if (status.isNotBlank()) {
-            Text(status, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 
