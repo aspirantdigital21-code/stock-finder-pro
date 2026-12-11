@@ -548,6 +548,10 @@ internal fun SourceBrowserPanel(
     // 1. Detected Videos Sheet
     if (showDetectedSheet) {
         AlertDialog(
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurface,
             onDismissRequest = { showDetectedSheet = false },
             title = { Text("Detected videos (${detectedList.size})") },
             text = {
@@ -561,17 +565,18 @@ internal fun SourceBrowserPanel(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(detectedList, key = { it.url }) { item ->
-                            Card(Modifier.fillMaxWidth()) {
+                            Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                                 Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("${item.kind.label} · ${item.displayHost}", style = MaterialTheme.typography.labelLarge)
-                                    Text(item.displayName, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text("${item.kind.label} · ${item.displayHost}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                    Text(item.displayName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Button(
                                             onClick = {
                                                 showDetectedSheet = false
                                                 activePlayerMedia = item
                                             },
-                                            modifier = Modifier.weight(1f)
+                                            modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.medium
                                         ) { Text("Play Ad-Free") }
                                         OutlinedButton(
                                             onClick = {
@@ -579,7 +584,7 @@ internal fun SourceBrowserPanel(
                                                 enqueueDownload(item)
                                                 showDownloadsSheet = true
                                             },
-                                            modifier = Modifier.weight(1f)
+                                            modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.medium
                                         ) { Text("Download MP4") }
                                     }
                                     if (item.kind == SniffedMediaKind.HLS) {
@@ -594,7 +599,7 @@ internal fun SourceBrowserPanel(
                                                     }.getOrDefault(emptyList())
                                                     variantsLoading = false
                                                 }
-                                            }
+                                            }, shape = MaterialTheme.shapes.medium
                                         ) { Text("Select HLS Quality (1080p/720p/480p)") }
                                     }
                                 }
@@ -603,7 +608,7 @@ internal fun SourceBrowserPanel(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showDetectedSheet = false }) { Text("Close") } }
+            confirmButton = { TextButton(onClick = { showDetectedSheet = false }, shape = MaterialTheme.shapes.medium) { Text("Close") } }
         )
     }
 
@@ -611,12 +616,16 @@ internal fun SourceBrowserPanel(
     val hlsParent = variantParent
     if (hlsParent != null) {
         AlertDialog(
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurface,
             onDismissRequest = { variantParent = null },
             title = { Text("HLS Stream Qualities") },
             text = {
                 if (variantsLoading) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        CircularProgressIndicator(Modifier.size(20.dp))
+                        CircularProgressIndicator(Modifier.size(20.dp), color = MaterialTheme.colorScheme.primary)
                         Text("Loading qualities...")
                     }
                 } else if (variantOptions.isEmpty()) {
@@ -625,37 +634,42 @@ internal fun SourceBrowserPanel(
                     LazyColumn(Modifier.heightIn(max = 260.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(variantOptions, key = { it.url }) { v ->
                             val variantMedia = hlsParent.copy(url = v.url, qualityLabel = v.label)
-                            Card(Modifier.fillMaxWidth()) {
+                            Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                                 Row(
                                     Modifier.padding(8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Text(v.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                                    Text(v.label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                                     TextButton(onClick = {
                                         variantParent = null
                                         showDetectedSheet = false
                                         activePlayerMedia = variantMedia
-                                    }) { Text("Play") }
+                                    }, shape = MaterialTheme.shapes.medium) { Text("Play") }
                                     OutlinedButton(onClick = {
                                         variantParent = null
                                         showDetectedSheet = false
                                         enqueueDownload(variantMedia)
                                         showDownloadsSheet = true
-                                    }) { Text("DL") }
+                                    }, shape = MaterialTheme.shapes.medium) { Text("DL") }
                                 }
                             }
                         }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { variantParent = null }) { Text("Close") } }
+            confirmButton = { TextButton(onClick = { variantParent = null }, shape = MaterialTheme.shapes.medium) { Text("Close") } }
         )
     }
 
     // 3. Downloads Queue & Editor/Save Dialog
     if (showDownloadsSheet) {
         AlertDialog(
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurface,
             onDismissRequest = { showDownloadsSheet = false },
             title = { Text("Downloads (${downloadTasks.size})") },
             text = {
@@ -669,12 +683,13 @@ internal fun SourceBrowserPanel(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(downloadTasks.reversed(), key = { it.id }) { task ->
-                            Card(Modifier.fillMaxWidth()) {
+                            Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                                 Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(task.title, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    Text(task.statusText, style = MaterialTheme.typography.bodySmall)
+                                    Text(task.title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(task.statusText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     if (task.state == DownloadTaskState.RUNNING) {
-                                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                                        LinearProgressIndicator(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.surfaceVariant)
                                     }
                                     val ready = task.result
                                     if (task.state == DownloadTaskState.COMPLETED && ready != null) {
@@ -684,21 +699,21 @@ internal fun SourceBrowserPanel(
                                                     pendingSaveMedia = ready
                                                     saveSafLauncher.launch("video_${System.currentTimeMillis()}.mp4")
                                                 },
-                                                modifier = Modifier.weight(1f)
+                                                modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.medium
                                             ) { Text("Save") }
                                             OutlinedButton(
                                                 onClick = {
                                                     showDownloadsSheet = false
                                                     editingMedia = ready
                                                 },
-                                                modifier = Modifier.weight(1f)
+                                                modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.medium
                                             ) { Text("Edit") }
                                             OutlinedButton(
                                                 onClick = {
                                                     showDownloadsSheet = false
                                                     audioMedia = ready
                                                 },
-                                                modifier = Modifier.weight(1f)
+                                                modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.medium
                                             ) { Text("Audio") }
                                         }
                                     }
@@ -708,32 +723,41 @@ internal fun SourceBrowserPanel(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showDownloadsSheet = false }) { Text("Close") } }
+            confirmButton = { TextButton(onClick = { showDownloadsSheet = false }, shape = MaterialTheme.shapes.medium) { Text("Close") } }
         )
     }
 
     // 4. Browser Settings Dialog (Search Engine, Ad Shield, Custom Host Block, Desktop Mode, Clear Session)
     if (showSettingsSheet) {
         AlertDialog(
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurface,
             onDismissRequest = { showSettingsSheet = false },
             title = { Text("Browser & Player Settings") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Default Search Engine", style = MaterialTheme.typography.labelLarge)
+                    Text("Default Search Engine", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         WebSearchEngine.entries.forEach { eng ->
                             FilterChip(
                                 selected = searchEngine == eng,
                                 onClick = { searchEngine = eng },
-                                label = { Text(eng.label) }
+                                label = { Text(eng.label) },
+                                shape = MaterialTheme.shapes.medium,
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
                             )
                         }
                     }
 
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Ad & tracker shield", style = MaterialTheme.typography.labelLarge)
-                            Text("$blockedCount blocked · ${RuntimeAdBlocker.customHostCount()} custom hosts", style = MaterialTheme.typography.labelSmall)
+                            Text("Ad & tracker shield", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+                            Text("$blockedCount blocked · ${RuntimeAdBlocker.customHostCount()} custom hosts", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(
                             checked = adShield,
@@ -747,8 +771,8 @@ internal fun SourceBrowserPanel(
 
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Desktop Mode", style = MaterialTheme.typography.labelLarge)
-                            Text("Request desktop video players", style = MaterialTheme.typography.labelSmall)
+                            Text("Desktop Mode", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Request desktop video players", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(
                             checked = desktopMode,
@@ -768,7 +792,13 @@ internal fun SourceBrowserPanel(
                             onValueChange = { customBlockInput = it },
                             singleLine = true,
                             label = { Text("Block ad host (e.g. ads.site.com)") },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f),
+                            shape = MaterialTheme.shapes.large,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                            )
                         )
                         Button(onClick = {
                             if (customBlockInput.isNotBlank()) {
@@ -776,7 +806,7 @@ internal fun SourceBrowserPanel(
                                 customBlockInput = ""
                                 status = "Custom ad host blocked."
                             }
-                        }) { Text("Add") }
+                        }, shape = MaterialTheme.shapes.medium) { Text("Add") }
                     }
 
                     OutlinedButton(
@@ -793,17 +823,21 @@ internal fun SourceBrowserPanel(
                             status = "Browser cache, cookies & session cleared."
                             showSettingsSheet = false
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium
                     ) { Text("Clear Cache & Session") }
                 }
             },
-            confirmButton = { TextButton(onClick = { showSettingsSheet = false }) { Text("Done") } }
+            confirmButton = { TextButton(onClick = { showSettingsSheet = false }, shape = MaterialTheme.shapes.medium) { Text("Done") } }
         )
     }
 
     // 5. Home Shortcuts Dialog
     if (showHomeSheet) {
         AlertDialog(
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurface,
             onDismissRequest = { showHomeSheet = false },
             title = { Text("Quick Launch") },
             text = {
@@ -815,12 +849,12 @@ internal fun SourceBrowserPanel(
                                 searchEngine = eng
                                 navigateTo(eng.homeUrl)
                             },
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium
                         ) { Text("Open ${eng.label} Search") }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showHomeSheet = false }) { Text("Close") } }
+            confirmButton = { TextButton(onClick = { showHomeSheet = false }, shape = MaterialTheme.shapes.medium) { Text("Close") } }
         )
     }
 }
