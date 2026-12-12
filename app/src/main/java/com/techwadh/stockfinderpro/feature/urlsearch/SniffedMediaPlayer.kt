@@ -419,12 +419,12 @@ internal fun SniffedMediaPlayerPanel(
                 modifier = Modifier.fillMaxSize()
             )
             if (loading) {
-                CircularProgressIndicator(Modifier.align(Alignment.Center))
+                CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White, trackColor = Color.White.copy(alpha = 0.16f))
             }
             if (gestureBanner.isNotBlank()) {
                 Surface(
                     color = Color.Black.copy(alpha = 0.7f),
-                    shape = MaterialTheme.shapes.small,
+                    shape = MaterialTheme.shapes.medium,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = 14.dp)
@@ -438,6 +438,7 @@ internal fun SniffedMediaPlayerPanel(
                 }
             }
             OutlinedButton(
+                shape = MaterialTheme.shapes.medium,
                 onClick = { fullscreen = !fullscreen },
                 colors = ButtonDefaults.outlinedButtonColors(
                     containerColor = Color.Black.copy(alpha = 0.55f),
@@ -492,42 +493,53 @@ internal fun SniffedMediaPlayerPanel(
                         speed = s
                         player.setPlaybackSpeed(s)
                     },
-                    label = { Text("${s}x") }
+                    label = { Text("${s}x") },
+                    shape = MaterialTheme.shapes.medium,
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
                 )
             }
             if (subtitles.isNotEmpty()) {
                 FilterChip(
                     selected = subEnabled,
                     onClick = { subEnabled = !subEnabled },
-                    label = { Text("CC (${subtitles.size})") }
+                    label = { Text("CC (${subtitles.size})") },
+                    shape = MaterialTheme.shapes.medium,
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
                 )
             }
         }
 
         // Live Stream Trim controls (Set IN / Set OUT / Download Clip)
         if (onQueueClipDownload != null) {
-            Card(Modifier.fillMaxWidth()) {
+            Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                 Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     val inStr = markInMs?.let { formatMs(it) } ?: "--:--"
                     val outStr = markOutMs?.let { formatMs(it) } ?: "--:--"
                     val validClip = markInMs != null && markOutMs != null && markOutMs!! > markInMs!!
                     val lenStr = if (validClip) " · ${(markOutMs!! - markInMs!!) / 1000}s clip" else ""
-                    Text("Live Stream Trim: IN $inStr · OUT $outStr$lenStr", style = MaterialTheme.typography.labelMedium)
+                    Text("Live Stream Trim: IN $inStr · OUT $outStr$lenStr", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(
                             onClick = { markInMs = player.currentPosition.coerceAtLeast(0L) },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.medium
                         ) { Text("Set IN") }
                         OutlinedButton(
                             onClick = { markOutMs = player.currentPosition.coerceAtLeast(0L) },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.medium
                         ) { Text("Set OUT") }
                         Button(
                             enabled = validClip,
                             onClick = {
                                 onQueueClipDownload(media, markInMs!!, markOutMs!!)
                             },
-                            modifier = Modifier.weight(1.3f)
+                            modifier = Modifier.weight(1.3f), shape = MaterialTheme.shapes.medium
                         ) { Text("Clip MP4") }
                     }
                 }
