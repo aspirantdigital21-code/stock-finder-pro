@@ -54,12 +54,12 @@ internal fun HlsVodPlayer(plan:HlsVodPlan,modifier:Modifier=Modifier,
     Column(modifier,verticalArrangement=Arrangement.spacedBy(4.dp)){
         Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black),contentAlignment=Alignment.Center){
             AndroidView(factory={ctx->PlayerView(ctx).apply{useController=true;this.player=player}},modifier=Modifier.fillMaxSize(),update={it.player=player})
-            if(loading)CircularProgressIndicator(Modifier.size(28.dp))
+            if(loading)CircularProgressIndicator(Modifier.size(28.dp),color=Color.White,trackColor=Color.White.copy(alpha=0.16f))
         }
         if(onMarkIn!=null&&onMarkOut!=null){
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                OutlinedButton(enabled=ready,onClick={player.pause();onMarkIn(player.currentPosition,player.duration)},modifier=Modifier.weight(1f)){Text("Set IN")}
-                OutlinedButton(enabled=ready,onClick={player.pause();onMarkOut(player.currentPosition,player.duration)},modifier=Modifier.weight(1f)){Text("Set OUT")}
+                OutlinedButton(enabled=ready,onClick={player.pause();onMarkIn(player.currentPosition,player.duration)},modifier=Modifier.weight(1f),shape=MaterialTheme.shapes.medium){Text("Set IN")}
+                OutlinedButton(enabled=ready,onClick={player.pause();onMarkOut(player.currentPosition,player.duration)},modifier=Modifier.weight(1f),shape=MaterialTheme.shapes.medium){Text("Set OUT")}
             }
         }
         if(message.isNotBlank())Text(message,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
