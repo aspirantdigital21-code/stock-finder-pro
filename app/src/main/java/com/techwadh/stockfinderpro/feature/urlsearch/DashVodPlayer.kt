@@ -51,7 +51,7 @@ internal fun DashVodPlayer(plan:DashVodPlan,modifier:Modifier=Modifier){
     Column(modifier,verticalArrangement=Arrangement.spacedBy(4.dp)){
         Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black),contentAlignment=Alignment.Center){
             AndroidView(factory={ctx->PlayerView(ctx).apply{useController=true;this.player=player}},modifier=Modifier.fillMaxSize(),update={it.player=player})
-            if(loading)CircularProgressIndicator(Modifier.size(28.dp))
+            if(loading)CircularProgressIndicator(Modifier.size(28.dp),color=Color.White,trackColor=Color.White.copy(alpha=0.16f))
         }
         if(message.isNotBlank())Text(message,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
     }
