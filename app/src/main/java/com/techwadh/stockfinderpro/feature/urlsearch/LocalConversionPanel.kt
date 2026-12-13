@@ -89,49 +89,49 @@ internal fun LocalConversionPanel(onClose:()->Unit){
         return
     }
     StudioPanel("Format converter","Back",onClose,!busy){
-        Text("LOCAL MEDIA · MP4",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
-        Text("WebM / MKV / TS → MP4",style=MaterialTheme.typography.titleLarge)
+        Text("LOCAL MEDIA · MP4",style=MaterialTheme.typography.labelSmall,fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold,color=MaterialTheme.colorScheme.primary)
+        Text("WebM / MKV / TS → MP4",style=MaterialTheme.typography.titleLarge,fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold)
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
             val input=source
             if(input==null){
-                Text("Select a video file using the system picker. The source is copied into a temporary private workspace; the original is unchanged.",style=MaterialTheme.typography.bodyMedium)
-                Button(enabled=!busy,onClick={pick.launch(arrayOf("*/*"))},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Choose local video")}
+                Text("Select a video file using the system picker. The source is copied into a temporary private workspace; the original is unchanged.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurface)
+                Button(enabled=!busy,onClick={pick.launch(arrayOf("*/*"))},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=MaterialTheme.shapes.medium){Text("Choose local video")}
             }else{
-                Text(input.container.label+" · "+mib(input.bytes),style=MaterialTheme.typography.titleMedium)
-                Text(input.probe.width.toString()+" × "+input.probe.height+" · "+LocalEditPolicy.seconds(input.probe.durationMs)+"s")
-                Text(input.videoMime+" · "+(input.audioMime?:"No audio"),style=MaterialTheme.typography.labelMedium)
+                Text(input.container.label+" · "+mib(input.bytes),style=MaterialTheme.typography.titleMedium,fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold)
+                Text(input.probe.width.toString()+" × "+input.probe.height+" · "+LocalEditPolicy.seconds(input.probe.durationMs)+"s",color=MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(input.videoMime+" · "+(input.audioMime?:"No audio"),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 val media=result
                 if(media==null){
                     Row(verticalAlignment=Alignment.CenterVertically){
                         Checkbox(approved,{approved=it},enabled=!busy)
-                        Text("I have permission to convert and save this video.",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
+                        Text("I have permission to convert and save this video.",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurface)
                     }
                     Button(enabled=approved&&!busy,onClick={
                         run("Converting to H.264 MP4…"){
                             result=LocalConversionEngine.convert(context,input,folder){progress=it}
                             message="Converted MP4 verified. Save or edit."
                         }
-                    },modifier=Modifier.fillMaxWidth()){Text("Convert to MP4")}
+                    },modifier=Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.medium){Text("Convert to MP4")}
                 }else{
-                    Text("Verified MP4 · "+mib(media.localBytes),style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.primary)
-                    Text("H.264 · "+(if(media.probe.audio)"AAC audio" else "Silent video"),style=MaterialTheme.typography.bodySmall)
-                    Button(enabled=!busy,onClick={save.launch("StockFinder_converted.mp4")},modifier=Modifier.fillMaxWidth()){Text("Save MP4")}
-                    OutlinedButton(enabled=!busy,onClick={editing=true},modifier=Modifier.fillMaxWidth()){Text("Preview · Trim · Speed · Filters · Audio")}
-                    OutlinedButton(enabled=!busy,onClick={credits.launch("StockFinder_conversion_credits.txt")},modifier=Modifier.fillMaxWidth()){Text("Save source credits")}
+                    Text("Verified MP4 · "+mib(media.localBytes),style=MaterialTheme.typography.titleMedium,fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold,color=MaterialTheme.colorScheme.primary)
+                    Text("H.264 · "+(if(media.probe.audio)"AAC audio" else "Silent video"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button(enabled=!busy,onClick={save.launch("StockFinder_converted.mp4")},modifier=Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.medium){Text("Save MP4")}
+                    OutlinedButton(enabled=!busy,onClick={editing=true},modifier=Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.medium){Text("Preview · Trim · Speed · Filters · Audio")}
+                    OutlinedButton(enabled=!busy,onClick={credits.launch("StockFinder_conversion_credits.txt")},modifier=Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.medium){Text("Save source credits")}
                 }
                 TextButton(enabled=!busy,onClick={run("Clearing temporary files…"){
                     withContext(Dispatchers.IO){check(folder.deleteRecursively())}
                     source=null;result=null;approved=false;readBytes=0;message=""
-                }}){Text("Choose another file")}
+                }},shape=MaterialTheme.shapes.medium){Text("Choose another file")}
             }
             Text("1–600s · 256 MiB input and output · one video, optional single audio track. Device codec support is required. Subtitles, extra audio tracks and attachments are not preserved.",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodySmall)
+            if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurface)
         }
         if(busy){
             val p=progress
-            if(p==null)LinearProgressIndicator(Modifier.fillMaxWidth())else LinearProgressIndicator(progress={p/100f},modifier=Modifier.fillMaxWidth())
-            if(source==null)Text("Read "+mib(readBytes),style=MaterialTheme.typography.labelSmall)
-            OutlinedButton(onClick={job?.cancel()},modifier=Modifier.fillMaxWidth()){Text("Cancel")}
+            if(p==null)LinearProgressIndicator(Modifier.fillMaxWidth(),color=MaterialTheme.colorScheme.primary,trackColor=MaterialTheme.colorScheme.surfaceVariant)else LinearProgressIndicator(progress={p/100f},modifier=Modifier.fillMaxWidth(),color=MaterialTheme.colorScheme.primary,trackColor=MaterialTheme.colorScheme.surfaceVariant)
+            if(source==null)Text("Read "+mib(readBytes),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedButton(onClick={job?.cancel()},modifier=Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.medium){Text("Cancel")}
         }
     }
 }
