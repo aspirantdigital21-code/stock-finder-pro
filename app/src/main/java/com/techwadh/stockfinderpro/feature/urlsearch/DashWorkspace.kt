@@ -77,14 +77,14 @@ internal fun DashWorkspace(plan:DashVodPlan,onClose:()->Unit){
         return
     }
     StudioPanel("DASH workspace","Back",onClose,!busy){
-        Text("VALIDATED STATIC VOD",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
-        Text(plan.url.host+" · "+LocalEditPolicy.seconds(plan.durationMs)+"s",style=MaterialTheme.typography.titleMedium)
-        Text(plan.resources.size.toString()+" resources · "+(if(plan.audio)"Video + audio" else "Video only"),style=MaterialTheme.typography.bodySmall)
+        Text("VALIDATED STATIC VOD",style=MaterialTheme.typography.labelSmall,fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold,color=MaterialTheme.colorScheme.primary)
+        Text(plan.url.host+" · "+LocalEditPolicy.seconds(plan.durationMs)+"s",style=MaterialTheme.typography.titleMedium,fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold,color=MaterialTheme.colorScheme.onSurface)
+        Text(plan.resources.size.toString()+" resources · "+(if(plan.audio)"Video + audio" else "Video only"),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
             if(playing){
                 DashVodPlayer(plan,Modifier.fillMaxWidth().height(240.dp))
-                OutlinedButton(onClick={playing=false},modifier=Modifier.fillMaxWidth()){Text("Close player")}
-            }else Button(enabled=!busy,onClick={playing=true},modifier=Modifier.fillMaxWidth()){Text("Play DASH stream")}
+                OutlinedButton(onClick={playing=false},modifier=Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.medium){Text("Close player")}
+            }else Button(enabled=!busy,onClick={playing=true},modifier=Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.medium){Text("Play DASH stream")}
             val media=prepared
             if(media==null){
                 OutlinedButton(enabled=!busy&&HlsExportPolicy.eligible(plan.durationMs),onClick={
@@ -98,26 +98,26 @@ internal fun DashWorkspace(plan:DashVodPlan,onClose:()->Unit){
                             if(prepared==null)withContext(NonCancellable+Dispatchers.IO){folder.deleteRecursively()}
                         }
                     }
-                },modifier=Modifier.fillMaxWidth()){Text("Prepare full MP4 download")}
-                Text("Full export: 1–600 seconds · 512 MiB read / 256 MiB output. Playback only for longer sources.",style=MaterialTheme.typography.bodySmall)
+                },modifier=Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.medium){Text("Prepare full MP4 download")}
+                Text("Full export: 1–600 seconds · 512 MiB read / 256 MiB output. Playback only for longer sources.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurface)
             }else{
-                Text("Verified MP4 · "+mib(media.localBytes)+" · "+media.probe.width+" × "+media.probe.height,style=MaterialTheme.typography.titleSmall)
-                Button(enabled=!busy,onClick={playing=false;save.launch("StockFinder_DASH.mp4")},modifier=Modifier.fillMaxWidth()){Text("Download · save MP4")}
-                OutlinedButton(enabled=!busy,onClick={playing=false;editing=true},modifier=Modifier.fillMaxWidth()){Text("Preview · Trim · Speed · Edit")}
-                OutlinedButton(enabled=!busy,onClick={credits.launch("StockFinder_DASH_credits.txt")},modifier=Modifier.fillMaxWidth()){Text("Save source credits")}
+                Text("Verified MP4 · "+mib(media.localBytes)+" · "+media.probe.width+" × "+media.probe.height,style=MaterialTheme.typography.titleSmall,fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold,color=MaterialTheme.colorScheme.primary)
+                Button(enabled=!busy,onClick={playing=false;save.launch("StockFinder_DASH.mp4")},modifier=Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.medium){Text("Download · save MP4")}
+                OutlinedButton(enabled=!busy,onClick={playing=false;editing=true},modifier=Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.medium){Text("Preview · Trim · Speed · Edit")}
+                OutlinedButton(enabled=!busy,onClick={credits.launch("StockFinder_DASH_credits.txt")},modifier=Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.medium){Text("Save source credits")}
                 TextButton(enabled=!busy,onClick={playing=false;run("Discarding MP4…"){
                     withContext(Dispatchers.IO){check(folder.deleteRecursively())}
                     prepared=null;message="Temporary MP4 removed."
-                }}){Text("Discard MP4")}
+                }},shape=MaterialTheme.shapes.medium){Text("Discard MP4")}
             }
             Text("Single video representation, optional single audio representation. Explicit SegmentList only. No live/adaptive playback or DRM support.",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodySmall)
+            if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurface)
         }
         if(busy){
             val p=progress
-            if(p==null)LinearProgressIndicator(Modifier.fillMaxWidth()) else LinearProgressIndicator(progress={p/100f},modifier=Modifier.fillMaxWidth())
-            Text("Export read: "+mib(bytes),style=MaterialTheme.typography.labelSmall)
-            OutlinedButton(onClick={job?.cancel()},modifier=Modifier.fillMaxWidth()){Text("Cancel")}
+            if(p==null)LinearProgressIndicator(Modifier.fillMaxWidth(),color=MaterialTheme.colorScheme.primary,trackColor=MaterialTheme.colorScheme.surfaceVariant) else LinearProgressIndicator(progress={p/100f},modifier=Modifier.fillMaxWidth(),color=MaterialTheme.colorScheme.primary,trackColor=MaterialTheme.colorScheme.surfaceVariant)
+            Text("Export read: "+mib(bytes),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedButton(onClick={job?.cancel()},modifier=Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.medium){Text("Cancel")}
         }
     }
 }
