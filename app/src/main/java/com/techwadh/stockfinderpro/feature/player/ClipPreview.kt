@@ -54,11 +54,11 @@ fun ClipPreview(clip:Footage,localFile:File?=null,onDownload:((Rendition)->Unit)
     val context=LocalContext.current
     val options=remember(clip.key,localFile) { if(localFile!=null) clip.renditions.take(1) else PreviewPolicy.options(clip) }
     if(options.isEmpty()) {
-        AlertDialog(onDismissRequest=onClose,title={Text("Preview unavailable")},
+        AlertDialog(shape=MaterialTheme.shapes.extraLarge,containerColor=MaterialTheme.colorScheme.surface,onDismissRequest=onClose,title={Text("Preview unavailable")},
             text={Text("No supported rendition was provided. Open the source page to view this video.")},
             confirmButton={TextButton(onClick={
                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(clip.sourceUrl))) }
-            }){Text("Open source")}},dismissButton={TextButton(onClick=onClose){Text("Close")}})
+            },shape=MaterialTheme.shapes.medium){Text("Open source")}},dismissButton={TextButton(onClick=onClose,shape=MaterialTheme.shapes.medium){Text("Close")}})
         return
     }
 
@@ -185,7 +185,7 @@ fun ClipPreview(clip:Footage,localFile:File?=null,onDownload:((Rendition)->Unit)
             val panelWidth=minOf((maxWidth-24.dp).coerceAtLeast(1.dp),460.dp)
             val panelHeight=minOf((maxHeight-24.dp).coerceAtLeast(1.dp),panelWidth*9f/16f+(if(trim!=null)300.dp else 220.dp))
             Surface(modifier=(if(expanded) Modifier.fillMaxSize() else Modifier.width(panelWidth).height(panelHeight)).clipToBounds(),
-                shape=if(expanded) RectangleShape else MaterialTheme.shapes.large,
+                shape=if(expanded) RectangleShape else MaterialTheme.shapes.extraLarge,
                 color=if(expanded) Color.Black else MaterialTheme.colorScheme.surface,
                 contentColor=if(expanded) Color.White else MaterialTheme.colorScheme.onSurface) {
                 val controls=if(expanded) ButtonDefaults.textButtonColors(contentColor=Color.White) else ButtonDefaults.textButtonColors()
@@ -194,9 +194,9 @@ fun ClipPreview(clip:Footage,localFile:File?=null,onDownload:((Rendition)->Unit)
                         Text(if(expanded) clip.title else if(trim!=null)"Trim footage" else "Video preview",modifier=Modifier.weight(1f),
                             style=if(expanded) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
                             maxLines=1,overflow=TextOverflow.Ellipsis)
-                        TextButton(onClick=onClose,colors=controls){Text("Close")}
+                        TextButton(onClick=onClose,colors=controls,shape=MaterialTheme.shapes.medium){Text("Close")}
                     }
-                    if(!expanded) Text(clip.title,style=MaterialTheme.typography.bodyMedium,maxLines=2,overflow=TextOverflow.Ellipsis)
+                    if(!expanded) Text(clip.title,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=2,overflow=TextOverflow.Ellipsis)
 
                     // Same AndroidView call site and texture surface in both layouts.
                     AndroidView(factory={ctx ->
@@ -211,46 +211,46 @@ fun ClipPreview(clip:Footage,localFile:File?=null,onDownload:((Rendition)->Unit)
                     },update={view -> if(view.player!==player) view.player=player},
                         modifier=Modifier.fillMaxWidth().weight(1f).clipToBounds())
 
-                    if(state==Player.STATE_BUFFERING && error==null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if(state==Player.STATE_BUFFERING && error==null) LinearProgressIndicator(Modifier.fillMaxWidth(),color=if(expanded) Color.White else MaterialTheme.colorScheme.primary,trackColor=if(expanded) Color.White.copy(alpha=0.16f) else MaterialTheme.colorScheme.surfaceVariant)
                     error?.let { message ->
                         Row(verticalAlignment=Alignment.CenterVertically) {
                             Text(message,modifier=Modifier.weight(1f),
                                 color=if(expanded) Color.White else MaterialTheme.colorScheme.error,
                                 style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis)
-                            TextButton(onClick={prepare(player.currentPosition)},colors=controls){Text("Retry")}
+                            TextButton(onClick={prepare(player.currentPosition)},colors=controls,shape=MaterialTheme.shapes.medium){Text("Retry")}
                         }
                     }
                     if(trim!=null){
-                        Text("IN "+stamp(inMs)+" · OUT "+stamp(outMs)+" · "+rangeSeconds+"s",style=MaterialTheme.typography.labelLarge,maxLines=1)
-                        Text("Position "+stamp(positionMs)+" / "+(if(durationMs>0)stamp(durationMs) else "…")+" · whole-second scene length",style=MaterialTheme.typography.labelSmall,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        Text("IN "+stamp(inMs)+" · OUT "+stamp(outMs)+" · "+rangeSeconds+"s",style=MaterialTheme.typography.labelLarge,color=if(expanded) Color.White else MaterialTheme.colorScheme.primary,maxLines=1)
+                        Text("Position "+stamp(positionMs)+" / "+(if(durationMs>0)stamp(durationMs) else "…")+" · whole-second scene length",style=MaterialTheme.typography.labelSmall,color=if(expanded) Color.White.copy(alpha=0.85f) else MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                             TextButton(enabled=durationMs>0&&positionMs>=0&&positionMs+1000<=durationMs&&error==null,onClick={
                                 player.pause();rangePlaying=false
                                 inMs=player.currentPosition.coerceIn(0L,durationMs-1000L)
                                 rangeSeconds=minOf(rangeSeconds,((durationMs-inMs)/1000L).coerceAtMost(300L).toInt())
                                 trimNotice=""
-                            },modifier=Modifier.weight(1f),colors=controls,contentPadding=PaddingValues(2.dp)){Text("Set IN",maxLines=1)}
+                            },modifier=Modifier.weight(1f),colors=controls,shape=MaterialTheme.shapes.medium,contentPadding=PaddingValues(2.dp)){Text("Set IN",maxLines=1)}
                             TextButton(enabled=durationMs>0&&error==null,onClick={
                                 player.pause();rangePlaying=false
                                 val value=TrimPolicy.endSeconds(inMs,player.currentPosition,durationMs)
                                 if(value==null)trimNotice="OUT must give a valid 1–300s range." else {rangeSeconds=value;trimNotice=""}
-                            },modifier=Modifier.weight(1f),colors=controls,contentPadding=PaddingValues(2.dp)){Text("Set OUT",maxLines=1)}
+                            },modifier=Modifier.weight(1f),colors=controls,shape=MaterialTheme.shapes.medium,contentPadding=PaddingValues(2.dp)){Text("Set OUT",maxLines=1)}
                             TextButton(enabled=validTrim&&seekable&&error==null,onClick={
                                 player.seekTo(inMs);rangePlaying=true;player.play()
-                            },modifier=Modifier.weight(1f),colors=controls,contentPadding=PaddingValues(2.dp)){Text("Play range",maxLines=1)}
+                            },modifier=Modifier.weight(1f),colors=controls,shape=MaterialTheme.shapes.medium,contentPadding=PaddingValues(2.dp)){Text("Play range",maxLines=1)}
                         }
                         if(trimNotice.isNotBlank())Text(trimNotice,style=MaterialTheme.typography.labelSmall)
                         else if(durationMs>0&&!seekable)Text("Source is not seekable; use playback to mark points.",style=MaterialTheme.typography.labelSmall)
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                            TextButton(onClick={player.pause();rangePlaying=false;inMs=trim.startMs;rangeSeconds=trim.seconds;trimNotice=""},colors=controls,modifier=Modifier.weight(1f)){Text("Reset")}
+                            TextButton(onClick={player.pause();rangePlaying=false;inMs=trim.startMs;rangeSeconds=trim.seconds;trimNotice=""},colors=controls,shape=MaterialTheme.shapes.medium,modifier=Modifier.weight(1f)){Text("Reset")}
                             Button(enabled=validTrim&&error==null,onClick={
                                 player.pause();rangePlaying=false;trim.apply(inMs,rangeSeconds,durationMs);onClose()
-                            },modifier=Modifier.weight(1f),contentPadding=PaddingValues(4.dp)){Text("Apply range",maxLines=1)}
+                            },modifier=Modifier.weight(1f),shape=MaterialTheme.shapes.medium,contentPadding=PaddingValues(4.dp)){Text("Apply range",maxLines=1)}
                         }
                     } else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
                         horizontalArrangement=Arrangement.spacedBy(2.dp)) {
                         Box {
-                            if(localFile==null) TextButton(onClick={qualityMenu=true},colors=controls){Text("${selected.width}×${selected.height}")}
+                            if(localFile==null) TextButton(onClick={qualityMenu=true},colors=controls,shape=MaterialTheme.shapes.medium){Text("${selected.width}×${selected.height}")}
                             else Text("${selected.width}×${selected.height}",modifier=Modifier.padding(horizontal=8.dp),style=MaterialTheme.typography.labelMedium)
                             DropdownMenu(expanded=qualityMenu,onDismissRequest={qualityMenu=false}) {
                                 options.forEach { option ->
@@ -265,7 +265,7 @@ fun ClipPreview(clip:Footage,localFile:File?=null,onDownload:((Rendition)->Unit)
                             }
                         }
                         Box {
-                            TextButton(onClick={speedMenu=true},colors=controls){Text("${speed}x")}
+                            TextButton(onClick={speedMenu=true},colors=controls,shape=MaterialTheme.shapes.medium){Text("${speed}x")}
                             DropdownMenu(expanded=speedMenu,onDismissRequest={speedMenu=false}) {
                                 listOf(0.5f,0.75f,1f,1.25f,1.5f,2f).forEach { value ->
                                     DropdownMenuItem(text={Text("${value}x")},onClick={
@@ -274,19 +274,19 @@ fun ClipPreview(clip:Footage,localFile:File?=null,onDownload:((Rendition)->Unit)
                                 }
                             }
                         }
-                        if(!auto) TextButton(onClick={fullscreen=!fullscreen},colors=controls){Text(if(fullscreen)"Exit full" else "Fullscreen")}
-                        if(expanded&&onDownload!=null) TextButton(onClick={player.pause();onDownload(selected)},colors=controls){Text(if(clip.provider==com.techwadh.stockfinderpro.providers.Provider.PEXELS)"Save asset" else "Download")}
+                        if(!auto) TextButton(onClick={fullscreen=!fullscreen},colors=controls,shape=MaterialTheme.shapes.medium){Text(if(fullscreen)"Exit full" else "Fullscreen")}
+                        if(expanded&&onDownload!=null) TextButton(onClick={player.pause();onDownload(selected)},colors=controls,shape=MaterialTheme.shapes.medium){Text(if(clip.provider==com.techwadh.stockfinderpro.providers.Provider.PEXELS)"Save asset" else "Download")}
                     }
                     if(!expanded&&trim==null&&showSource) {
-                        Text(clip.provider.label+" · "+clip.creator,style=MaterialTheme.typography.bodySmall,maxLines=1,overflow=TextOverflow.Ellipsis)
-                        Text(clip.license,style=MaterialTheme.typography.bodySmall,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        Text(clip.provider.label+" · "+clip.creator,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        Text(clip.license,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
                     }
                     if(!expanded&&trim==null&&(onDownload!=null||showSource)) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                        if(onDownload!=null) TextButton(onClick={player.pause();onDownload(selected)}){Text(if(clip.provider==com.techwadh.stockfinderpro.providers.Provider.PEXELS)"Save asset" else "Download")}
+                        if(onDownload!=null) TextButton(onClick={player.pause();onDownload(selected)},shape=MaterialTheme.shapes.medium){Text(if(clip.provider==com.techwadh.stockfinderpro.providers.Provider.PEXELS)"Save asset" else "Download")}
                         if(showSource)TextButton(onClick={
                             player.pause()
                             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(clip.sourceUrl))) }
-                        }){Text("Open source")}
+                        },shape=MaterialTheme.shapes.medium){Text("Open source")}
                     }
                 }
             }
